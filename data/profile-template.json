@@ -1,0 +1,33 @@
+{
+  "_help": "Copy to data/private/profiles/<your-name>.json (a match) or data/private/me.json (you). Both are git-ignored. Fill it like a real FirstDate questionnaire. 'shared' lists the details you consent to share for practice: anything not listed is never used. practicePass=true means you agree to matches practising with a simulation built from your shared details.",
+  "id": "private-yourname",
+  "firstName": "Your first name",
+  "alias": "your_firstdate_alias",
+  "age": 22,
+  "pronouns": "she/her | he/him | they/them",
+  "verified": { "singpass": true },
+  "practicePass": true,
+  "shared": ["occupation", "bio", "prompts", "personality", "interests", "values", "conversation", "dietary", "dateStyle", "budget", "languages", "lookingFor"],
+  "occupation": "student at SIT, or your job",
+  "area": "Neighbourhood",
+  "bio": "One or two lines.",
+  "prompts": [
+    { "q": "My simple pleasures", "a": "..." },
+    { "q": "I'll fall for you if", "a": "..." }
+  ],
+  "personality": [
+    { "q": "Planned or spontaneous weekends?", "a": "..." },
+    { "q": "Ideal first date?", "a": "..." }
+  ],
+  "interests": ["three", "to", "five", "things"],
+  "values": ["..."],
+  "conversation": { "enjoys": ["..."], "avoids": ["..."], "style": "..." },
+  "dietary": ["halal | vegetarian | no alcohol | no beef (leave empty if none)"],
+  "dateStyle": ["quiet | arts | outdoors | active | food"],
+  "budget": "$$",
+  "languages": ["English"],
+  "lookingFor": "...",
+  "culturePass": true,
+  "hoursSinceMatch": 10,
+  "voice": { "gender": "female", "pitch": 1.0, "rate": 1.0 }
+}

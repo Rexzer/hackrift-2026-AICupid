@@ -1,40 +1,46 @@
-# HackRift 2026: AR First-Date Rehearsal Coach (working title)
+# Warm-Up: practise before your FirstDate (HackRift 2026)
 
-Practise a first date before it happens. The app builds an AI persona of your match from what they wrote on their dating profile (prompts, answers, personality questions), puts it in an AR avatar you can talk to by voice, and coaches you on how the rehearsal went.
+FirstDate gives you **one match and 72 hours**. Warm-Up lets you practise that first conversation with a simulation built **only from the details your match consented to share**. Then you get coached, and a date-ready brief with spots from **SG Culture Pass** and **independent local businesses** that suit you both.
 
-Planned as an add-on for **FirstDate** first, and for any dating app with verified profiles later.
+## Run it
 
-## How it works (planned)
+```bash
+npm install
+cp .env.example .env    # add ANTHROPIC_API_KEY for live AI; without it you get demo mode
+npm run dev             # web on http://localhost:5173, API on :8787
+```
 
-1. **Import.** Pull the match's profile answers, prompts and personality-question results. For the hackathon this is a mocked FirstDate-style import, and the demo says so.
-2. **Persona.** An LLM builds a persona grounded only in what the match wrote. Nothing is scraped or invented.
-3. **Rehearse.** You talk by voice to an AR avatar of the match, built from their profile photos.
-4. **Coach.** After the session you get feedback on how the conversation went, and what to try on the real date.
+Use **Chrome or Edge** for voice: hold the button, or hold Space, to talk. Text always works.
 
-## Design rules (proposed, to confirm as a team)
+| Command | What it does |
+|---|---|
+| `npm run dev` | Web + API with hot reload |
+| `npm run build && npm start` | Production build served on http://localhost:8787 |
+| `npm run typecheck` | TypeScript check |
+| `npm run eval` | Partner eval: grounding, boundary and honesty probes. **Uses the API and costs money.** |
 
-- The match's face and persona are used **only if the match opted in** ("let my matches practise with me"). Otherwise the avatar is generic.
-- The persona uses only what the match entered on their profile.
-- The avatar is always labelled as a practice persona and never claims to be the real person.
-- The demo uses **our own team's photos and profiles**, never real users' data.
-- API keys live in `.env`, which is never committed.
+## How it works
+1. **Match card:** a mock FirstDate-style match with the 72-hour window.
+2. **Consent from both sides:** each person chooses what to share. The server strips everything else before the AI sees it.
+3. **Practice:** voice or text with a partner always labelled "Simulation, not your match". No romance or sexual role-play. Capped at 3 sessions per match.
+4. **Coach:** talk balance, questions, follow-ups and where it stalled are measured; the AI adds skill scores and rewrites.
+5. **Date-ready brief:** talking points, topics to avoid, and 3 spots filtered for both people's dietary needs and budget.
+
+## Your own test data (git-ignored)
+- Matches: `data/private/profiles/<name>.json` (copy `data/profile-template.json`)
+- You: `data/private/me.json`
+- Spots: `data/private/date-spots.json` (overrides `data/date-spots.json`)
+
+Sample people are fictional. Most sample spots are placeholders marked "Sample, verify": replace them with verified entries (`docs/design.md` §4).
+
+## Docs
+- `docs/requirements.md`: problem, persona, USP, requirements
+- `docs/design.md`: architecture, AI roles, spot data rules, consent model, cost
+- `docs/tasks.md`: plan to submission, Kill Tests, cut levels
+- `docs/team-roles.md`: who owns what
 
 ## Hackathon
-
-- **HackRift 2026**, SITech Developers Club (SIT), Mon 7 to Fri 11 Dec 2026
-- **Submission: Thu 10 Dec 09:00** (team target: Wed 23:30)
-- Finals: Fri 11 Dec
-- Rubric: Problem & Impact 25 · Prototype & Technical Execution 25 · Solution & Innovation 20 · Feasibility & Future Potential 15 · Demo & Pitch 15
-- Must have meaningful AI functionality and evidence of impact (testing, feedback or simulation)
-
-## Status
-
-- [x] Idea locked (Mon 7 Dec)
-- [ ] Spec: `docs/requirements.md`, `docs/design.md`, `docs/tasks.md`
-- [ ] Tech stack and roles
-- [ ] Kill Test (Tue 10:00)
-- [ ] Walking skeleton (Tue 13:00)
-- [ ] Hero working end to end (Tue 23:30)
-- [ ] User testing with real people (Wed 10:00–13:00)
-- [ ] Feature freeze and video (Wed 21:00)
-- [ ] Submitted (Wed 23:30)
+HackRift 2026, SITech Developers Club (SIT), 7–11 Dec 2026.
+- **Submit by Thu 10 Dec 09:00** (team target Wed 23:30).
+- Finals: Fri 11 Dec.
+- Rubric: Problem & Impact 25 · Prototype & Tech 25 · Innovation 20 · Feasibility 15 · Demo & Pitch 15.

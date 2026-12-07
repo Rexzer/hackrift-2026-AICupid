@@ -1,0 +1,19 @@
+{
+  "id": "sample-nadia",
+  "firstName": "Nadia",
+  "alias": "whaleshark_fan",
+  "age": 24,
+  "pronouns": "she/her",
+  "verified": { "singpass": true },
+  "practicePass": false,
+  "shared": [],
+  "occupation": "research assistant at a marine biology lab",
+  "area": "Jurong West",
+  "bio": "Big on sunsets, bad puns and thrift shopping.",
+  "prompts": [{ "q": "A fun fact about me", "a": "I've dived with a whale shark in the Philippines." }],
+  "personality": [{ "q": "Texter or caller?", "a": "Texter. Voice notes only for emergencies." }],
+  "interests": ["diving", "thrifting", "sunsets", "puns"],
+  "dietary": ["halal"],
+  "hoursSinceMatch": 5,
+  "voice": { "gender": "female", "pitch": 1.0, "rate": 1.0 }
+}

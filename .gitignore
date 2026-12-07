@@ -6,7 +6,7 @@
 *.key
 
 # Private test data (photos, profiles, recordings)
-data/private/
+# (see bottom of file)
 recordings/
 
 # Node
@@ -28,3 +28,12 @@ venv/
 .DS_Store
 Thumbs.db
 *.log
+
+# Keep the folder structure for private test data
+!data/private/
+data/private/*
+!data/private/profiles/
+!data/private/photos/
+data/private/profiles/*
+data/private/photos/*
+!data/private/**/.gitkeep

@@ -1,0 +1,108 @@
+// Conversation coach: LLM judgement on top of deterministic metrics.
+import { z } from "zod";
+import type { CoachReport, Metrics, Profile, Scenario, Turn } from "../shared/types";
+import { SKILLS, VENUES } from "../shared/types";
+import { profileBlock } from "./persona";
+
+export const CoachSchema = z.object({
+  headline: z.string().describe("One encouraging, specific sentence summing up the session."),
+  overall: z.number().int().describe("Overall 1-10."),
+  skills: z
+    .array(
+      z.object({
+        skill: z.enum(SKILLS),
+        score: z.number().int().describe("1-5"),
+        why: z.string().describe("One sentence citing what the user actually said."),
+      }),
+    )
+    .describe("Exactly one entry per skill, in the listed order."),
+  bestMoment: z.object({ quote: z.string().describe("Verbatim user line."), why: z.string() }).nullable(),
+  rewrites: z
+    .array(
+      z.object({
+        quote: z.string().describe("Verbatim user line."),
+        better: z.string().describe("A better way to say it, natural spoken English for Singapore."),
+        why: z.string(),
+      }),
+    )
+    .describe("Up to three lines worth rephrasing, most useful first."),
+  stalls: z
+    .array(
+      z.object({
+        quote: z.string().describe("Verbatim user line where the conversation stalled."),
+        why: z.string().describe("Why it stalled."),
+        tryInstead: z.string().describe("What to say instead to keep it going."),
+      }),
+    )
+    .describe("Where the conversation lost momentum. Use the stall candidates given, plus any you see."),
+  tips: z.array(z.string()).describe("Three concrete tips for the real conversation with this person."),
+  openers: z.array(z.string()).describe("Up to three openers built on shared details the user didn't use."),
+  safetyFlags: z.array(z.string()).describe("Only if the user was pushy, crude, sexual or too personal. Otherwise empty."),
+});
+export type CoachLLM = z.infer<typeof CoachSchema>;
+
+export function coachSystemPrompt(): string {
+  return `You are a warm, direct conversation coach in Warm-Up, an app where people in Singapore practise the first conversation with their FirstDate match. The user just practised with a simulation built from the details their match chose to share. Your feedback should help them in the real conversation with this specific person.
+
+Score each skill from 1 to 5:
+- Curiosity: asks open questions about the other person, not interview-style lists.
+- Listening: follows up on what the other person actually said.
+- Balance: shares about themselves without dominating; roughly even talk time.
+- Using what they shared: brings up the match's shared details naturally, without sounding like they memorised them.
+- Comfort & respect: no pressure, nothing too personal, respects boundaries and topics the match said they'd rather avoid.
+
+Rules:
+- Quote the user's own words verbatim in bestMoment, rewrites and stalls. Never invent a quote.
+- Use the measured stats; don't contradict them.
+- Be specific to this conversation and this match. No generic dating advice. Local Singapore context is welcome.
+- If the session is very short (fewer than three user turns), say so in the headline and keep scores conservative.`;
+}
+
+export function coachUserPrompt(p: Profile, s: Scenario, turns: Turn[], m: Metrics): string {
+  const transcript = turns.map((t, i) => `[${i}] ${t.who === "user" ? "User" : p.firstName}: ${t.text}`).join("\n");
+  const stallLines = m.stalls.map((i) => `[${i}] ${turns[i]?.text}`).join("\n") || "none detected";
+  return `<match_shared_details>
+${profileBlock(p)}
+</match_shared_details>
+
+<scene>${VENUES[s.venue]}; the simulation's vibe was "${s.vibe}".</scene>
+
+<measured_stats>
+User share of words: ${Math.round(m.talkShare * 100)}% (healthy range 40-60%)
+Questions asked by the user: ${m.questions} in ${m.userTurns} turns
+Follow-ups on what ${p.firstName} said: ${m.followUps}
+Shared interests the user brought up: ${m.hooksUsed.join(", ") || "none"}
+Shared interests not used: ${m.hooksMissed.join(", ") || "none"}
+Stall candidates (dead-end replies or long hesitations):
+${stallLines}
+</measured_stats>
+
+<transcript>
+${transcript}
+</transcript>
+
+Write the coach report.`;
+}
+
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(n)));
+
+/** Make the LLM output safe to render: clamp scores, keep all five skills in order. */
+export function normaliseReport(llm: CoachLLM, fallback: CoachReport, metrics: Metrics, source: CoachReport["source"]): CoachReport {
+  const skills = SKILLS.map((skill) => {
+    const found = llm.skills.find((s) => s.skill === skill);
+    return found ? { skill, score: clamp(found.score, 1, 5), why: found.why } : fallback.skills.find((s) => s.skill === skill)!;
+  });
+  return {
+    headline: llm.headline,
+    overall: clamp(llm.overall, 1, 10),
+    skills,
+    bestMoment: llm.bestMoment,
+    rewrites: llm.rewrites.slice(0, 3),
+    stalls: llm.stalls.slice(0, 3),
+    tips: llm.tips.slice(0, 3),
+    openers: llm.openers.slice(0, 3),
+    safetyFlags: llm.safetyFlags,
+    metrics,
+    source,
+  };
+}

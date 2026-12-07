@@ -1,0 +1,20 @@
+{
+  "id": "me-sample-jun",
+  "firstName": "Jun",
+  "alias": "slow_shutter",
+  "age": 26,
+  "pronouns": "he/him",
+  "verified": { "singpass": true },
+  "practicePass": true,
+  "shared": ["occupation", "interests", "conversation", "dietary", "dateStyle", "budget"],
+  "occupation": "data analyst",
+  "area": "Bishan",
+  "prompts": [],
+  "personality": [],
+  "interests": ["film photography", "museums", "hiking", "reading"],
+  "conversation": { "enjoys": ["travel stories", "photography"], "avoids": ["work stress"] },
+  "dietary": [],
+  "dateStyle": ["quiet", "arts"],
+  "budget": "$$",
+  "culturePass": true
+}

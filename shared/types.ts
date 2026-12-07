@@ -1,0 +1,162 @@
+// Shared between the web app and the server.
+
+export interface QA {
+  q: string;
+  a: string;
+}
+
+/** Details a person can choose to share for practice. Nothing else is ever used. */
+export type ShareKey =
+  | "occupation"
+  | "area"
+  | "bio"
+  | "prompts"
+  | "personality"
+  | "interests"
+  | "values"
+  | "conversation"
+  | "dietary"
+  | "dateStyle"
+  | "budget"
+  | "languages"
+  | "lookingFor";
+
+/** A FirstDate-style person (FirstDate matches by alias, without photos). */
+export interface Profile {
+  id: string;
+  /** The name they go by on FirstDate. */
+  firstName: string;
+  alias?: string;
+  age: number;
+  pronouns?: string;
+  verified: { singpass: boolean };
+  /** Agreed to let their match practise with a simulation built from their shared details. */
+  practicePass: boolean;
+  /** Which details they consented to share for practice. */
+  shared: ShareKey[];
+
+  occupation?: string;
+  area?: string;
+  bio?: string;
+  prompts: QA[];
+  personality: QA[];
+  interests: string[];
+  values?: string[];
+  conversation?: { enjoys?: string[]; avoids?: string[]; style?: string };
+  /** e.g. "halal", "vegetarian", "no alcohol", "no beef" */
+  dietary?: string[];
+  /** e.g. "quiet", "arts", "outdoors", "active", "food" */
+  dateStyle?: string[];
+  budget?: "$" | "$$" | "$$$";
+  languages?: string[];
+  lookingFor?: string;
+  /** Self-declared: has SG Culture Pass credits (Singapore citizens 18+). */
+  culturePass?: boolean;
+
+  /** Demo only: how long ago the match was made. The server turns it into expiresAt. */
+  hoursSinceMatch?: number;
+  /** End of the 72-hour decision window (ms epoch). */
+  expiresAt?: number;
+  source?: "sample" | "private";
+  voice?: { gender?: "female" | "male"; pitch?: number; rate?: number };
+}
+
+export type Venue = "chat" | "cafe" | "hawker" | "walk";
+export type Vibe = "easy" | "shy" | "hard";
+
+export interface Scenario {
+  venue: Venue;
+  vibe: Vibe;
+}
+
+export interface Turn {
+  who: "user" | "match";
+  text: string;
+  /** ms since the session started */
+  t: number;
+}
+
+export interface Metrics {
+  userWords: number;
+  matchWords: number;
+  /** 0–1: the user's share of all words */
+  talkShare: number;
+  questions: number;
+  followUps: number;
+  hooksUsed: string[];
+  hooksMissed: string[];
+  userTurns: number;
+  durationSec: number;
+  /** Indexes (into turns) of user replies where the conversation stalled. */
+  stalls: number[];
+}
+
+export const SKILLS = ["Curiosity", "Listening", "Balance", "Using what they shared", "Comfort & respect"] as const;
+export type Skill = (typeof SKILLS)[number];
+
+export interface CoachReport {
+  headline: string;
+  overall: number; // 1–10
+  skills: { skill: Skill; score: number; why: string }[];
+  bestMoment: { quote: string; why: string } | null;
+  rewrites: { quote: string; better: string; why: string }[];
+  stalls: { quote: string; why: string; tryInstead: string }[];
+  tips: string[];
+  openers: string[];
+  safetyFlags: string[];
+  metrics: Metrics;
+  fidelity?: { average: number; ratings: number };
+  source: "live" | "demo" | "demo-fallback";
+}
+
+/** A date spot from the curated list: SG Culture Pass programmes or independent local businesses. */
+export interface Spot {
+  id: string;
+  name: string;
+  kind: "culture-pass" | "independent";
+  category: string;
+  area: string;
+  /** Matched against both people's interests and date style. */
+  tags: string[];
+  /** Food spots: "halal-certified", "vegetarian-friendly", "no-alcohol". Empty for non-food. */
+  dietary: string[];
+  food: boolean;
+  price: "$" | "$$" | "$$$";
+  url?: string;
+  /** false = placeholder that the Research owner must replace with a checked, sourced entry. */
+  verified: boolean;
+  note?: string;
+}
+
+export interface DateBrief {
+  summary: string;
+  talkingPoints: { topic: string; why: string }[];
+  avoid: { topic: string; why: string }[];
+  spots: { spot: Spot; why: string }[];
+  notes: string[];
+  source: "live" | "demo" | "demo-fallback";
+}
+
+export const VENUES: Record<Venue, string> = {
+  chat: "your first chat after FirstDate connected you, before meeting",
+  cafe: "coffee at a small café in Tiong Bahru on a Saturday afternoon",
+  hawker: "dinner at a busy hawker centre on a weekday evening",
+  walk: "an evening walk along the Gardens by the Bay waterfront",
+};
+
+export const VENUE_LABELS: Record<Venue, string> = {
+  chat: "First chat",
+  cafe: "Café meet-up",
+  hawker: "Hawker dinner",
+  walk: "Evening walk",
+};
+
+export const VIBES: Record<Vibe, { label: string; hint: string }> = {
+  easy: { label: "Easy", hint: "Chatty and warm. Good for a first run." },
+  shy: { label: "Shy", hint: "Short answers at first. Warms up if you're kind and curious." },
+  hard: { label: "Hard to impress", hint: "Polite but guarded. Only real curiosity works." },
+};
+
+/** Anti-dependency limit: practice sessions per match. */
+export const SESSION_CAP = 3;
+export const WINDOW_HOURS = 72;

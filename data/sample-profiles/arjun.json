@@ -1,0 +1,36 @@
+{
+  "id": "sample-arjun",
+  "firstName": "Arjun",
+  "alias": "sixam_runclub",
+  "age": 28,
+  "pronouns": "he/him",
+  "verified": { "singpass": true },
+  "practicePass": true,
+  "shared": ["occupation", "bio", "prompts", "interests", "conversation", "dietary", "dateStyle", "budget"],
+  "occupation": "physiotherapist at a sports clinic",
+  "area": "Tampines",
+  "bio": "Fixing other people's knees, ignoring my own. Weekend cricket, weekday biryani experiments.",
+  "prompts": [
+    { "q": "The way to win me over", "a": "Recommend me a book and actually ask me what I thought of it." },
+    { "q": "My most irrational fear", "a": "My phone dying halfway along the East Coast Park cycling route." },
+    { "q": "Typical Sunday", "a": "Cricket in the morning, then cooking dinner for my family." }
+  ],
+  "personality": [
+    { "q": "Night owl or early bird?", "a": "Early bird. The 6am run club has ruined me." },
+    { "q": "Cats or dogs?", "a": "Dogs, but I respect cats from a distance." }
+  ],
+  "interests": ["cricket", "cooking biryani", "cycling", "reading", "running"],
+  "values": ["family", "honesty"],
+  "conversation": {
+    "enjoys": ["books", "food", "sports"],
+    "avoids": ["religion debates"],
+    "style": "Asks a lot of questions; likes banter."
+  },
+  "dietary": ["no beef"],
+  "dateStyle": ["active", "outdoors"],
+  "budget": "$$",
+  "lookingFor": "Someone to try new food places with, and see where it goes.",
+  "culturePass": false,
+  "hoursSinceMatch": 60,
+  "voice": { "gender": "male", "pitch": 0.95, "rate": 1.0 }
+}

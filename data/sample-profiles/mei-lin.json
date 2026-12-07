@@ -1,0 +1,38 @@
+{
+  "id": "sample-mei-lin",
+  "firstName": "Mei Lin",
+  "alias": "kayatoast_7am",
+  "age": 26,
+  "pronouns": "she/her",
+  "verified": { "singpass": true },
+  "practicePass": true,
+  "shared": ["occupation", "bio", "prompts", "personality", "interests", "values", "conversation", "dietary", "dateStyle", "budget", "languages", "lookingFor"],
+  "occupation": "UX designer at a fintech startup",
+  "area": "Tiong Bahru",
+  "bio": "Designer by day, amateur film photographer on weekends. Will judge a café by its kaya toast.",
+  "prompts": [
+    { "q": "My simple pleasures", "a": "Kaya toast and kopi siew dai at 7am, before the crowd." },
+    { "q": "I'll fall for you if", "a": "You have a strong opinion about which hawker centre is the best." },
+    { "q": "A random fact I love", "a": "I've climbed at every bouldering gym in Singapore at least once." }
+  ],
+  "personality": [
+    { "q": "Planned or spontaneous weekends?", "a": "Planned, but I always leave one slot for something spontaneous." },
+    { "q": "Introvert or extrovert?", "a": "Introvert who can do one party a month, then needs a quiet night with my cat." },
+    { "q": "Ideal first date?", "a": "Somewhere we can actually hear each other talk." }
+  ],
+  "interests": ["bouldering", "film photography", "hawker food", "cats", "museums"],
+  "values": ["kindness", "family", "curiosity"],
+  "conversation": {
+    "enjoys": ["design", "old Singapore buildings", "food recommendations"],
+    "avoids": ["exes", "salary"],
+    "style": "Listens a lot at first, opens up once comfortable."
+  },
+  "dietary": ["vegetarian"],
+  "dateStyle": ["quiet", "arts", "photography"],
+  "budget": "$$",
+  "languages": ["English", "Mandarin"],
+  "lookingFor": "Something steady, with someone curious and kind.",
+  "culturePass": true,
+  "hoursSinceMatch": 21,
+  "voice": { "gender": "female", "pitch": 1.1, "rate": 1.02 }
+}
