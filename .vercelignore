@@ -1,0 +1,12 @@
+# Never upload secrets or private test data when deploying from the CLI.
+.env
+.env.*
+!.env.example
+data/private/
+recordings/
+*.pem
+*.key
+
+# Rebuilt by Vercel.
+node_modules/
+dist/

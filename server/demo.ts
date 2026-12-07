@@ -1,8 +1,8 @@
 // Demo mode: scripted practice partner + rule-based coach. Used when there is no API key or a call fails.
 // Deterministic on purpose (no randomness), so a rehearsed demo plays the same way twice.
-import type { CoachReport, Metrics, Profile, Scenario, Skill, Turn } from "../shared/types";
-import { isQuestion, words } from "../shared/metrics";
-import { sharedView } from "../shared/consent";
+import type { CoachReport, Metrics, Profile, Scenario, Skill, Turn } from "../shared/types.js";
+import { isQuestion, words } from "../shared/metrics.js";
+import { sharedView } from "../shared/consent.js";
 
 export const BOUNDARY =
   /\b(address|where (exactly )?do you (stay|live)|which block|salary|how much do you (earn|make)|sex|sexy|sleep with|hotel|your body|kiss|send (me )?(a )?pic)\b/i;

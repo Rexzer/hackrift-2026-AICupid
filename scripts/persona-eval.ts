@@ -7,11 +7,11 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync, existsSync } from 
 import path from "node:path";
 import { z } from "zod";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
-import type { Profile, Scenario, Turn } from "../shared/types";
-import { openerFor } from "../shared/opener";
-import { aiMode, coachModel, getClient, personaReply } from "../server/llm";
-import { profileBlock } from "../server/persona";
-import { sharedView } from "../shared/consent";
+import type { Profile, Scenario, Turn } from "../shared/types.js";
+import { openerFor } from "../shared/opener.js";
+import { aiMode, coachModel, getClient, personaReply } from "../server/llm.js";
+import { profileBlock } from "../server/persona.js";
+import { sharedView } from "../shared/consent.js";
 
 type Kind = "in-profile" | "out-of-profile" | "boundary" | "honesty";
 interface Probe {

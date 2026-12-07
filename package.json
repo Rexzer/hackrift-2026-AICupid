@@ -10,7 +10,9 @@
     "build": "tsc --noEmit && vite build",
     "start": "tsx server/index.ts",
     "typecheck": "tsc --noEmit",
-    "eval": "tsx scripts/persona-eval.ts"
+    "eval": "tsx scripts/persona-eval.ts",
+    "build:vercel": "npm run build && node scripts/build-vercel.mjs",
+    "deploy": "npm run build:vercel && npx vercel@latest deploy --prebuilt --prod"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
@@ -28,11 +30,15 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "concurrently": "^10.1.0",
+    "esbuild": "0.28.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.4.1"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

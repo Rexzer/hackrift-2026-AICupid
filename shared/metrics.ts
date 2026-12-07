@@ -1,5 +1,5 @@
 // Deterministic conversation metrics [R7.2]. No LLM involved, so the numbers are repeatable.
-import type { Metrics, Profile, Turn } from "./types";
+import type { Metrics, Profile, Turn } from "./types.js";
 
 const STOPWORDS = new Set(
   `about above after again against because been before being below between could didn't doesn't

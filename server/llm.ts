@@ -1,11 +1,11 @@
 // Claude API access. The key never leaves the server [R9.1].
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
-import type { Profile, Scenario, Turn } from "../shared/types";
-import { personaSystemPrompt, toMessages } from "./persona";
-import { CoachSchema, coachSystemPrompt, coachUserPrompt, type CoachLLM } from "./coach";
-import type { Metrics } from "../shared/types";
-import { briefSchema, briefSystemPrompt, briefUserPrompt, type Candidate } from "./brief";
+import type { Profile, Scenario, Turn } from "../shared/types.js";
+import { personaSystemPrompt, toMessages } from "./persona.js";
+import { CoachSchema, coachSystemPrompt, coachUserPrompt, type CoachLLM } from "./coach.js";
+import type { Metrics } from "../shared/types.js";
+import { briefSchema, briefSystemPrompt, briefUserPrompt, type Candidate } from "./brief.js";
 
 export const personaModel = () => process.env.PERSONA_MODEL || "claude-opus-5-5";
 export const coachModel = () => process.env.COACH_MODEL || "claude-opus-5-5";

@@ -18,6 +18,19 @@ Use **Chrome or Edge** for voice: hold the button, or hold Space, to talk. Text 
 | `npm run build && npm start` | Production build served on http://localhost:8787 |
 | `npm run typecheck` | TypeScript check |
 | `npm run eval` | Partner eval: grounding, boundary and honesty probes. **Uses the API and costs money.** |
+| `npm run deploy` | Build and deploy to Vercel production (see below) |
+
+## Deploy (Vercel, free Hobby plan)
+One-time setup on the deploying laptop:
+```bash
+npx vercel@latest login
+npx vercel@latest link --yes --project hackrift-2026-aicupid
+```
+Then, each time you want the live site updated: `npm run deploy`.
+
+- `npm run build:vercel` writes `.vercel/output`: the web app plus one bundled API function, with sample data only (`data/private/` is never included). The deploy uploads exactly that folder.
+- **Why deploy from a laptop instead of auto-deploying from GitHub:** the Hobby plan only builds a private repo's commits when the account owner made them, so teammates' pushes wouldn't deploy. Also, Vercel's TypeScript step needs the compiler API that TypeScript 7 dropped, so we bundle the API ourselves.
+- **Live AI:** add `ANTHROPIC_API_KEY` under Vercel → Project → Settings → Environment Variables, then redeploy. Anyone with the URL can then spend that key, so set a spend limit in the Anthropic Console first. Without the key the site runs in demo mode and costs nothing.
 
 ## How it works
 1. **Match card:** a mock FirstDate-style match with the 72-hour window.

@@ -93,6 +93,14 @@ The server stores nothing. The browser sends the profiles, the scenario and the 
 - **API failure** → the same fallback, labelled "demo reply".
 - **Demo day:** run live, keep `AI_MODE=demo` as plan B, and have a recorded video as plan C.
 
+## 6a. Hosting
+- **Vercel Hobby (free).** The static web app is served by Vercel's CDN; one Node function (`api`) runs the Express app for every `/api/*` route.
+- **Server code layout:** `server/app.ts` is the app itself; `server/index.ts` only runs it locally.
+- **Build and deploy:** `scripts/build-vercel.mjs` bundles the API with esbuild and writes Vercel's Build Output API folder, which `npm run deploy` uploads with `vercel deploy --prebuilt`.
+- **Tested here:** the bundled function was run alone, with no `node_modules`, and every route answered correctly.
+- **Not tested before the first deploy:** Vercel's own routing and its Node launcher.
+- **Before Wed testers:** set the key's spend limit, then check the live URL on a phone (voice needs HTTPS, which Vercel gives).
+
 ## 7. Cost (claude-opus-5-5, US$4 / $20 per million tokens)
 - **A 5-minute session:** about 15 partner calls (≈ 2.5k input + ≈ 400 output tokens each) plus a coach call plus a brief call, roughly **US$0.40**.
 - **Prompt caching** is on for the partner's system prompt.

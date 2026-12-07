@@ -37,3 +37,6 @@ data/private/*
 data/private/profiles/*
 data/private/photos/*
 !data/private/**/.gitkeep
+
+# Vercel CLI project link
+.vercel/

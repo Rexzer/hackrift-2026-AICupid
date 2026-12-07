@@ -1,8 +1,8 @@
 // Conversation coach: LLM judgement on top of deterministic metrics.
 import { z } from "zod";
-import type { CoachReport, Metrics, Profile, Scenario, Turn } from "../shared/types";
-import { SKILLS, VENUES } from "../shared/types";
-import { profileBlock } from "./persona";
+import type { CoachReport, Metrics, Profile, Scenario, Turn } from "../shared/types.js";
+import { SKILLS, VENUES } from "../shared/types.js";
+import { profileBlock } from "./persona.js";
 
 export const CoachSchema = z.object({
   headline: z.string().describe("One encouraging, specific sentence summing up the session."),

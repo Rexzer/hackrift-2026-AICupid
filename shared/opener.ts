@@ -1,5 +1,5 @@
 // The practice partner's first line. Scripted so every demo starts the same way.
-import type { Profile, Scenario } from "./types";
+import type { Profile, Scenario } from "./types.js";
 
 export function partnerName(p: Profile): string {
   return p.practicePass ? p.firstName : "your practice partner";

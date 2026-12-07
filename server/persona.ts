@@ -1,7 +1,7 @@
 // The practice partner prompt. It only ever sees the consented view of the match.
-import type { Profile, Scenario, Turn } from "../shared/types";
-import { VENUES } from "../shared/types";
-import { sharedFacts, sharedView } from "../shared/consent";
+import type { Profile, Scenario, Turn } from "../shared/types.js";
+import { VENUES } from "../shared/types.js";
+import { sharedFacts, sharedView } from "../shared/consent.js";
 
 const VIBE_PROMPTS = {
   easy: "You're in a good mood and chatty. You make it fairly easy for them, but you're still a real person, not a cheerleader.",

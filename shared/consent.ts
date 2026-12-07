@@ -1,6 +1,6 @@
 // Consent is enforced in code, not just in the prompt: unshared details are stripped
 // before anything reaches the AI or the brief.
-import type { Profile, ShareKey } from "./types";
+import type { Profile, ShareKey } from "./types.js";
 
 export const SHARE_LABELS: Record<ShareKey, string> = {
   occupation: "Work or studies",

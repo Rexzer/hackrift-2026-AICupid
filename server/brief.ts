@@ -3,10 +3,10 @@
 // businesses). Hard constraints (dietary, budget) are filtered in code; the AI only ranks
 // and explains among the survivors, and can only pick IDs from that list.
 import { z } from "zod";
-import type { DateBrief, Profile, Spot, Turn } from "../shared/types";
-import { sharedView } from "../shared/consent";
-import { words } from "../shared/metrics";
-import { profileBlock } from "./persona";
+import type { DateBrief, Profile, Spot, Turn } from "../shared/types.js";
+import { sharedView } from "../shared/consent.js";
+import { words } from "../shared/metrics.js";
+import { profileBlock } from "./persona.js";
 
 const PRICE = { $: 1, $$: 2, $$$: 3 } as const;
 /** Dietary needs the spot filter enforces. Others (e.g. "no beef") become a "check the menu" note. */
