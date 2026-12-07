@@ -91,6 +91,30 @@ export interface Metrics {
   stalls: number[];
 }
 
+/** One check of the chat against something the match said matters to them. */
+export interface PreferenceCheck {
+  kind: "enjoys" | "avoids" | "style";
+  /** The match's own words, e.g. "old Singapore buildings". */
+  topic: string;
+  /** enjoys: used | missed · avoids: crossed | respected · style: used | missed | info */
+  status: "used" | "missed" | "crossed" | "respected" | "info";
+  /** The user's line that touched the topic, verbatim (clipped). */
+  quote?: string;
+  /** Explanation, for the style row. */
+  note?: string;
+}
+
+/** The chat measured against the match's stated conversation preferences (deterministic). */
+export interface Alignment {
+  matchName: string;
+  checks: PreferenceCheck[];
+  /** Share of the user's words spent on each topic, biggest first. */
+  topicShare: { topic: string; share: number }[];
+  /** The single biggest gap or win, in plain words. */
+  headline: string | null;
+  crossed: number;
+}
+
 export const SKILLS = ["Curiosity", "Listening", "Balance", "Using what they shared", "Comfort & respect"] as const;
 export type Skill = (typeof SKILLS)[number];
 
@@ -105,20 +129,28 @@ export interface CoachReport {
   openers: string[];
   safetyFlags: string[];
   metrics: Metrics;
+  /** Null when the match shared no conversation preferences. */
+  alignment: Alignment | null;
   fidelity?: { average: number; ratings: number };
   source: "live" | "demo" | "demo-fallback";
 }
 
-/** A date spot from the curated list: SG Culture Pass programmes or independent local businesses. */
+/**
+ * A date spot. Three sources (idea brief, Feature 3):
+ * - culture-pass: hand-curated SG Culture Pass arts and heritage programmes (no public API)
+ * - independent: local businesses with one or two outlets in Singapore, not a chain or franchise
+ * - public: hawker centres and heritage sites from data.gov.sg (Singapore Open Data Licence)
+ */
 export interface Spot {
   id: string;
   name: string;
-  kind: "culture-pass" | "independent";
+  kind: "culture-pass" | "independent" | "public";
   category: string;
   area: string;
   /** Matched against both people's interests and date style. */
   tags: string[];
-  /** Food spots: "halal-certified", "vegetarian-friendly", "no-alcohol". Empty for non-food. */
+  /** Food spots: "halal-certified", "vegetarian-friendly", "no-alcohol", or "mixed-stalls" for hawker
+   *  centres (many stalls: pick a certified one). Empty for non-food. */
   dietary: string[];
   food: boolean;
   price: "$" | "$$" | "$$$";
@@ -126,6 +158,13 @@ export interface Spot {
   /** false = placeholder that the Research owner must replace with a checked, sourced entry. */
   verified: boolean;
   note?: string;
+  /** For the map. */
+  lat?: number;
+  lng?: number;
+  /** Where the entry came from, e.g. "NEA Hawker Centres, data.gov.sg". */
+  source?: string;
+  /** Independent rule: outlets in Singapore. More than 2 = a chain, never recommended. */
+  outlets?: number;
 }
 
 export interface DateBrief {

@@ -46,9 +46,13 @@ export default function MatchList({ matches, onPick }: { matches: Profile[]; onP
                   <div className="mt-2 flex flex-wrap gap-1.5 text-xs font-semibold">
                     <WindowPill p={p} />
                     {p.verified.singpass && <span className="rounded-full bg-moss-soft px-2.5 py-1 text-moss">Singpass verified</span>}
-                    <span className={`rounded-full px-2.5 py-1 ${p.practicePass ? "bg-ember-soft text-ember" : "bg-paper-2 text-ink-soft"}`}>
-                      {p.practicePass ? `Shared ${p.shared.length} details for practice` : "Hasn't opted in to practice"}
-                    </span>
+                    {hoursLeft(p) <= 0 ? (
+                      <span className="rounded-full bg-ink px-2.5 py-1 text-paper">Shared details deleted</span>
+                    ) : (
+                      <span className={`rounded-full px-2.5 py-1 ${p.practicePass ? "bg-ember-soft text-ember" : "bg-paper-2 text-ink-soft"}`}>
+                        {p.practicePass ? `Shared ${p.shared.length} details for practice` : "Hasn't opted in to practice"}
+                      </span>
+                    )}
                     {p.source === "private" && <span className="rounded-full bg-ink px-2.5 py-1 text-paper">Team test profile</span>}
                   </div>
                 </div>

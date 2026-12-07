@@ -35,7 +35,7 @@ function PartnerFigure({ initial, mouthOpen }: { initial: string; mouthOpen: boo
 export default function Avatar({ profile, speaking, thinking, wordTick, caption }: Props) {
   const name = profile.practicePass ? profile.firstName : "Practice partner";
   return (
-    <div className="relative flex h-full min-h-[420px] flex-col items-center justify-center overflow-hidden rounded-[28px] bg-night">
+    <div className="relative flex flex-col items-center justify-center overflow-hidden rounded-[28px] bg-night pb-4 pt-14 md:h-full md:min-h-[420px] md:py-0">
       {/* A dim café: warm light from the table, dark room behind. */}
       <div
         className="absolute inset-0"
@@ -48,12 +48,12 @@ export default function Avatar({ profile, speaking, thinking, wordTick, caption 
         Simulation, not your match
       </div>
 
-      <div className="relative z-10 flex flex-col items-center gap-5 px-6">
+      <div className="relative z-10 flex flex-col items-center gap-4 px-6 md:gap-5">
         <div className="relative">
           {speaking && (
             <div key={wordTick} className="word-ripple pointer-events-none absolute -inset-3 rounded-[34px] border-2 border-candle" />
           )}
-          <div className="relative aspect-[30/34] w-[min(50vw,260px)] overflow-hidden rounded-[28px] border border-white/15 shadow-2xl">
+          <div className="relative aspect-[30/34] w-[min(24vw,260px)] md:w-[min(50vw,260px)] overflow-hidden rounded-[28px] border border-white/15 shadow-2xl">
             <PartnerFigure initial={name.charAt(0)} mouthOpen={speaking && wordTick % 2 === 1} />
           </div>
           <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-paper px-4 py-1.5 text-sm font-semibold text-ink shadow">
@@ -61,7 +61,7 @@ export default function Avatar({ profile, speaking, thinking, wordTick, caption 
           </div>
         </div>
 
-        <div className="min-h-[4.5rem] max-w-xl text-center" aria-live="polite">
+        <div className="min-h-9 max-w-xl text-center md:min-h-[4.5rem]" aria-live="polite">
           {thinking ? (
             <span className="text-3xl tracking-widest text-candle">
               <span className="thinking-dot">•</span>
@@ -69,7 +69,7 @@ export default function Avatar({ profile, speaking, thinking, wordTick, caption 
               <span className="thinking-dot">•</span>
             </span>
           ) : (
-            <p className="font-display text-2xl leading-snug text-paper md:text-[1.7rem]">{caption}</p>
+            <p className="hidden font-display text-2xl leading-snug text-paper md:block md:text-[1.7rem]">{caption}</p>
           )}
         </div>
       </div>

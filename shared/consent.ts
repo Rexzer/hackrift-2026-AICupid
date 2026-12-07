@@ -11,7 +11,7 @@ export const SHARE_LABELS: Record<ShareKey, string> = {
   interests: "Interests",
   values: "Values",
   conversation: "Conversation preferences",
-  dietary: "Dietary needs",
+  dietary: "Dietary or cultural needs",
   dateStyle: "Date style",
   budget: "Budget",
   languages: "Languages",

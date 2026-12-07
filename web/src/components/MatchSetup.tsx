@@ -6,14 +6,60 @@ import { SHARE_KEYS, SHARE_LABELS, hoursLeft, sharedFacts } from "../../../share
 import { sessionsUsed } from "../sessions";
 import { WindowPill } from "./MatchList";
 
+/** What was wiped when the window ended (demo: shown on stage). */
+export interface DeletionRecord {
+  details: number;
+  sessions: number;
+  transcript: boolean;
+}
+
 interface Props {
   me: Profile;
   match: Profile;
   initial?: Scenario;
+  deletion?: DeletionRecord;
   onMeChange: (me: Profile) => void;
   onStart: (s: Scenario, opts: { fidelityMode: boolean }) => void;
   onBrief: () => void;
   onBack: () => void;
+  onEndWindow: () => void;
+}
+
+/** Step 6 of the flow: after 72 hours nothing about the match survives. */
+function WindowEnded({ p, deletion, onBack }: { p: Profile; deletion?: DeletionRecord; onBack: () => void }) {
+  const items = deletion
+    ? [
+        `The ${deletion.details} details ${p.firstName} shared for practice`,
+        deletion.transcript ? "Your practice transcript with the simulation" : "Practice transcripts (none were kept)",
+        `Your session count (${deletion.sessions} of ${SESSION_CAP} used)`,
+      ]
+    : [`Everything ${p.firstName} shared for practice`, "Practice transcripts", "Your session count"];
+  return (
+    <div className="mx-auto max-w-3xl space-y-6 px-5 py-8 md:py-12">
+      <button onClick={onBack} className="text-ink-soft underline-offset-4 hover:underline">
+        ← Your match
+      </button>
+      <div>
+        <WindowPill p={p} />
+        <h1 className="mt-3 font-display text-4xl md:text-5xl">The 72-hour window has ended</h1>
+        <p className="mt-3 text-lg text-ink-soft">
+          {p.firstName}'s details were shared for one purpose, practising for this match, so they're gone now.
+        </p>
+      </div>
+      <section className="rounded-3xl border-2 border-ink bg-paper p-5 md:p-6">
+        <h2 className="font-display text-2xl">Deleted</h2>
+        <ul className="mt-3 space-y-2.5">
+          {items.map((item) => (
+            <li key={item} className="flex items-start gap-3">
+              <span className="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-moss" aria-hidden />
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-4 text-ink-soft">Practice and the date-ready brief are closed for this match. Nothing about {p.firstName} is kept.</p>
+      </section>
+    </div>
+  );
 }
 
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
@@ -37,7 +83,7 @@ function available(p: Profile): ShareKey[] {
   });
 }
 
-export default function MatchSetup({ me, match: p, initial, onMeChange, onStart, onBrief, onBack }: Props) {
+export default function MatchSetup({ me, match: p, initial, deletion, onMeChange, onStart, onBrief, onBack, onEndWindow }: Props) {
   const [venue, setVenue] = useState<Venue>(initial?.venue ?? "chat");
   const [vibe, setVibe] = useState<Vibe>(initial?.vibe ?? "easy");
   const [fidelityMode, setFidelityMode] = useState(false);
@@ -48,6 +94,8 @@ export default function MatchSetup({ me, match: p, initial, onMeChange, onStart,
 
   const toggleMine = (k: ShareKey) =>
     onMeChange({ ...me, shared: me.shared.includes(k) ? me.shared.filter((x) => x !== k) : [...me.shared, k] });
+
+  if (closed) return <WindowEnded p={p} deletion={deletion} onBack={onBack} />;
 
   return (
     <div className="mx-auto max-w-6xl space-y-8 px-5 py-8 md:py-10">
@@ -161,6 +209,14 @@ export default function MatchSetup({ me, match: p, initial, onMeChange, onStart,
           You've practised {SESSION_CAP} times. That's plenty: the goal is the real conversation. Grab your brief and go say hi.
         </p>
       )}
+
+      <p className="border-t border-line pt-4 text-sm text-ink-soft">
+        Demo control:{" "}
+        <button onClick={onEndWindow} className="font-semibold text-ink underline underline-offset-4">
+          skip to the end of the 72-hour window
+        </button>{" "}
+        to see what gets deleted. "Reset demo" on the first screen brings the match back.
+      </p>
     </div>
   );
 }

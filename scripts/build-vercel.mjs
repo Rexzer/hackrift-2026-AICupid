@@ -44,7 +44,7 @@ await build({
 
 // 3. Data the API reads at runtime. server/app.ts resolves it from the bundle's parent folder.
 //    data/private/ is deliberately never copied.
-const DATA = ["data/sample-profiles", "data/sample-me.json", "data/date-spots.json"];
+const DATA = ["data/sample-profiles", "data/sample-me.json", "data/date-spots.json", "data/open-data-spots.json"];
 for (const rel of DATA) cpSync(path.join(ROOT, rel), path.join(FUNC, rel), { recursive: true });
 
 writeFileSync(

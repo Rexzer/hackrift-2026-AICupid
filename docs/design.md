@@ -8,11 +8,12 @@ Implements `requirements.md`. IDs in brackets.
  Browser (Chrome/Edge)                                   Node server (Express, :8787)
  ┌──────────────────────────────────────────┐          ┌──────────────────────────────────────────────┐
  │ Match card → Consent + setup → Practice  │          │ GET  /api/health   AI mode + models          │
- │   → Coach → Date-ready brief             │   JSON   │ GET  /api/me       your profile (+ shares)   │
+ │   → Coach → Brief + map → Deletion       │   JSON   │ GET  /api/me       your profile (+ shares)   │
  │                                          │ ───────► │ GET  /api/matches  mock FirstDate matches    │
  │ Web Speech: mic → text, speechSynthesis  │ ◄─────── │ POST /api/chat     practice partner reply    │
  │ Session cap (3 per match, localStorage)  │          │ POST /api/coach    coach report              │
- │ shared/consent.ts: what each side shared │          │ POST /api/brief    date-ready brief          │
+ │ Leaflet map, OneMap tiles (SLA)          │          │ POST /api/brief    date-ready brief          │
+ │ shared/consent.ts: what each side shared │          │                                              │
  └──────────────────────────────────────────┘          │                                              │
                                                        │ sharedView() strips unshared details FIRST   │
                                                        │ persona.ts · coach.ts · brief.ts · demo.ts   │

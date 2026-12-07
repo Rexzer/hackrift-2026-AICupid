@@ -1,6 +1,6 @@
 // Conversation coach: LLM judgement on top of deterministic metrics.
 import { z } from "zod";
-import type { CoachReport, Metrics, Profile, Scenario, Turn } from "../shared/types.js";
+import type { Alignment, CoachReport, Metrics, Profile, Scenario, Turn } from "../shared/types.js";
 import { SKILLS, VENUES } from "../shared/types.js";
 import { profileBlock } from "./persona.js";
 
@@ -51,6 +51,12 @@ Score each skill from 1 to 5:
 - Using what they shared: brings up the match's shared details naturally, without sounding like they memorised them.
 - Comfort & respect: no pressure, nothing too personal, respects boundaries and topics the match said they'd rather avoid.
 
+Coach against what this match said matters. You get rule-based checks of the chat against the match's own conversation preferences (topics they enjoy, topics they'd rather avoid, their conversation style):
+- If the user crossed a topic the match would rather avoid, say so plainly and refer to the match's own preference.
+- If the user spent a big share of the chat on something the match didn't ask for (often work) while topics the match enjoys never came up, say that, with the measured percentage.
+- The headline names the single biggest gap between the chat and what the match said matters, or the biggest win if there's no gap.
+- Don't contradict the rule-based checks.
+
 Rules:
 - Quote the user's own words verbatim in bestMoment, rewrites and stalls. Never invent a quote.
 - Use the measured stats; don't contradict them.
@@ -58,12 +64,35 @@ Rules:
 - If the session is very short (fewer than three user turns), say so in the headline and keep scores conservative.`;
 }
 
-export function coachUserPrompt(p: Profile, s: Scenario, turns: Turn[], m: Metrics): string {
+const VERDICT: Record<string, string> = {
+  used: "brought up",
+  missed: "did not come up",
+  crossed: "CROSSED",
+  respected: "respected",
+  info: "for reference",
+};
+
+function alignmentBlock(a: Alignment | null): string {
+  if (!a) return "The match shared no conversation preferences.";
+  const lines = a.checks.map((c) => {
+    const what =
+      c.kind === "enjoys" ? `Enjoys talking about "${c.topic}"` : c.kind === "avoids" ? `Would rather not discuss "${c.topic}"` : `Conversation style: "${c.topic}"`;
+    return `- ${what}: ${VERDICT[c.status]}${c.quote ? ` (user said: "${c.quote}")` : ""}${c.note ? `. ${c.note}` : ""}`;
+  });
+  const shares = a.topicShare.map((t) => `${t.topic} ${Math.round(t.share * 100)}%`).join(", ") || "none measured";
+  return `${lines.join("\n")}\nShare of the user's words by topic: ${shares}`;
+}
+
+export function coachUserPrompt(p: Profile, s: Scenario, turns: Turn[], m: Metrics, a: Alignment | null): string {
   const transcript = turns.map((t, i) => `[${i}] ${t.who === "user" ? "User" : p.firstName}: ${t.text}`).join("\n");
   const stallLines = m.stalls.map((i) => `[${i}] ${turns[i]?.text}`).join("\n") || "none detected";
   return `<match_shared_details>
 ${profileBlock(p)}
 </match_shared_details>
+
+<what_the_match_said_matters>
+${alignmentBlock(a)}
+</what_the_match_said_matters>
 
 <scene>${VENUES[s.venue]}; the simulation's vibe was "${s.vibe}".</scene>
 
@@ -103,6 +132,7 @@ export function normaliseReport(llm: CoachLLM, fallback: CoachReport, metrics: M
     openers: llm.openers.slice(0, 3),
     safetyFlags: llm.safetyFlags,
     metrics,
+    alignment: fallback.alignment,
     source,
   };
 }

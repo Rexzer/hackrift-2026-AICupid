@@ -8,6 +8,7 @@ import type { CoachReport, DateBrief, Profile, Spot } from "../shared/types.js";
 import { WINDOW_HOURS } from "../shared/types.js";
 import { computeMetrics } from "../shared/metrics.js";
 import { sharedView } from "../shared/consent.js";
+import { alignPreferences } from "../shared/alignment.js";
 import { aiMode, briefAnalysis, coachAnalysis, coachModel, personaModel, personaReply } from "./llm.js";
 import { demoCoach, demoReply } from "./demo.js";
 import { normaliseReport } from "./coach.js";
@@ -91,9 +92,12 @@ function loadMe(): Profile {
   const file = existsSync(priv) ? priv : path.join(ROOT, "data/sample-me.json");
   return { ...ProfileIn.parse(readJson(file)), source: file === priv ? "private" : "sample" };
 }
+/** Curated spots (Culture Pass + independent) plus public places imported from data.gov.sg. */
 function loadSpots(): Spot[] {
   const priv = path.join(ROOT, "data/private/date-spots.json");
-  return readJson(existsSync(priv) ? priv : path.join(ROOT, "data/date-spots.json")) as Spot[];
+  const curated = readJson(existsSync(priv) ? priv : path.join(ROOT, "data/date-spots.json")) as Spot[];
+  const openData = path.join(ROOT, "data/open-data-spots.json");
+  return [...curated, ...(existsSync(openData) ? (readJson(openData) as Spot[]) : [])];
 }
 const expired = (p: Profile) => p.expiresAt !== undefined && p.expiresAt < Date.now();
 
@@ -140,14 +144,17 @@ app.post("/api/chat", rateLimit, async (req, res) => {
 app.post("/api/coach", rateLimit, async (req, res) => {
   const body = CoachIn.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Bad request", detail: body.error.issues.slice(0, 3) });
+  if (expired(body.data.profile)) return res.status(410).json({ error: "The 72-hour window has ended; shared details are deleted." });
   const { scenario, turns, fidelity } = body.data;
   const profile = sharedView(body.data.profile);
   const metrics = computeMetrics(turns, profile);
-  const fallback = demoCoach(profile, turns, metrics);
+  // Match-aligned coaching: the chat against what the match said matters (shared preferences only).
+  const alignment = alignPreferences(turns, profile);
+  const fallback = demoCoach(profile, turns, metrics, alignment);
   let report: CoachReport = fallback;
   if (aiMode() === "live") {
     try {
-      report = normaliseReport(await coachAnalysis(profile, scenario, turns, metrics), fallback, metrics, "live");
+      report = normaliseReport(await coachAnalysis(profile, scenario, turns, metrics, alignment), fallback, metrics, "live");
     } catch (err) {
       console.error("coach call failed, using rule-based report:", (err as Error).message);
       report = { ...fallback, source: "demo-fallback" };
@@ -162,6 +169,7 @@ app.post("/api/coach", rateLimit, async (req, res) => {
 app.post("/api/brief", rateLimit, async (req, res) => {
   const body = BriefIn.safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "Bad request", detail: body.error.issues.slice(0, 3) });
+  if (expired(body.data.match)) return res.status(410).json({ error: "The 72-hour window has ended; shared details are deleted." });
   const me = sharedView(body.data.me);
   const match = sharedView(body.data.match);
   const cands = candidateSpots(me, match, loadSpots()).slice(0, 8);

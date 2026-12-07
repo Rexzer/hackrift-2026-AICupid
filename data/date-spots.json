@@ -5,13 +5,24 @@
     "kind": "culture-pass",
     "category": "art exhibition",
     "area": "City Hall",
-    "tags": ["art", "arts", "museum", "museums", "history", "architecture", "photography", "quiet"],
+    "tags": [
+      "art",
+      "arts",
+      "museum",
+      "museums",
+      "history",
+      "architecture",
+      "photography",
+      "quiet"
+    ],
     "dietary": [],
     "food": false,
     "price": "$$",
     "url": "https://www.nationalgallery.sg/sgcp",
     "verified": true,
-    "note": "Participating venue with an SG Culture Pass page. Pick a specific listed programme and date on the official SG Culture Pass site."
+    "note": "Participating venue with an SG Culture Pass page. Pick a specific listed programme and date on the official SG Culture Pass site.",
+    "lat": 1.2903,
+    "lng": 103.8515
   },
   {
     "id": "cp-esplanade",
@@ -19,13 +30,22 @@
     "kind": "culture-pass",
     "category": "performance",
     "area": "Esplanade",
-    "tags": ["music", "theatre", "dance", "performance", "concert", "arts"],
+    "tags": [
+      "music",
+      "theatre",
+      "dance",
+      "performance",
+      "concert",
+      "arts"
+    ],
     "dietary": [],
     "food": false,
     "price": "$$",
     "url": "https://www.esplanade.com/sgculturepass",
     "verified": true,
-    "note": "Participating venue with an SG Culture Pass page. Pick a specific listed show on the official SG Culture Pass site."
+    "note": "Participating venue with an SG Culture Pass page. Pick a specific listed show on the official SG Culture Pass site.",
+    "lat": 1.2897,
+    "lng": 103.8555
   },
   {
     "id": "cp-sample-heritage-walk",
@@ -33,7 +53,15 @@
     "kind": "culture-pass",
     "category": "heritage tour",
     "area": "to verify",
-    "tags": ["history", "heritage", "walking", "architecture", "outdoors", "photography", "buildings"],
+    "tags": [
+      "history",
+      "heritage",
+      "walking",
+      "architecture",
+      "outdoors",
+      "photography",
+      "buildings"
+    ],
     "dietary": [],
     "food": false,
     "price": "$",
@@ -46,7 +74,12 @@
     "kind": "culture-pass",
     "category": "film screening",
     "area": "to verify",
-    "tags": ["film", "movie", "cinema", "quiet"],
+    "tags": [
+      "film",
+      "movie",
+      "cinema",
+      "quiet"
+    ],
     "dietary": [],
     "food": false,
     "price": "$",
@@ -59,7 +92,14 @@
     "kind": "culture-pass",
     "category": "literary talk",
     "area": "to verify",
-    "tags": ["reading", "book", "books", "writing", "literature", "quiet"],
+    "tags": [
+      "reading",
+      "book",
+      "books",
+      "writing",
+      "literature",
+      "quiet"
+    ],
     "dietary": [],
     "food": false,
     "price": "$",
@@ -72,8 +112,18 @@
     "kind": "independent",
     "category": "café",
     "area": "to verify",
-    "tags": ["coffee", "cafe", "quiet", "design", "photography", "food"],
-    "dietary": ["vegetarian-friendly", "no-alcohol"],
+    "tags": [
+      "coffee",
+      "cafe",
+      "quiet",
+      "design",
+      "photography",
+      "food"
+    ],
+    "dietary": [
+      "vegetarian-friendly",
+      "no-alcohol"
+    ],
     "food": true,
     "price": "$$",
     "verified": false,
@@ -85,8 +135,16 @@
     "kind": "independent",
     "category": "restaurant",
     "area": "to verify",
-    "tags": ["food", "local food", "heritage", "culture"],
-    "dietary": ["halal-certified", "no-alcohol"],
+    "tags": [
+      "food",
+      "local food",
+      "heritage",
+      "culture"
+    ],
+    "dietary": [
+      "halal-certified",
+      "no-alcohol"
+    ],
     "food": true,
     "price": "$$",
     "verified": false,
@@ -98,8 +156,15 @@
     "kind": "independent",
     "category": "hawker",
     "area": "to verify",
-    "tags": ["hawker", "hawker food", "local food", "food"],
-    "dietary": ["vegetarian-friendly"],
+    "tags": [
+      "hawker",
+      "hawker food",
+      "local food",
+      "food"
+    ],
+    "dietary": [
+      "vegetarian-friendly"
+    ],
     "food": true,
     "price": "$",
     "verified": false,
@@ -111,8 +176,17 @@
     "kind": "independent",
     "category": "dessert",
     "area": "to verify",
-    "tags": ["dessert", "food", "cafe", "quiet"],
-    "dietary": ["halal-certified", "vegetarian-friendly", "no-alcohol"],
+    "tags": [
+      "dessert",
+      "food",
+      "cafe",
+      "quiet"
+    ],
+    "dietary": [
+      "halal-certified",
+      "vegetarian-friendly",
+      "no-alcohol"
+    ],
     "food": true,
     "price": "$",
     "verified": false,
@@ -124,7 +198,13 @@
     "kind": "independent",
     "category": "bookshop",
     "area": "to verify",
-    "tags": ["reading", "book", "books", "literature", "quiet"],
+    "tags": [
+      "reading",
+      "book",
+      "books",
+      "literature",
+      "quiet"
+    ],
     "dietary": [],
     "food": false,
     "price": "$",
@@ -137,7 +217,12 @@
     "kind": "independent",
     "category": "activity",
     "area": "to verify",
-    "tags": ["bouldering", "climbing", "active", "fitness"],
+    "tags": [
+      "bouldering",
+      "climbing",
+      "active",
+      "fitness"
+    ],
     "dietary": [],
     "food": false,
     "price": "$$",
@@ -150,7 +235,13 @@
     "kind": "independent",
     "category": "activity",
     "area": "to verify",
-    "tags": ["cycling", "outdoors", "active", "running", "beach"],
+    "tags": [
+      "cycling",
+      "outdoors",
+      "active",
+      "running",
+      "beach"
+    ],
     "dietary": [],
     "food": false,
     "price": "$",
@@ -163,7 +254,11 @@
     "kind": "independent",
     "category": "bar",
     "area": "to verify",
-    "tags": ["beer", "nightlife", "music"],
+    "tags": [
+      "beer",
+      "nightlife",
+      "music"
+    ],
     "dietary": [],
     "food": true,
     "price": "$$",

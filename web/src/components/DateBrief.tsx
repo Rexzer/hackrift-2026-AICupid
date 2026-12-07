@@ -1,5 +1,13 @@
-// Date-ready brief: talking points, topics to avoid, and spots that fit both people.
-import type { DateBrief as Brief, Profile } from "../../../shared/types";
+// Date-ready brief: talking points, topics to avoid, and spots that fit both people, on a map.
+import type { DateBrief as Brief, Profile, Spot } from "../../../shared/types";
+import SpotMap from "./SpotMap";
+
+const KIND: Record<Spot["kind"], { label: string; cls: string }> = {
+  "culture-pass": { label: "SG Culture Pass", cls: "bg-ink text-paper" },
+  independent: { label: "Independent local", cls: "bg-moss-soft text-moss" },
+  public: { label: "Public place", cls: "bg-paper-2 text-ink" },
+};
+const DIETARY_LABEL: Record<string, string> = { "mixed-stalls": "many stalls" };
 
 interface Props {
   me: Profile;
@@ -45,20 +53,24 @@ export default function DateBrief({ me, match, brief: b, error, onBack }: Props)
 
       <section>
         <h2 className="font-display text-2xl">Where to go</h2>
-        <p className="mt-1 text-ink-soft">From SG Culture Pass programmes and independent local businesses, filtered for both of you.</p>
+        <p className="mt-1 text-ink-soft">
+          From SG Culture Pass programmes, independent local businesses and public places on data.gov.sg, filtered for both of you.
+        </p>
+        <div className="mt-4">
+          <SpotMap spots={b.spots.map((s) => s.spot)} />
+        </div>
         <div className="mt-4 grid gap-4 md:grid-cols-3">
-          {b.spots.map(({ spot, why }) => (
+          {b.spots.map(({ spot, why }, i) => (
             <article key={spot.id} className="flex flex-col rounded-3xl border border-line bg-paper p-5">
-              <div className="flex flex-wrap gap-1.5 text-xs font-semibold">
-                <span
-                  className={`rounded-full px-2.5 py-1 ${spot.kind === "culture-pass" ? "bg-ink text-paper" : "bg-moss-soft text-moss"}`}
-                >
-                  {spot.kind === "culture-pass" ? "SG Culture Pass" : "Independent local"}
+              <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-ember text-white" aria-label={`Spot ${i + 1}`}>
+                  {i + 1}
                 </span>
+                <span className={`rounded-full px-2.5 py-1 ${KIND[spot.kind].cls}`}>{KIND[spot.kind].label}</span>
                 <span className="rounded-full bg-paper-2 px-2.5 py-1">{spot.price}</span>
                 {spot.dietary.map((d) => (
                   <span key={d} className="rounded-full bg-paper-2 px-2.5 py-1">
-                    {d}
+                    {DIETARY_LABEL[d] ?? d}
                   </span>
                 ))}
                 {!spot.verified && <span className="rounded-full bg-ember-soft px-2.5 py-1 text-ember">Sample, verify</span>}
@@ -68,6 +80,8 @@ export default function DateBrief({ me, match, brief: b, error, onBack }: Props)
                 {spot.category} · {spot.area}
               </p>
               <p className="mt-3 flex-1">{why}</p>
+              {spot.note && spot.verified && <p className="mt-2 text-sm text-ink-soft">{spot.note}</p>}
+              {spot.source && <p className="mt-2 text-xs text-ink-soft">Source: {spot.source}</p>}
               {spot.url && (
                 <a href={spot.url} target="_blank" rel="noreferrer" className="mt-3 text-sm font-semibold text-ember underline-offset-4 hover:underline">
                   Details →

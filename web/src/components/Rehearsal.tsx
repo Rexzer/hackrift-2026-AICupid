@@ -156,7 +156,7 @@ export default function Rehearsal({ profile, scenario, fidelityMode, onEnd, onEx
           </div>
         </header>
 
-        <div ref={listRef} className="min-h-[220px] flex-1 space-y-3 overflow-y-auto px-5 py-4">
+        <div ref={listRef} className="min-h-[180px] flex-1 space-y-3 overflow-y-auto px-5 py-4 md:min-h-[220px]">
           {turns.map((t, i) => (
             <div key={i} className={t.who === "user" ? "flex flex-col items-end" : "flex flex-col items-start"}>
               <p
@@ -210,11 +210,17 @@ export default function Rehearsal({ profile, scenario, fidelityMode, onEnd, onEx
               onPointerUp={mic.stop}
               onPointerLeave={() => mic.listening && mic.stop()}
               disabled={thinking}
-              className={`w-full select-none rounded-2xl px-6 py-4 text-lg font-semibold transition ${
+              className={`w-full select-none rounded-2xl px-6 py-3 text-lg font-semibold transition md:py-4 ${
                 mic.listening ? "bg-ember text-white" : "bg-ink text-paper hover:bg-ink/90"
               } disabled:opacity-50`}
             >
-              {mic.listening ? "Listening… release to send" : "Hold to talk  (or hold Space)"}
+              {mic.listening ? (
+                "Listening… release to send"
+              ) : (
+                <>
+                  Hold to talk<span className="hidden md:inline">  (or hold Space)</span>
+                </>
+              )}
             </button>
           ) : (
             <p className="text-sm text-ink-soft">Voice input needs Chrome or Edge. Type your replies below.</p>

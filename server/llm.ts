@@ -4,7 +4,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { Profile, Scenario, Turn } from "../shared/types.js";
 import { personaSystemPrompt, toMessages } from "./persona.js";
 import { CoachSchema, coachSystemPrompt, coachUserPrompt, type CoachLLM } from "./coach.js";
-import type { Metrics } from "../shared/types.js";
+import type { Alignment, Metrics } from "../shared/types.js";
 import { briefSchema, briefSystemPrompt, briefUserPrompt, type Candidate } from "./brief.js";
 
 export const personaModel = () => process.env.PERSONA_MODEL || "claude-opus-5-5";
@@ -59,6 +59,7 @@ export async function coachAnalysis(
   scenario: Scenario,
   turns: Turn[],
   metrics: Metrics,
+  alignment: Alignment | null,
 ): Promise<CoachLLM> {
   const res = await getClient().beta.messages.parse({
     model: coachModel(),
@@ -67,7 +68,7 @@ export async function coachAnalysis(
     fallbacks: "default",
     output_config: { effort: "medium", format: betaZodOutputFormat(CoachSchema) },
     system: coachSystemPrompt(),
-    messages: [{ role: "user", content: coachUserPrompt(profile, scenario, turns, metrics) }],
+    messages: [{ role: "user", content: coachUserPrompt(profile, scenario, turns, metrics, alignment) }],
   });
   if (res.stop_reason === "refusal") throw new RefusedError("coach refused");
   if (!res.parsed_output) throw new Error("coach output did not parse");

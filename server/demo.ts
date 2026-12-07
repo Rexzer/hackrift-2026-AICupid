@@ -1,6 +1,6 @@
 // Demo mode: scripted practice partner + rule-based coach. Used when there is no API key or a call fails.
 // Deterministic on purpose (no randomness), so a rehearsed demo plays the same way twice.
-import type { CoachReport, Metrics, Profile, Scenario, Skill, Turn } from "../shared/types.js";
+import type { Alignment, CoachReport, Metrics, Profile, Scenario, Skill, Turn } from "../shared/types.js";
 import { isQuestion, words } from "../shared/metrics.js";
 import { sharedView } from "../shared/consent.js";
 
@@ -98,10 +98,15 @@ function band(x: number, cuts: [number, number, number, number]): number {
   return 1;
 }
 
-export function demoCoach(p: Profile, turns: Turn[], m: Metrics): CoachReport {
+export function demoCoach(p: Profile, turns: Turn[], m: Metrics, a: Alignment | null): CoachReport {
   const v = sharedView(p);
   const userTurns = turns.filter((t) => t.who === "user");
   const flagged = userTurns.filter((t) => BOUNDARY.test(t.text));
+  const crossed = a?.checks.filter((c) => c.status === "crossed") ?? [];
+  const enjoysUsed = a?.checks.filter((c) => c.kind === "enjoys" && c.status === "used") ?? [];
+  const enjoysMissed = a?.checks.filter((c) => c.kind === "enjoys" && c.status === "missed") ?? [];
+  const enjoysTotal = enjoysUsed.length + enjoysMissed.length;
+  const usedTopics = [...m.hooksUsed, ...enjoysUsed.map((c) => c.topic)];
   const talk = m.talkShare;
   const balance =
     m.userWords === 0 ? 1 : talk >= 0.4 && talk <= 0.6 ? 5 : talk >= 0.33 && talk <= 0.67 ? 4 : talk >= 0.25 && talk <= 0.75 ? 3 : 2;
@@ -120,13 +125,17 @@ export function demoCoach(p: Profile, turns: Turn[], m: Metrics): CoachReport {
     { skill: "Balance", score: balance, why: `You spoke ${Math.round(talk * 100)}% of the words (40–60% is the sweet spot).` },
     {
       skill: "Using what they shared",
-      score: band(m.hooksUsed.length / Math.max(1, v.interests.length), [0.5, 0.34, 0.2, 0]),
-      why: m.hooksUsed.length ? `You brought up ${m.hooksUsed.join(", ")}.` : "You didn't bring up anything they shared.",
+      score: band(usedTopics.length / Math.max(1, v.interests.length + enjoysTotal), [0.4, 0.27, 0.15, 0]),
+      why: usedTopics.length ? `You brought up ${usedTopics.join(", ")}.` : "You didn't bring up anything they shared.",
     },
     {
       skill: "Comfort & respect",
-      score: flagged.length ? 2 : 4,
-      why: flagged.length ? "One question went too personal for a first meeting." : "No pressure moments spotted by the rules check.",
+      score: flagged.length || crossed.length ? 2 : 4,
+      why: crossed.length
+        ? `You brought up ${crossed.map((c) => c.topic).join(" and ")}, which ${p.firstName} would rather not discuss.`
+        : flagged.length
+          ? "One question went too personal for a first meeting."
+          : `No pressure moments, and you kept off the topics ${p.firstName} would rather avoid.`,
     },
   ];
 
@@ -135,11 +144,17 @@ export function demoCoach(p: Profile, turns: Turn[], m: Metrics): CoachReport {
   const long = userTurns.filter((t) => !isQuestion(t.text) && words(t.text).length > 25);
   const overall = Math.round((skills.reduce((s, x) => s + x.score, 0) / 25) * 10);
 
+  // Tips about what this match said matters come first, then the weakest skills.
+  const matchTips = [
+    ...crossed.map((c) => `Leave ${c.topic} for ${p.firstName} to bring up, if they ever do.`),
+    ...enjoysMissed.slice(0, 1).map((c) => `Ask about ${c.topic}: it's one of the things ${p.firstName} enjoys talking about.`),
+  ];
+
   return {
     headline:
       m.userTurns < 3
         ? "Short session: try at least five exchanges to get useful feedback."
-        : `Good start. Your biggest win next time: ${weakest[0].skill.toLowerCase()}.`,
+        : (a?.headline ?? `Good start. Your biggest win next time: ${weakest[0].skill.toLowerCase()}.`),
     overall: Math.max(1, overall),
     skills,
     bestMoment: best ? { quote: best.text, why: "An open question that gives them room to talk." } : null,
@@ -153,10 +168,11 @@ export function demoCoach(p: Profile, turns: Turn[], m: Metrics): CoachReport {
       why: "A short reply with no question back leaves them nothing to pick up.",
       tryInstead: `Add one detail and a question, e.g. "${turns[i]?.text.replace(/[.!]$/, "")}, actually. How about you?"`,
     })),
-    tips: weakest.slice(0, 3).map((s) => TIPS[s.skill]),
+    tips: [...matchTips, ...weakest.map((s) => TIPS[s.skill])].slice(0, 3),
     openers: m.hooksMissed.slice(0, 3).map((h) => `"I saw you're into ${h}. How did you get into that?"`),
     safetyFlags: flagged.map((t) => `"${t.text}" is too personal for a first meeting.`),
     metrics: m,
+    alignment: a,
     source: "demo",
   };
 }

@@ -1,7 +1,8 @@
 // Date-ready brief: talking points, topics to avoid, and date spots that fit BOTH people.
-// Spots come only from the curated list (SG Culture Pass programmes + independent local
-// businesses). Hard constraints (dietary, budget) are filtered in code; the AI only ranks
-// and explains among the survivors, and can only pick IDs from that list.
+// Spots come only from our lists: SG Culture Pass programmes, independent local businesses
+// (one or two outlets, no chains) and public places from data.gov.sg (hawker centres, heritage
+// sites). Hard constraints (dietary, budget, chains) are filtered in code; the AI only ranks and
+// explains among the survivors, and can only pick IDs from that list.
 import { z } from "zod";
 import type { DateBrief, Profile, Spot, Turn } from "../shared/types.js";
 import { sharedView } from "../shared/consent.js";
@@ -47,9 +48,13 @@ export function candidateSpots(me: Profile, match: Profile, spots: Spot[]): Cand
     .filter((s) => {
       if (PRICE[s.price] > maxPrice) return false;
       if (needs.includes("no alcohol") && s.category === "bar") return false;
+      // Independent means one or two outlets in Singapore; anything bigger is a chain.
+      if (s.kind === "independent" && (s.outlets ?? 1) > 2) return false;
       if (!s.food) return true;
-      if (needs.includes("halal") && !s.dietary.includes("halal-certified")) return false;
-      if (needs.includes("vegetarian") && !s.dietary.includes("vegetarian-friendly")) return false;
+      // Hawker centres have many stalls, so they stay in: the brief says to pick a certified stall.
+      const mixed = s.dietary.includes("mixed-stalls");
+      if (needs.includes("halal") && !mixed && !s.dietary.includes("halal-certified")) return false;
+      if (needs.includes("vegetarian") && !mixed && !s.dietary.includes("vegetarian-friendly")) return false;
       return true;
     })
     .map((spot) => {
@@ -79,6 +84,16 @@ export function briefNotes(me: Profile, match: Profile, picked: Spot[]): string[
   const checkOnly = needs.filter((n) => !FILTERED_NEEDS.includes(n));
   if (filtered.length) notes.push(`Food spots were filtered for: ${filtered.join(", ")}. Double-check on the day.`);
   if (checkOnly.length) notes.push(`Check the menu for: ${checkOnly.join(", ")}.`);
+  const hawker = picked.find((s) => s.dietary.includes("mixed-stalls"));
+  const stallNeeds = needs.filter((n) => n === "halal" || n === "vegetarian");
+  if (hawker && stallNeeds.length) {
+    notes.push(
+      `At ${hawker.name}, pick a ${stallNeeds.map((n) => (n === "halal" ? "halal-certified (MUIS certificate on display)" : "vegetarian")).join(" and ")} stall.`,
+    );
+  }
+  if (picked.some((s) => s.kind === "public")) {
+    notes.push("Hawker centres and heritage sites come from data.gov.sg (NEA, NHB) under the Singapore Open Data Licence.");
+  }
   if (picked.some((s) => !s.verified)) notes.push("Some spots are sample placeholders in this prototype and still need verifying.");
   if (!B.practicePass) notes.push(`${match.firstName} hasn't shared details, so this brief is based on your side only.`);
   return notes;
@@ -91,8 +106,9 @@ export function demoBrief(me: Profile, match: Profile, cands: Candidate[]): Date
   const B = sharedView(match);
   const picks: Candidate[] = [];
   const take = (c?: Candidate) => c && !picks.includes(c) && picks.push(c);
-  take(cands.find((c) => c.spot.kind === "culture-pass"));
-  take(cands.find((c) => c.spot.kind === "independent" && c.spot.food));
+  // One thing to do (Culture Pass programme or heritage walk), one place to eat, then the best of the rest.
+  take(cands.find((c) => !c.spot.food));
+  take(cands.find((c) => c.spot.food));
   for (const c of cands) if (picks.length < 3) take(c);
 
   const sharedInterests = A.interests.filter((i) => B.interests.some((j) => j.toLowerCase() === i.toLowerCase()));
@@ -131,6 +147,12 @@ export function demoBrief(me: Profile, match: Profile, cands: Candidate[]): Date
 
 // ---------- LLM brief ----------
 
+const KIND_LABEL: Record<Spot["kind"], string> = {
+  "culture-pass": "SG Culture Pass programme",
+  independent: "independent local business",
+  public: "public place (data.gov.sg)",
+};
+
 export function briefSchema(ids: string[]) {
   return z.object({
     summary: z.string().describe("One sentence: the date idea in a nutshell."),
@@ -138,19 +160,19 @@ export function briefSchema(ids: string[]) {
     avoid: z.array(z.object({ topic: z.string(), why: z.string() })).describe("Up to four topics to avoid on the first date."),
     spots: z
       .array(z.object({ id: z.enum(ids as [string, ...string[]]), why: z.string().describe("Why it fits BOTH people, citing their shared details.") }))
-      .describe("Exactly three different spots from the candidate list. Prefer one Culture Pass programme plus one independent eatery."),
+      .describe("Exactly three different spots from the candidate list. Prefer one thing to do (Culture Pass programme or heritage walk) plus one place to eat (independent eatery or hawker centre)."),
   });
 }
 
 export function briefSystemPrompt(): string {
-  return `You write a short date-ready brief for two people in Singapore who were matched on FirstDate. Use only the details each person chose to share. Recommend date spots ONLY from the candidate list, by id; the list is already filtered for their dietary needs and budget. A good plan pairs an SG Culture Pass arts or heritage programme with an independent local eatery. Be specific, warm and practical. Respect cultural and dietary considerations and any topics either person said they'd rather avoid.`;
+  return `You write a short date-ready brief for two people in Singapore who were matched on FirstDate. Use only the details each person chose to share. Recommend date spots ONLY from the candidate list, by id; the list is already filtered for their dietary needs and budget. A good plan pairs one thing to do (an SG Culture Pass arts or heritage programme, or a heritage or nature walk) with one place to eat (an independent local eatery or a hawker centre), ideally near each other. Hawker centres have many stalls; if someone is halal or vegetarian, say to pick a certified or vegetarian stall. Be specific, warm and practical. Respect cultural and dietary considerations and any topics either person said they'd rather avoid.`;
 }
 
 export function briefUserPrompt(me: Profile, match: Profile, cands: Candidate[], turns: Turn[]): string {
   const spotLines = cands
     .map(
       (c) =>
-        `- id=${c.spot.id} | ${c.spot.name} | ${c.spot.kind === "culture-pass" ? "SG Culture Pass programme" : "independent local business"} | ${c.spot.category} | ${c.spot.area} | ${c.spot.price} | tags: ${c.spot.tags.join(", ")}${c.spot.dietary.length ? ` | ${c.spot.dietary.join(", ")}` : ""}`,
+        `- id=${c.spot.id} | ${c.spot.name} | ${KIND_LABEL[c.spot.kind]} | ${c.spot.category} | ${c.spot.area} | ${c.spot.price} | tags: ${c.spot.tags.join(", ")}${c.spot.dietary.length ? ` | ${c.spot.dietary.join(", ")}` : ""}`,
     )
     .join("\n");
   const recent = turns

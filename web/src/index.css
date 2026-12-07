@@ -43,3 +43,21 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .word-ripple, .thinking-dot { animation: none; }
 }
+
+/* Numbered pins on the date-ready brief's map (match the spot cards). */
+.spot-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  border: 3px solid #fff;
+  background: var(--color-ember);
+  color: #fff;
+  font: 700 15px/1 var(--font-sans);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
+}
+.leaflet-container {
+  font-family: var(--font-sans);
+}

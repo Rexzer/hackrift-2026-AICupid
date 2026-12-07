@@ -29,3 +29,8 @@ export function resetAllSessions() {
     .filter((k) => k.startsWith("warmup:sessions:"))
     .forEach((k) => localStorage.removeItem(k));
 }
+
+/** The 72-hour window ended: the session count for this match is deleted too. */
+export function forgetSessions(p: Profile) {
+  localStorage.removeItem(key(p));
+}

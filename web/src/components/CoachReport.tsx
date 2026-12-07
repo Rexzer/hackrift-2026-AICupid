@@ -1,5 +1,5 @@
 // After the date: the coach report [R7, R10.1].
-import type { CoachReport as Report, Profile, Turn } from "../../../shared/types";
+import type { Alignment, CoachReport as Report, PreferenceCheck, Profile, Turn } from "../../../shared/types";
 
 interface Props {
   profile: Profile;
@@ -9,6 +9,77 @@ interface Props {
   onAgain: () => void;
   onBrief: () => void;
   onMatches: () => void;
+}
+
+const CHIP: Record<PreferenceCheck["status"], { label: string; cls: string }> = {
+  used: { label: "Brought up", cls: "bg-moss text-white" },
+  missed: { label: "Didn't come up", cls: "bg-paper-2 text-ink-soft" },
+  crossed: { label: "Crossed a line", cls: "bg-ember text-white" },
+  respected: { label: "Kept clear", cls: "bg-moss-soft text-moss" },
+  info: { label: "For reference", cls: "bg-paper-2 text-ink-soft" },
+};
+const STYLE_CHIP: Partial<Record<PreferenceCheck["status"], { label: string; cls: string }>> = {
+  used: { label: "Good fit", cls: "bg-moss text-white" },
+  missed: { label: "Mismatch", cls: "bg-ember-soft text-ember" },
+};
+
+/** Feature 2's demo moment: the match's own preferences next to what the user actually said. */
+function MatchAlignment({ a }: { a: Alignment }) {
+  const said = (c: PreferenceCheck) =>
+    c.kind === "enjoys"
+      ? `${a.matchName} enjoys talking about`
+      : c.kind === "avoids"
+        ? `${a.matchName} would rather not discuss`
+        : `${a.matchName}'s conversation style`;
+  return (
+    <section className="rounded-3xl border-2 border-ink bg-paper p-5 md:p-6">
+      <h2 className="font-display text-2xl md:text-3xl">Against what {a.matchName} said matters</h2>
+      <p className="mt-1 text-ink-soft">Checked against the conversation preferences {a.matchName} chose to share.</p>
+
+      {a.topicShare.length > 0 && (
+        <div className="mt-4">
+          <div className="text-sm font-semibold text-ink-soft">Where your words went</div>
+          <ul className="mt-2 space-y-1.5">
+            {a.topicShare.map((t) => (
+              <li key={t.topic} className="grid grid-cols-[minmax(0,10rem)_1fr_3rem] items-center gap-3 text-[16px]">
+                <span className="truncate">{t.topic}</span>
+                <span className="h-2.5 overflow-hidden rounded-full bg-paper-2">
+                  <span className="block h-full rounded-full bg-ink" style={{ width: `${Math.round(t.share * 100)}%` }} />
+                </span>
+                <span className="text-right tabular-nums">{Math.round(t.share * 100)}%</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <ul className="mt-4 divide-y divide-line">
+        {a.checks.map((c) => {
+          const chip = (c.kind === "style" && STYLE_CHIP[c.status]) || CHIP[c.status];
+          return (
+            <li key={`${c.kind}-${c.topic}`} className="grid gap-2 py-3 md:grid-cols-2 md:gap-6">
+              <div>
+                <div className="text-sm font-semibold text-ink-soft">{said(c)}</div>
+                <p className="font-display text-xl leading-snug">“{c.topic}”</p>
+              </div>
+              <div className="flex items-start gap-3">
+                <span className={`mt-0.5 shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${chip.cls}`}>{chip.label}</span>
+                <p className="text-[16px]">
+                  {c.quote ? (
+                    <>
+                      <span className="text-ink-soft">You: </span>“{c.quote}”
+                    </>
+                  ) : (
+                    (c.note ?? (c.kind === "enjoys" ? "Not in this chat. Worth asking next time." : "You steered clear."))
+                  )}
+                </p>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
 }
 
 function Stat({ label, value, note, good }: { label: string; value: string; note: string; good?: boolean }) {
@@ -68,6 +139,16 @@ export default function CoachReport({ profile, report: r, error, turns, onAgain,
           </div>
         </div>
       </header>
+
+      {r.alignment ? (
+        <MatchAlignment a={r.alignment} />
+      ) : (
+        profile.practicePass && (
+          <p className="rounded-2xl bg-paper-2 p-4 text-ink-soft">
+            {profile.firstName} didn't share conversation preferences, so this report can't check the chat against them.
+          </p>
+        )
+      )}
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Your talk share" value={`${share}%`} note="Sweet spot: 40–60%" good={share >= 40 && share <= 60} />

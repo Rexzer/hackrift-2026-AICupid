@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import type { CoachReport as Report, DateBrief as Brief, Profile, Scenario, Turn } from "../../shared/types";
 import { getBrief, getCoach, getHealth, getMatches, getMe, type Health } from "./api";
-import { recordSession } from "./sessions";
+import { forgetSessions, recordSession, sessionsUsed } from "./sessions";
+import { sharedFacts } from "../../shared/consent";
 import MatchList from "./components/MatchList";
-import MatchSetup from "./components/MatchSetup";
+import MatchSetup, { type DeletionRecord } from "./components/MatchSetup";
 import Rehearsal from "./components/Rehearsal";
 import CoachReport from "./components/CoachReport";
 import DateBrief from "./components/DateBrief";
@@ -26,6 +27,8 @@ export default function App() {
   const [briefError, setBriefError] = useState<string | null>(null);
   /** Latest practice transcript per match, so the brief can use it. Memory only. */
   const [lastTurns, setLastTurns] = useState<Record<string, Turn[]>>({});
+  /** What was wiped per match when its window ended (demo control). */
+  const [deletions, setDeletions] = useState<Record<string, DeletionRecord>>({});
 
   useEffect(() => {
     getMe().then(setMe).catch(() => setMe(null));
@@ -34,6 +37,34 @@ export default function App() {
   }, []);
 
   const toMatches = () => setScreen({ name: "matches" });
+
+  /** Demo of step 6: the window ends and nothing about the match survives in this app. */
+  const endWindow = (match: Profile) => {
+    const record: DeletionRecord = {
+      details: sharedFacts(match).length,
+      sessions: sessionsUsed(match),
+      transcript: Boolean(lastTurns[match.id]?.length),
+    };
+    forgetSessions(match);
+    setLastTurns(({ [match.id]: _gone, ...rest }) => rest);
+    const ended: Profile = {
+      id: match.id,
+      firstName: match.firstName,
+      alias: match.alias,
+      age: match.age,
+      verified: match.verified,
+      practicePass: false,
+      shared: [],
+      prompts: [],
+      personality: [],
+      interests: [],
+      expiresAt: Date.now() - 1000,
+      source: match.source,
+    };
+    setMatches((ms) => ms.map((m) => (m.id === match.id ? ended : m)));
+    setDeletions((d) => ({ ...d, [match.id]: record }));
+    setScreen({ name: "setup", match: ended });
+  };
 
   const finish = (match: Profile, scenario: Scenario, turns: Turn[], fidelity: number[]) => {
     recordSession(match);
@@ -78,7 +109,9 @@ export default function App() {
             me={me}
             match={screen.match}
             initial={screen.scenario}
+            deletion={deletions[screen.match.id]}
             onMeChange={setMe}
+            onEndWindow={() => endWindow(screen.match)}
             onBack={toMatches}
             onBrief={() => openBrief(screen.match, screen.scenario)}
             onStart={(scenario, opts) => setScreen({ name: "practice", match: screen.match, scenario, ...opts, run: Date.now() })}

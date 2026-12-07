@@ -1,0 +1,470 @@
+[
+  {
+    "id": "hawker-maxwell-food-centre",
+    "name": "Maxwell Food Centre",
+    "kind": "public",
+    "category": "hawker centre",
+    "area": "Tanjong Pagar",
+    "tags": [
+      "hawker food",
+      "food",
+      "local",
+      "heritage"
+    ],
+    "dietary": [
+      "mixed-stalls"
+    ],
+    "food": true,
+    "price": "$",
+    "url": "https://data.gov.sg/datasets/d_4a086da0a5553be1d89383cd90d07ecd/view",
+    "verified": true,
+    "note": "103 cooked-food stalls. 1, Kadayanallur Street, Singapore 069184",
+    "lat": 1.2803314273259558,
+    "lng": 103.844747227493,
+    "source": "NEA Hawker Centres, data.gov.sg"
+  },
+  {
+    "id": "hawker-amoy-street-food-centre",
+    "name": "Amoy Street Food Centre",
+    "kind": "public",
+    "category": "hawker centre",
+    "area": "Telok Ayer",
+    "tags": [
+      "hawker food",
+      "food",
+      "local"
+    ],
+    "dietary": [
+      "mixed-stalls"
+    ],
+    "food": true,
+    "price": "$",
+    "url": "https://data.gov.sg/datasets/d_4a086da0a5553be1d89383cd90d07ecd/view",
+    "verified": true,
+    "note": "134 cooked-food stalls. National Development Building, Annex B, Telok Ayer Street, Singapore 069111",
+    "lat": 1.2792312094873002,
+    "lng": 103.84661927383159,
+    "source": "NEA Hawker Centres, data.gov.sg"
+  },
+  {
+    "id": "hawker-tiong-bahru-market",
+    "name": "Tiong Bahru Market",
+    "kind": "public",
+    "category": "hawker centre",
+    "area": "Tiong Bahru",
+    "tags": [
+      "hawker food",
+      "food",
+      "local",
+      "heritage",
+      "old Singapore buildings",
+      "photography"
+    ],
+    "dietary": [
+      "mixed-stalls"
+    ],
+    "food": true,
+    "price": "$",
+    "url": "https://data.gov.sg/datasets/d_4a086da0a5553be1d89383cd90d07ecd/view",
+    "verified": true,
+    "note": "83 cooked-food stalls. 30, Seng Poh Road, Singapore 168898",
+    "lat": 1.2847855982150984,
+    "lng": 103.83218154655142,
+    "source": "NEA Hawker Centres, data.gov.sg"
+  },
+  {
+    "id": "hawker-chinatown-complex-food-centre",
+    "name": "Chinatown Complex Food Centre",
+    "kind": "public",
+    "category": "hawker centre",
+    "area": "Chinatown",
+    "tags": [
+      "hawker food",
+      "food",
+      "local",
+      "heritage"
+    ],
+    "dietary": [
+      "mixed-stalls"
+    ],
+    "food": true,
+    "price": "$",
+    "url": "https://data.gov.sg/datasets/d_4a086da0a5553be1d89383cd90d07ecd/view",
+    "verified": true,
+    "note": "226 cooked-food stalls. Blk 335, Smith Street, Singapore 050335",
+    "lat": 1.2822749608841026,
+    "lng": 103.84323851850745,
+    "source": "NEA Hawker Centres, data.gov.sg"
+  },
+  {
+    "id": "hawker-old-airport-road-food-centre",
+    "name": "Old Airport Road Food Centre",
+    "kind": "public",
+    "category": "hawker centre",
+    "area": "Dakota",
+    "tags": [
+      "hawker food",
+      "food",
+      "local"
+    ],
+    "dietary": [
+      "mixed-stalls"
+    ],
+    "food": true,
+    "price": "$",
+    "url": "https://data.gov.sg/datasets/d_4a086da0a5553be1d89383cd90d07ecd/view",
+    "verified": true,
+    "note": "168 cooked-food stalls. Blk 51, Old Airport Road, Singapore 390051",
+    "lat": 1.3082518466799975,
+    "lng": 103.88580870625425,
+    "source": "NEA Hawker Centres, data.gov.sg"
+  },
+  {
+    "id": "hawker-tekka-centre",
+    "name": "Tekka Centre",
+    "kind": "public",
+    "category": "hawker centre",
+    "area": "Little India",
+    "tags": [
+      "hawker food",
+      "food",
+      "local",
+      "heritage",
+      "indian food"
+    ],
+    "dietary": [
+      "mixed-stalls"
+    ],
+    "food": true,
+    "price": "$",
+    "url": "https://data.gov.sg/datasets/d_4a086da0a5553be1d89383cd90d07ecd/view",
+    "verified": true,
+    "note": "119 cooked-food stalls. Blk 665, Buffalo Road, Singapore 210665",
+    "lat": 1.3061866381546818,
+    "lng": 103.8505855697116,
+    "source": "NEA Hawker Centres, data.gov.sg"
+  },
+  {
+    "id": "hawker-geylang-serai-market",
+    "name": "Geylang Serai Market",
+    "kind": "public",
+    "category": "hawker centre",
+    "area": "Geylang Serai",
+    "tags": [
+      "hawker food",
+      "food",
+      "local",
+      "heritage",
+      "malay food"
+    ],
+    "dietary": [
+      "mixed-stalls"
+    ],
+    "food": true,
+    "price": "$",
+    "url": "https://data.gov.sg/datasets/d_4a086da0a5553be1d89383cd90d07ecd/view",
+    "verified": true,
+    "note": "63 cooked-food stalls. 1, Geylang Serai, Singapore 402001",
+    "lat": 1.316736349282815,
+    "lng": 103.89822788513564,
+    "source": "NEA Hawker Centres, data.gov.sg"
+  },
+  {
+    "id": "hawker-newton-food-centre",
+    "name": "Newton Food Centre",
+    "kind": "public",
+    "category": "hawker centre",
+    "area": "Newton",
+    "tags": [
+      "hawker food",
+      "food",
+      "local",
+      "night"
+    ],
+    "dietary": [
+      "mixed-stalls"
+    ],
+    "food": true,
+    "price": "$",
+    "url": "https://data.gov.sg/datasets/d_4a086da0a5553be1d89383cd90d07ecd/view",
+    "verified": true,
+    "note": "83 cooked-food stalls. 500, Clemenceau Ave North, Singapore 229495",
+    "lat": 1.3119155203922301,
+    "lng": 103.83956972873328,
+    "source": "NEA Hawker Centres, data.gov.sg"
+  },
+  {
+    "id": "hawker-east-coast-lagoon-food-village",
+    "name": "East Coast Lagoon Food Village",
+    "kind": "public",
+    "category": "hawker centre",
+    "area": "East Coast Park",
+    "tags": [
+      "hawker food",
+      "food",
+      "local",
+      "beach",
+      "outdoors",
+      "walk"
+    ],
+    "dietary": [
+      "mixed-stalls"
+    ],
+    "food": true,
+    "price": "$",
+    "url": "https://data.gov.sg/datasets/d_4a086da0a5553be1d89383cd90d07ecd/view",
+    "verified": true,
+    "note": "63 cooked-food stalls. 1220, East Coast Parkway, Singapore 468960",
+    "lat": 1.3072610657579828,
+    "lng": 103.93479973740149,
+    "source": "NEA Hawker Centres, data.gov.sg"
+  },
+  {
+    "id": "hawker-tampines-round-market-food-centre",
+    "name": "Tampines Round Market & Food Centre",
+    "kind": "public",
+    "category": "hawker centre",
+    "area": "Tampines",
+    "tags": [
+      "hawker food",
+      "food",
+      "local"
+    ],
+    "dietary": [
+      "mixed-stalls"
+    ],
+    "food": true,
+    "price": "$",
+    "url": "https://data.gov.sg/datasets/d_4a086da0a5553be1d89383cd90d07ecd/view",
+    "verified": true,
+    "note": "45 cooked-food stalls. Blk 137, Tampines Street 11, Singapore 521137",
+    "lat": 1.3453734735523084,
+    "lng": 103.94462942285355,
+    "source": "NEA Hawker Centres, data.gov.sg"
+  },
+  {
+    "id": "heritage-queen-elizabeth-walk",
+    "name": "Queen Elizabeth Walk",
+    "kind": "public",
+    "category": "heritage walk",
+    "area": "Esplanade Park",
+    "tags": [
+      "walk",
+      "waterfront",
+      "heritage",
+      "outdoors",
+      "quiet"
+    ],
+    "dietary": [],
+    "food": false,
+    "price": "$",
+    "url": "https://www.roots.gov.sg/places/places-landing/Places/historic-sites/queen-elizabeth-walk",
+    "verified": true,
+    "note": "This was the site of sporting activities in the early days and became popular with families.",
+    "lat": 1.288977000486736,
+    "lng": 103.85364199966249,
+    "source": "NHB Historic Sites, data.gov.sg"
+  },
+  {
+    "id": "heritage-clifford-pier",
+    "name": "Clifford Pier",
+    "kind": "public",
+    "category": "heritage walk",
+    "area": "Marina Bay",
+    "tags": [
+      "heritage",
+      "architecture",
+      "old Singapore buildings",
+      "waterfront",
+      "photography"
+    ],
+    "dietary": [],
+    "food": false,
+    "price": "$",
+    "url": "https://www.roots.gov.sg/places/places-landing/Places/historic-sites/clifford-pier",
+    "verified": true,
+    "note": "Clifford Pier was the landing point for sea passengers and immigrants who came to seek a new life in Singapore.",
+    "lat": 1.2839520002536406,
+    "lng": 103.8531950004163,
+    "source": "NHB Historic Sites, data.gov.sg"
+  },
+  {
+    "id": "heritage-victoria-memorial-hall",
+    "name": "Victoria Memorial Hall",
+    "kind": "public",
+    "category": "heritage walk",
+    "area": "Civic District",
+    "tags": [
+      "heritage",
+      "architecture",
+      "old Singapore buildings",
+      "arts",
+      "theatre"
+    ],
+    "dietary": [],
+    "food": false,
+    "price": "$",
+    "url": "https://www.roots.gov.sg/places/places-landing/Places/historic-sites/victoria-memorial-hall",
+    "verified": true,
+    "note": "Designed by colonial engineer, John Bennett, the theatre portion of the Victoria Theatre and Concert Hall was built as a Town Hall in 1862 which housed the Municipal Offices.",
+    "lat": 1.2883330000103161,
+    "lng": 103.851815000425,
+    "source": "NHB Historic Sites, data.gov.sg"
+  },
+  {
+    "id": "heritage-custom-house-maxwell-road",
+    "name": "Custom House, Maxwell Road",
+    "kind": "public",
+    "category": "heritage walk",
+    "area": "Tanjong Pagar",
+    "tags": [
+      "heritage",
+      "architecture",
+      "old Singapore buildings"
+    ],
+    "dietary": [],
+    "food": false,
+    "price": "$",
+    "url": "https://www.roots.gov.sg/places/places-landing/Places/historic-sites/custom-house-maxwell-road",
+    "verified": true,
+    "note": "This was the headquarters of Singapore Customs from 1932 to 1989.",
+    "lat": 1.2771269996608903,
+    "lng": 103.84670000015898,
+    "source": "NHB Historic Sites, data.gov.sg"
+  },
+  {
+    "id": "heritage-kallang-airport",
+    "name": "Kallang Airport",
+    "kind": "public",
+    "category": "heritage walk",
+    "area": "Kallang",
+    "tags": [
+      "heritage",
+      "architecture",
+      "old Singapore buildings",
+      "photography"
+    ],
+    "dietary": [],
+    "food": false,
+    "price": "$",
+    "url": "https://www.roots.gov.sg/places/places-landing/Places/historic-sites/kallang-airport",
+    "verified": true,
+    "note": "This is Singapore's first purpose-built civil airport.",
+    "lat": 1.3087319998071474,
+    "lng": 103.87276900017902,
+    "source": "NHB Historic Sites, data.gov.sg"
+  },
+  {
+    "id": "heritage-fuk-tak-chi",
+    "name": "Fuk Tak Chi",
+    "kind": "public",
+    "category": "heritage walk",
+    "area": "Telok Ayer",
+    "tags": [
+      "heritage",
+      "history",
+      "museum",
+      "old Singapore buildings"
+    ],
+    "dietary": [],
+    "food": false,
+    "price": "$",
+    "url": "https://www.roots.gov.sg/places/places-landing/Places/historic-sites/fuk-tak-chi",
+    "verified": true,
+    "note": "This building housed Fuk Tak Chi (\"Fu De Ci\" in Mandarin), one of the Singapore's oldest Chinese temples, from the 1820s to 1994.",
+    "lat": 1.2829556986577448,
+    "lng": 103.84889700132213,
+    "source": "NHB Historic Sites, data.gov.sg"
+  },
+  {
+    "id": "heritage-geylang-serai",
+    "name": "Geylang Serai",
+    "kind": "public",
+    "category": "heritage walk",
+    "area": "Geylang Serai",
+    "tags": [
+      "heritage",
+      "history",
+      "culture",
+      "food"
+    ],
+    "dietary": [],
+    "food": false,
+    "price": "$",
+    "url": "https://www.roots.gov.sg/places/places-landing/Places/historic-sites/geylang-serai",
+    "verified": true,
+    "note": "Geylang Serai is a social centre for the Malay community in Singapore.",
+    "lat": 1.316586001210321,
+    "lng": 103.89834107253199,
+    "source": "NHB Historic Sites, data.gov.sg"
+  },
+  {
+    "id": "heritage-katong-park",
+    "name": "Katong Park",
+    "kind": "public",
+    "category": "park walk",
+    "area": "Katong",
+    "tags": [
+      "park",
+      "outdoors",
+      "walk",
+      "heritage",
+      "quiet"
+    ],
+    "dietary": [],
+    "food": false,
+    "price": "$",
+    "url": "https://www.roots.gov.sg/places/places-landing/Places/historic-sites/katong-park",
+    "verified": true,
+    "note": "This is one of the oldest parks in Singapore.",
+    "lat": 1.2968502631265257,
+    "lng": 103.88611910319297,
+    "source": "NHB Historic Sites, data.gov.sg"
+  },
+  {
+    "id": "heritage-macritchie-reservoir",
+    "name": "MacRitchie Reservoir",
+    "kind": "public",
+    "category": "nature walk",
+    "area": "MacRitchie",
+    "tags": [
+      "nature",
+      "outdoors",
+      "walk",
+      "hiking",
+      "active"
+    ],
+    "dietary": [],
+    "food": false,
+    "price": "$",
+    "url": "https://www.roots.gov.sg/places/places-landing/Places/historic-sites/macritchie-reservoir",
+    "verified": true,
+    "note": "Singapore's first reservoir was officially opened in 1878 as the Impounding Reservoir, to supply freshwater for the growing population.",
+    "lat": 1.3419759998556622,
+    "lng": 103.83246299970939,
+    "source": "NHB Historic Sites, data.gov.sg"
+  },
+  {
+    "id": "heritage-lower-peirce-reservoir",
+    "name": "Lower Peirce Reservoir",
+    "kind": "public",
+    "category": "nature walk",
+    "area": "Upper Thomson",
+    "tags": [
+      "nature",
+      "outdoors",
+      "walk",
+      "hiking",
+      "quiet"
+    ],
+    "dietary": [],
+    "food": false,
+    "price": "$",
+    "url": "https://www.roots.gov.sg/places/places-landing/Places/historic-sites/lower-peirce-reservoir",
+    "verified": true,
+    "note": "This is Singapore's second reservoir, constructed after water demand outgrew the capacity of MacRitchie Reservoir.",
+    "lat": 1.3704189998036014,
+    "lng": 103.8261330001179,
+    "source": "NHB Historic Sites, data.gov.sg"
+  }
+]
