@@ -54,6 +54,7 @@ Sample people are fictional. The 20 data.gov.sg places are real; the other sampl
 **Data credits:** hawker centres from NEA and heritage sites from NHB via [data.gov.sg](https://data.gov.sg), under the [Singapore Open Data Licence](https://data.gov.sg/open-data-licence). Map tiles from [OneMap](https://www.onemap.gov.sg/), © Singapore Land Authority.
 
 ## Docs
+- **`docs/hackrift-2026-warm-up-team-handover.md`: start here** (what is built, what is next per role, how we work)
 - `docs/requirements.md`: problem, persona, selling point and competitors, requirements, trust and safety
 - `docs/design.md`: architecture, AI roles, spot sources and rules, consent and deletion, cost
 - `docs/tasks.md`: timeline to submission, Kill Test, cut order
