@@ -31,8 +31,9 @@ The server stores nothing. The browser sends the profiles, the scenario and the 
 | Frontend | React + Vite + TypeScript + Tailwind v4 | Common student stack, fast to change, one codebase |
 | Backend | Node + Express 5 + TypeScript (`tsx`) | Same language everywhere; holds the key |
 | AI | Claude Opus 5.5 (`claude-opus-5-5`) via `@anthropic-ai/sdk` | Partner: `effort: low` for speed. Coach and brief: `effort: medium` with structured outputs (Zod). Server-side refusal fallbacks are on. |
-| Voice | Web Speech API (`en-SG`) + speechSynthesis (prefers en-SG voices in Edge) | Free, no key. A hosted STT/TTS can be swapped in if Singlish recognition is poor (KT3). |
-| Data | JSON files: `data/sample-profiles`, `data/sample-me.json`, `data/date-spots.json`; private overrides in `data/private/` (git-ignored) | No database to break on demo day |
+| Voice (stretch goal) | Web Speech API (`en-SG`) + speechSynthesis (prefers en-SG voices in Edge) | Free, no key. Text is the default; a hosted STT/TTS can be swapped in if Singlish recognition is poor. |
+| Map | Leaflet + OneMap tiles (Singapore Land Authority) | Free with attribution, Singapore-only basemap, no key |
+| Data | JSON files: `data/sample-profiles`, `data/sample-me.json`, `data/date-spots.json` (curated), `data/open-data-spots.json` (imported from data.gov.sg); private overrides in `data/private/` (git-ignored) | No database to break on demo day |
 | Evals | `npm run eval`: grounding, boundary, romance-deflection and honesty probes, LLM-judged | Gives the "N of M" number for Technical Execution |
 
 ## 3. Where the AI does real work
@@ -40,25 +41,50 @@ The server stores nothing. The browser sends the profiles, the scenario and the 
    - The prompt only ever sees the `sharedView`.
    - Vibes change how much the partner gives.
    - Rules: stay vague instead of inventing, keep to topics the match is comfortable with, no romance or sexual role-play, always a simulation.
-2. **Conversation assessment** (`server/coach.ts`).
-   - The LLM scores five skills and finds stalls and rewrites.
+2. **Match-aligned conversation assessment** (`server/coach.ts`).
+   - **Against what the match said matters** (`shared/alignment.ts`, deterministic): each topic the match would rather avoid is *crossed* (with the user's line quoted) or *kept clear*; each topic they enjoy is *brought up* or *didn't come up*; their stated style (e.g. "listens a lot at first") is checked against talk share and questions; and the share of the user's words per topic (work always included) feeds a headline such as "You spent 83% of the chat on work, but Mei Lin would rather talk about design and old Singapore buildings." Topics match through a small lexicon (e.g. "salary" also catches pay, income, earn).
+   - The LLM scores five skills and finds stalls and rewrites. It receives the alignment as `<what_the_match_said_matters>` and must coach against it, quoting the match's words.
    - It is grounded by deterministic metrics (`shared/metrics.ts`): talk share, questions, follow-ups, interests used, and stall candidates (dead-end replies of three words or fewer with no question, or a hesitation over 25 s).
+   - `npm run killtest:coach` checks the deterministic part on fixed chats: crossed topics, a work-heavy chat, a good chat, a second match, and a match who shared nothing.
 3. **Singapore-specific brief** (`server/brief.ts`).
-   - Code filters spots for hard constraints (dietary, budget, no alcohol).
+   - Code filters spots for hard constraints (dietary, budget, no alcohol, chains).
    - Code then scores what's left by overlap with both people's interests and date style.
    - The LLM picks 3 **by ID from the top 8** (a Zod enum, so it cannot invent a venue) and explains the fit.
-   - The notes (Culture Pass rules, dietary checks, unverified entries) are deterministic.
+   - The notes (Culture Pass rules, dietary checks, which stall to pick at a hawker centre, open-data credit, unverified entries) are deterministic.
+   - The page shows the three spots as numbered pins on a OneMap map (`web/src/components/SpotMap.tsx`); spots without coordinates are listed under the map.
 
 ## 4. Date spots data [R5]
 
-`data/date-spots.json`, one entry per spot:
+Three sources, merged by `loadSpots()` in `server/app.ts`:
+
+| Source | File | How it gets there | Status |
+|---|---|---|---|
+| SG Culture Pass arts and heritage programmes | `data/date-spots.json` (`kind: "culture-pass"`) | Hand-curated from the official site (no public API) | 2 verified, 3 placeholders |
+| Independent local businesses | `data/date-spots.json` (`kind: "independent"`) | Hand-checked now; Google Places later (below) | 8 placeholders, marked "Sample, verify" |
+| Public places: NEA hawker centres, NHB heritage sites and nature walks | `data/open-data-spots.json` (`kind: "public"`) | `npm run import:open-data` downloads the datasets from data.gov.sg and keeps a hand-picked allowlist | 20 real places with coordinates |
+
+One entry per spot (`Spot` in `shared/types.ts`):
 
 ```jsonc
-{ "id": "cp-national-gallery", "name": "...", "kind": "culture-pass" | "independent",
-  "category": "art exhibition", "area": "City Hall", "tags": ["art","museum","photography","quiet"],
-  "dietary": ["halal-certified","vegetarian-friendly","no-alcohol"],  // food spots only
-  "food": false, "price": "$" | "$$" | "$$$", "url": "...", "verified": true, "note": "..." }
+{ "id": "hawker-tiong-bahru-market", "name": "...", "kind": "culture-pass" | "independent" | "public",
+  "category": "hawker centre", "area": "Tiong Bahru", "tags": ["hawker food","heritage","photography"],
+  "dietary": ["mixed-stalls"],  // food spots: halal-certified, vegetarian-friendly, no-alcohol, or mixed-stalls
+  "food": true, "price": "$" | "$$" | "$$$", "url": "...", "verified": true, "note": "...",
+  "lat": 1.2848, "lng": 103.8322, "source": "NEA Hawker Centres, data.gov.sg",
+  "outlets": 1 }  // independent only: outlets in Singapore
 ```
+
+**Open data (Singapore Open Data Licence).**
+- Datasets: NEA Hawker Centres (`d_4a086da0a5553be1d89383cd90d07ecd`) and NHB Historic Sites (`d_31e16b12809e66673e90d8b04fdee1b2`), fetched with the data.gov.sg `poll-download` API. The NHB museums datasets we looked for no longer exist on data.gov.sg.
+- Only places on the allowlist in `scripts/import-open-data.mjs` are kept: well-known hawker centres, and heritage sites and nature walks that suit a date. NHB's list also has wartime and prison sites, which we leave out.
+- Hawker centres are tagged `mixed-stalls`: they pass the halal and vegetarian filters, and the brief says to pick a halal-certified (MUIS certificate on display) or vegetarian stall. We never claim a hawker centre is halal.
+- The brief credits data.gov.sg (NEA, NHB) whenever it shows a public place; the map credits OneMap and the Singapore Land Authority.
+
+**Independent local business rule [R5.6].**
+- Independent = one or two outlets in Singapore, not part of a franchise or larger group.
+- Code drops any `independent` entry with `outlets > 2`, so a chain can't be recommended even if it is in the list.
+- **Next step (P1, needs a Google Places key with billing):** search Google Places for cafés and restaurants near the other spots, count outlets by name, exclude a known-chains list, show Google attribution, and let users flag mistakes. If time runs short, this is the first cut: the hand-checked list stays.
+- The team hand-checks the 20–30 places used in the demo.
 
 **SG Culture Pass facts that shape the logic:**
 - Singapore citizens aged 18+ get S$100 in credits, valid for events up to 31 Dec 2028.
@@ -78,7 +104,7 @@ The server stores nothing. The browser sends the profiles, the scenario and the 
 - `vegetarian-friendly` only from the business's own menu.
 - Culture Pass entries only from the official listing.
 - Unverified entries stay `"verified": false` and show "Sample, verify" in the UI.
-- Two entries are verified today (National Gallery, Esplanade: both have SG Culture Pass pages). The rest are placeholders to replace with 20–30 real spots.
+- Verified today: National Gallery and Esplanade (both have SG Culture Pass pages) and the 20 data.gov.sg places. The other entries are placeholders to replace with checked Culture Pass listings and independent eateries.
 
 ## 5. Consent model [R2]
 - `Profile.shared: ShareKey[]` lists the consented details.
@@ -86,8 +112,9 @@ The server stores nothing. The browser sends the profiles, the scenario and the 
 - `sharedView()` returns only those details, and is used by every route and by the eval.
 - **Match without opt-in:** a generic partner ("Alex"), and a brief built from the user's side only.
 - **The user's own shares** are toggled on the setup screen. They are used only for the brief.
-- **The 72-hour window:** `expiresAt` comes from the match time. An expired match gets HTTP 410 on `/api/chat`.
-- **Retention:** transcripts live in the browser's memory only. The session counter in localStorage clears when the window ends.
+- **The 72-hour window:** `expiresAt` comes from the match time. An expired match gets HTTP 410 on `/api/chat`, `/api/coach` and `/api/brief`.
+- **Deletion (step 6) [R2.4]:** when the window ends, the app drops the match's shared details, the last transcript and the session count, and shows a "The 72-hour window has ended" screen listing what was deleted. The demo has a "skip to the end of the 72-hour window" control so this can be shown on stage; "Reset demo" brings the match back.
+- **Retention:** the server stores nothing. Transcripts live in the browser's memory only. The session counter in localStorage is cleared at deletion.
 
 ## 6. Reliability [R7]
 - **Demo mode:** no key, or `AI_MODE=demo`. The partner is scripted from the shared details. The coach and the brief are rule-based. The badge says "Demo mode".

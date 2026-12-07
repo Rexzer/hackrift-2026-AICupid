@@ -1,6 +1,8 @@
 # Warm-Up: practise before your FirstDate (HackRift 2026)
 
-FirstDate gives you **one match and 72 hours**. Warm-Up lets you practise that first conversation with a simulation built **only from the details your match consented to share**. Then you get coached, and a date-ready brief with spots from **SG Culture Pass** and **independent local businesses** that suit you both.
+FirstDate gives you **one match and 72 hours**. Warm-Up lets you rehearse that first conversation with a simulation built **only from the details your match chose to share**. Then you get coached **against what your match said matters**, and a date-ready brief with real spots on a map: **SG Culture Pass** programmes, **independent local businesses** and public places from **data.gov.sg**. Nothing about the match is kept after 72 hours.
+
+Live demo (demo mode, no AI key): https://hackrift-2026-aicupid.vercel.app
 
 ## Run it
 
@@ -10,7 +12,7 @@ cp .env.example .env    # add ANTHROPIC_API_KEY for live AI; without it you get 
 npm run dev             # web on http://localhost:5173, API on :8787
 ```
 
-Use **Chrome or Edge** for voice: hold the button, or hold Space, to talk. Text always works.
+Text works everywhere, including phones. Voice is a stretch goal: in **Chrome or Edge**, hold the button (or Space) to talk.
 
 | Command | What it does |
 |---|---|
@@ -18,6 +20,8 @@ Use **Chrome or Edge** for voice: hold the button, or hold Space, to talk. Text 
 | `npm run build && npm start` | Production build served on http://localhost:8787 |
 | `npm run typecheck` | TypeScript check |
 | `npm run eval` | Partner eval: grounding, boundary and honesty probes. **Uses the API and costs money.** |
+| `npm run killtest:coach` | Kill Test, coach half: does the coach flag a chat that breaks the match's stated preferences? Free, no key. |
+| `npm run import:open-data` | Re-download the hawker centres and heritage sites from data.gov.sg into `data/open-data-spots.json` |
 | `npm run deploy` | Build and deploy to Vercel production (see below) |
 
 ## Deploy (Vercel, free Hobby plan)
@@ -34,26 +38,29 @@ Then, each time you want the live site updated: `npm run deploy`.
 
 ## How it works
 1. **Match card:** a mock FirstDate-style match with the 72-hour window.
-2. **Consent from both sides:** each person chooses what to share. The server strips everything else before the AI sees it.
-3. **Practice:** voice or text with a partner always labelled "Simulation, not your match". No romance or sexual role-play. Capped at 3 sessions per match.
-4. **Coach:** talk balance, questions, follow-ups and where it stalled are measured; the AI adds skill scores and rewrites.
-5. **Date-ready brief:** talking points, topics to avoid, and 3 spots filtered for both people's dietary needs and budget.
+2. **Consent from both sides:** each person chooses what to share (interests, values, conversation preferences, topics to avoid, dietary or cultural needs…). The server strips everything else before the AI sees it.
+3. **Practice:** text (voice as a stretch goal) with a partner always labelled "Simulation, not your match". No romance or sexual role-play. Capped at 3 sessions per match.
+4. **Match-aligned coach:** the match's own words next to your line: topics they'd rather avoid that you crossed, topics they enjoy that you used or missed, and where your words went (e.g. "You spent 83% of the chat on work, but…"). Plus talk balance, questions, stalls, skill scores and rewrites.
+5. **Date-ready brief:** talking points, topics to avoid, and 3 spots on a map, filtered for both people's dietary needs, budget and the independent-business rule.
+6. **Deletion:** when the 72-hour window ends, the match's details, the transcript and the session count are deleted, and the app shows what was deleted.
 
 ## Your own test data (git-ignored)
 - Matches: `data/private/profiles/<name>.json` (copy `data/profile-template.json`)
 - You: `data/private/me.json`
 - Spots: `data/private/date-spots.json` (overrides `data/date-spots.json`)
 
-Sample people are fictional. Most sample spots are placeholders marked "Sample, verify": replace them with verified entries (`docs/design.md` §4).
+Sample people are fictional. The 20 data.gov.sg places are real; the other sample spots (except National Gallery and Esplanade) are placeholders marked "Sample, verify": replace them with verified entries (`docs/design.md` §4).
+
+**Data credits:** hawker centres from NEA and heritage sites from NHB via [data.gov.sg](https://data.gov.sg), under the [Singapore Open Data Licence](https://data.gov.sg/open-data-licence). Map tiles from [OneMap](https://www.onemap.gov.sg/), © Singapore Land Authority.
 
 ## Docs
-- `docs/requirements.md`: problem, persona, USP, requirements
-- `docs/design.md`: architecture, AI roles, spot data rules, consent model, cost
-- `docs/tasks.md`: plan to submission, Kill Tests, cut levels
+- `docs/requirements.md`: problem, persona, selling point and competitors, requirements, trust and safety
+- `docs/design.md`: architecture, AI roles, spot sources and rules, consent and deletion, cost
+- `docs/tasks.md`: timeline to submission, Kill Test, cut order
 - `docs/team-roles.md`: who owns what
 
 ## Hackathon
 HackRift 2026, SITech Developers Club (SIT), 7–11 Dec 2026.
-- **Submit by Thu 10 Dec 09:00** (team target Wed 23:30).
+- **Submit by Thu 10 Dec 11:00** per the Idea Brief; earlier kickoff details said 09:00, so confirm with the organisers and treat 09:00 as the hard stop until then. Code freeze Thu 07:40.
 - Finals: Fri 11 Dec.
 - Rubric: Problem & Impact 25 · Prototype & Tech 25 · Innovation 20 · Feasibility 15 · Demo & Pitch 15.
