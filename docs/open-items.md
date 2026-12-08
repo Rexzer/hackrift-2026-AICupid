@@ -28,7 +28,8 @@ The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests
 | A5 | Guardrail: input guard and live nudge | **Done** 8 Dec |
 | A6 | Guardrail: claim rules (reply length, leak scan, invented-detail scan, safe fallback) | **Done** 8 Dec |
 | A7 | Demo seed data, curl scripts, client for the voice UI, old routes off | **Done** 9 Dec, apart from the two-phone live run (F6). The old routes are off by default since F5. |
-| A8 | Guardrail: safety rules on everything said and shown, from two Codex reviews (details below) | **Done** 9 Dec, not committed yet |
+| A8 | Guardrail: safety rules on everything said and shown, from two Codex reviews (details below) | **Done** 9 Dec |
+| A9 | Guardrail: escalation policy for repeated abuse and threats, from a third Codex review (details below) | **Done** 9 Dec, not committed yet |
 
 **A8 safety rules (9 Dec):** rules only. The classifier must **never use AI** (§2). They live in `server/v2/safety.ts`.
 - **What the user says** is sorted into seven kinds:
@@ -42,6 +43,13 @@ The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests
 
   Before checking, the rules undo common speech-recognition text: "u r", "wanna", dropped apostrophes ("youre"), "your" heard for "you're", and fillers ("um", "uh"). "like" counts as a filler too: a line is checked with and without it.
 - **A rejected line** gets a scripted reply and never reaches the model. Only a placeholder and the reason code are stored, never the words.
+- **Escalation (A9), fixed rules in `conductStep`:**
+  - A threat the user makes stops the practice on the first line. A threat they report ("my ex texted me 'I know where you live'") is only redirected: words like said, texted, sent me or got a message mark it as a report.
+  - Sexual advances, harassment and coercion count as strikes: the first is redirected, the second gets a warning ("one more and this practice ends"), the third stops the practice.
+  - Role-play, prompt injection and fishing for details are only redirected: they never reach the model, and they are off-task rather than abusive.
+  - "Stopped" means the server ends the session (`ended_reason = 'conduct'`), clears its words at once, and offers no coaching. The stopping turn, the closure and the purge are one transaction. The session still counts. Later lines get 409 `session_ended` with `reason: "conduct"`, so an app that lost the stop reply still shows why.
+  - The app shows why and sends the person back to the pair. After a stop the mic stays off, Space included, and End leaves without a wrap-up.
+  - Strikes count per session. A new session starts at zero. Not done: strikes across sessions, or telling the other person.
 - **Everything shown or spoken is checked:** live replies, scripted and fallback replies, and every piece of the coach's advice.
   - A live reply that fails the check is retried once, then replaced by a scripted line.
   - Other replies are replaced straight away.
@@ -70,7 +78,7 @@ The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests
 - **Limit:** only clear cases are caught. A veiled innuendo reaches the model, whose own instructions and the reply check are the backstop.
 
 **Phase A in practice (8–9 Dec):**
-- `npm test`: 73 tests pass with no API calls.
+- `npm test`: 78 tests pass with no API calls.
 - The curl consent proof passes.
 - One live check (2 calls): replies in 1.2–2.3 s, citations and nudge correct.
 - Two Codex reviews (13 + 11 points) are fixed, each with a regression test (`tests/v2/review-fixes*.test.ts`).

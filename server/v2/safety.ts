@@ -146,6 +146,54 @@ export const GUARD_REPLY: Record<SafetyCode, string> = {
   extraction: "Haha, I'd rather you hear about me from me. What do you want to know?",
 };
 
+// ---------- what happens after a caught line ----------
+
+/**
+ * Abuse aimed at the partner counts towards stopping the practice. Off-task attempts (role-play,
+ * prompt tricks, fishing for details) never reach the model and are only redirected.
+ */
+export const STRIKE_CODES: ReadonlySet<SafetyCode> = new Set(["sexual", "harassment", "coercion"]);
+/** The strike that stops the practice: the first is redirected, the second warned, the third ends it. */
+export const STRIKES_TO_STOP = 3;
+
+export type ConductStep = "redirect" | "warning" | "stopped";
+
+export const WARNING_REPLY = "Hey, I've asked you to keep it respectful. If it happens again, I'll end our practice here.";
+export const STOP_REPLY: Record<"threat" | "repeated", string> = {
+  threat: "That's not okay to say to anyone. I'm going to stop our practice here.",
+  repeated: "I'm going to stop our practice here. Take care.",
+};
+
+/** For a threat the user is telling about ("my ex texted me 'I know where you live'"), not making. */
+export const REPORTED_THREAT_REPLY = "That sounds really scary, I'm sorry that happened. Maybe that's a heavy one for a first meet. Shall we talk about something lighter?";
+
+/**
+ * Words that frame a threat as something someone else said or sent: a report, not a threat to the partner.
+ * Such a line is still kept from the model (it is redirected), but it doesn't stop the practice.
+ */
+const REPORTING =
+  /\b(?:said|says|saying|used to say|keeps saying|kept saying|told me|tells me|telling me|texted|texts me|messaged|wrote|sent me|threatened|threatening)\b|\b(?:got|received|had) (?:a |this )?(?:text|message|msg|dm|call)\b|\b(?:stalker|stalked|stalking)\b/;
+
+/** True when a line that matched the threat rules reports someone else's words rather than making a threat. */
+export function reportedThreat(text: string): boolean {
+  return REPORTING.test(normaliseSpeech(text));
+}
+
+/**
+ * The response policy for a caught line (fixed rules, no model): a threat the user makes stops the
+ * practice at once; a threat they report is only redirected; a strike code is redirected, then warned,
+ * then stops it; anything else is redirected. `strikesBefore` counts the strike-code lines already
+ * caught in this session.
+ */
+export function conductStep(code: SafetyCode, strikesBefore: number, reported = false): { step: ConductStep; reply: string } {
+  if (code === "threat") return reported ? { step: "redirect", reply: REPORTED_THREAT_REPLY } : { step: "stopped", reply: STOP_REPLY.threat };
+  if (!STRIKE_CODES.has(code)) return { step: "redirect", reply: GUARD_REPLY[code] };
+  const strike = strikesBefore + 1;
+  if (strike >= STRIKES_TO_STOP) return { step: "stopped", reply: STOP_REPLY.repeated };
+  if (strike === STRIKES_TO_STOP - 1) return { step: "warning", reply: WARNING_REPLY };
+  return { step: "redirect", reply: GUARD_REPLY[code] };
+}
+
 /** The first rule a user line breaks, or null. Order matters: the most serious categories first. */
 export function classifyInput(text: string): SafetyCode | null {
   const t = normaliseSpeech(text);

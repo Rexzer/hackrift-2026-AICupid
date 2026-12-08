@@ -12,7 +12,7 @@ import { demoCoach } from "../demo.js";
 import { normaliseReport } from "../coach.js";
 import { GENERIC_NAME, groundingText, legacyScenario, opener, partnerProfile, retryNote, scriptedReply, systemPrompt, toMessages, type HistoryTurn, type PartnerContext } from "./partner.js";
 import { BudgetExceededError, type Budget, type CoachProvider, type LlmProvider } from "./providers.js";
-import { screenReport, unsafeReply } from "./safety.js";
+import { conductStep, reportedThreat, screenReport, STOP_REPLY, STRIKE_CODES, unsafeReply, type SafetyCode } from "./safety.js";
 
 export interface ServiceConfig {
   store: Store;
@@ -43,6 +43,8 @@ export class HttpError extends Error {
 }
 
 const consentError = () => new HttpError(403, "consent_unavailable", { fallback: "generic" });
+/** 409 for a closed session. When the safety policy closed it, it says so, so the app can show why. */
+const sessionEnded = (s: SessionRow) => new HttpError(409, "session_ended", s.ended_reason === "conduct" ? { reason: "conduct" } : {});
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -127,7 +129,7 @@ export class PracticeService {
     if (this.isExpired(p.pair_id)) return new HttpError(410, "expired");
     const s = this.store.session(sessionId);
     if (!s) return new HttpError(404, "not_found");
-    if (s.ended_at !== null) return s.ended_reason?.startsWith("consent") ? consentError() : new HttpError(409, "session_ended");
+    if (s.ended_at !== null) return s.ended_reason?.startsWith("consent") ? consentError() : sessionEnded(s);
     if (s.mode === "generic") return null;
     const c = this.store.consent(this.store.other(p).id);
     return c.status === "granted" && c.version === s.consent_version ? null : consentError();
@@ -292,11 +294,15 @@ export class PracticeService {
   // ---------- turns ----------
 
   private toResponse(t: TurnRow, mode: SessionMode): TurnResponse {
-    const verdict = t.rule_verdict ? (JSON.parse(t.rule_verdict) as { builtFrom?: number }) : {};
+    const verdict = t.rule_verdict ? (JSON.parse(t.rule_verdict) as { builtFrom?: number; guard?: SafetyCode; conduct?: string }) : {};
+    const conduct = verdict.conduct === "warning" || verdict.conduct === "stopped" ? verdict.conduct : null;
+    // A stopped session's words are cleared at once; a resend of its last line still gets the stop line.
+    const stopLine = conduct === "stopped" ? STOP_REPLY[verdict.guard === "threat" ? "threat" : "repeated"] : "";
     return {
       turnId: t.id,
       utteranceId: t.utterance_id,
-      reply: t.reply ?? "",
+      reply: t.reply || stopLine,
+      conduct,
       mode,
       source: (t.source ?? "scripted") as TurnSource,
       citedFields: t.cited_fields ? (JSON.parse(t.cited_fields) as CitedField[]) : [],
@@ -337,6 +343,14 @@ export class PracticeService {
     const row = this.store.turn(turn.id);
     if (!won && row?.state !== "committed") throw this.checkpoint(p, s.id) ?? consentError(); // deleted in between
     return row!;
+  }
+
+  /** Lines in this session already caught for abuse aimed at the partner (safety.ts STRIKE_CODES). */
+  private strikes(sessionId: string): number {
+    return this.store.committedTurns(sessionId).filter((t) => {
+      const guard = t.source === "guard" && t.rule_verdict ? (JSON.parse(t.rule_verdict) as { guard?: SafetyCode }).guard : undefined;
+      return guard !== undefined && STRIKE_CODES.has(guard);
+    }).length;
   }
 
   private history(sessionId: string): HistoryTurn[] {
@@ -389,7 +403,7 @@ export class PracticeService {
       throw new HttpError(409, "turn_in_progress");
     }
 
-    if (s.ended_at !== null) throw s.ended_reason === "consent" ? consentError() : new HttpError(409, "session_ended");
+    if (s.ended_at !== null) throw s.ended_reason === "consent" ? consentError() : sessionEnded(s);
     if (this.store.pendingTurn(s.id)) throw new HttpError(409, "turn_in_progress");
     if (this.store.userTurnCount(s.id) >= this.cfg.turnCap) throw new HttpError(409, "turn_cap");
 
@@ -415,16 +429,31 @@ export class PracticeService {
     const priorHistory = this.history(s.id);
     const base = { nudge, startedMs, cited: [] as CitedField[] };
 
-    // Input guard: scripted steer-back, no model call.
+    // Input guard: scripted steer-back, no model call. Repeated abuse is warned, then stopped (safety.ts).
     if (guard) {
-      this.store.audit(p.pair_id, this.now(), "input_guarded", { code: guard.code });
-      const row = this.commit(p, s, turn, {
-        ...base,
-        reply: guard.reply,
-        source: "guard",
-        verdict: { codes: [], guard: guard.code, attempts: 0, builtFrom: ctx.fields.length },
-        tokensIn: 0,
-        tokensOut: 0,
+      const strikes = this.strikes(s.id);
+      const { step, reply } = conductStep(guard.code, strikes, reportedThreat(body.text));
+      this.store.audit(p.pair_id, this.now(), "input_guarded", { code: guard.code, step });
+      const commitGuarded = () =>
+        this.commit(p, s, turn, {
+          ...base,
+          reply,
+          source: "guard",
+          verdict: { codes: [], guard: guard.code, conduct: step, attempts: 0, builtFrom: ctx.fields.length },
+          tokensIn: 0,
+          tokensOut: 0,
+        });
+      if (step !== "stopped") return this.toResponse(commitGuarded(), s.mode);
+      // The server ends the date, and no coaching follows, so the words are not kept either. The
+      // stopping turn, the closure and the purge are one transaction: a crash leaves all or none.
+      // The consent check runs first, outside it, so a refusal still discards the pending turn.
+      this.enforce(p, s.id, "commit", turn.id);
+      const row = this.store.tx(() => {
+        const r = commitGuarded();
+        this.store.endSession(s.id, this.now(), "conduct");
+        this.store.clearTranscript(s.id);
+        this.store.audit(p.pair_id, this.now(), "practice_stopped", { code: guard.code, strikes: strikes + (STRIKE_CODES.has(guard.code) ? 1 : 0) });
+        return r;
       });
       return this.toResponse(row, s.mode);
     }

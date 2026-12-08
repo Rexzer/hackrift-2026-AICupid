@@ -133,6 +133,11 @@ export interface TurnResponse {
   builtFrom: number;
   nudge: Nudge | null;
   ms: number;
+  /**
+   * Set when the line was caught by the safety rules and the server escalated: "warning" = one more
+   * and the practice stops; "stopped" = the server ended this session after this reply.
+   */
+  conduct: "warning" | "stopped" | null;
 }
 
 export type ApiErrorCode =
@@ -156,6 +161,8 @@ export interface ApiErrorBody {
   error: ApiErrorCode;
   /** Present on consent_unavailable: the client should continue in generic mode. */
   fallback?: "generic";
+  /** Present on session_ended when the safety policy stopped the session. */
+  reason?: "conduct";
   detail?: unknown;
 }
 

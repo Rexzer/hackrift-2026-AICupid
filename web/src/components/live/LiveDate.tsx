@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Turn } from "../../../../shared/types";
 import type { Nudge, SessionResponse, TurnResponse, TurnSource } from "../../../../shared/v2/types";
 import { SCENARIO_LABELS } from "../../../../shared/v2/types";
+import { ApiError } from "../../../../shared/v2/client";
 import { partnerProfile } from "../../v2";
 import { speak, useHandsFree, useRecognizer, type SpeakHandle } from "../../speech";
 import { BulbIcon, CloseIcon, MicIcon, MicOffIcon, PauseIcon, PlayIcon, ShieldIcon, SubtitlesIcon } from "../ui";
@@ -57,6 +58,10 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
   const profile = partnerProfile(session);
   const [builtFrom, setBuiltFrom] = useState(first.builtFrom);
   const [switchNotice, setSwitchNotice] = useState<string | null>(null);
+  /** The server's safety policy: "warning" = one more such line ends it; stopped = the server ended this date. */
+  const [conductWarning, setConductWarning] = useState(false);
+  const [stopped, setStopped] = useState(false);
+  const stoppedRef = useRef(false);
 
   const [phase, setPhaseState] = useState<Phase>("opening");
   const phaseRef = useRef<Phase>("opening");
@@ -119,6 +124,7 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
   );
 
   const startUserTurn = useCallback(() => {
+    if (stoppedRef.current) return setPhase("ended"); // she said her last line: the mic stays off
     if (phaseRef.current === "ended" || phaseRef.current === "paused") return;
     setPhase("userTurn");
     if (!holdRef.current) hfRef.current.open();
@@ -156,10 +162,21 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
     nudgeTimer.current = window.setTimeout(() => setNudge(null), 6000);
   };
 
+  /** The server stopped this date (safety policy): mic off for good, no wrap-up, no coaching. */
+  const markStopped = () => {
+    stoppedRef.current = true;
+    setStopped(true);
+    setConductWarning(false);
+    setNudge(null);
+    setError(null);
+    hfRef.current.close();
+    hold.stop();
+  };
+
   const send = async (text: string) => {
     setHint(null);
     const clean = text.trim();
-    if (!clean || phaseRef.current === "thinking" || phaseRef.current === "ended" || phaseRef.current === "paused") return;
+    if (!clean || stoppedRef.current || phaseRef.current === "thinking" || phaseRef.current === "ended" || phaseRef.current === "paused") return;
     speakRef.current?.cancel();
     setError(null);
     setUserLine(clean);
@@ -180,6 +197,8 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
         setSwitchNotice(`${before}'s shared details are no longer available, so you're now practising with a generic partner.`);
       },
       adopt: (generic) => {
+        // Strikes count per session: the new one starts at zero, so the old warning no longer holds.
+        setConductWarning(false);
         sessionRef.current = generic;
         setSession(generic);
       },
@@ -191,12 +210,20 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
       const reply = turn.reply;
       addTurn({ who: "match", text: reply, t: activeMs() });
       setReplySource(turn.source);
+      if (turn.conduct === "warning") setConductWarning(true);
+      if (turn.conduct === "stopped") markStopped();
       const now = phaseRef.current as Phase; // may have changed while waiting for the reply
       if (now === "paused") {
         resumeLine.current = reply;
         setCaption(reply);
       } else if (now !== "ended") say(reply);
     } catch (err) {
+      // The stop reply was lost on the way (the server had already stopped the date): show it now.
+      if (err instanceof ApiError && err.body.error === "session_ended" && err.body.reason === "conduct") {
+        markStopped();
+        setPhase("ended");
+        return;
+      }
       setError(describeError(err));
       const now = phaseRef.current as Phase;
       if (now !== "paused" && now !== "ended") startUserTurn();
@@ -229,6 +256,7 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
 
   /** Tap the mic: interrupt her, or end your own turn now. */
   const onMicTap = () => {
+    if (stoppedRef.current) return;
     const p = phaseRef.current;
     if (p === "opening" || p === "partnerSpeaking") {
       speakRef.current?.cancel();
@@ -248,6 +276,8 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
 
   // Hold-to-talk fallback: press (or hold Space) to talk, release to send.
   const holdStart = () => {
+    // Shared by the mic button and Space: after a stop, neither may open the mic.
+    if (stoppedRef.current) return;
     const p = phaseRef.current;
     if (p === "opening" || p === "partnerSpeaking") {
       speakRef.current?.cancel();
@@ -285,7 +315,7 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
   };
 
   const pause = () => {
-    if (phaseRef.current === "paused" || phaseRef.current === "ended") return;
+    if (stoppedRef.current || phaseRef.current === "paused" || phaseRef.current === "ended") return;
     // Mid-line: keep it, and say it again from the start on resume.
     if (phaseRef.current === "opening" || phaseRef.current === "partnerSpeaking") resumeLine.current = caption;
     if (openTimer.current !== null) window.clearTimeout(openTimer.current);
@@ -311,7 +341,16 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
     }
   };
 
+  /** The server stopped this date: there is nothing to wrap up or coach, so leave. */
+  const leaveStopped = () => {
+    speakRef.current?.cancel();
+    hfRef.current.close();
+    hold.stop();
+    onExit(sessionRef.current.sessionId);
+  };
+
   const end = async () => {
+    if (stoppedRef.current) return leaveStopped();
     if (phaseRef.current === "ended") return;
     speakRef.current?.cancel();
     hfRef.current.close();
@@ -319,6 +358,8 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
     setPhase("ended");
     // A reply still on its way is waited for, so the wrap-up and the server's transcript agree.
     await inflight.current?.catch(() => {});
+    // The line on its way may have been the one that stopped the date: then there is nothing to wrap up.
+    if (stoppedRef.current) return leaveStopped();
     // A last line that got no reply was never recorded by the server: leave it out.
     const turns = [...turnsRef.current];
     while (turns.length && turns[turns.length - 1].who === "user") turns.pop();
@@ -338,12 +379,14 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
   const partnerTalking = phase === "opening" || phase === "partnerSpeaking";
   const yourWords = holdMode ? hold.interim : hf.interim;
   const micMessage = holdMode ? hold.error : hf.error;
-  const micDisabled = phase === "thinking" || phase === "paused" || phase === "ended";
+  const micDisabled = stopped || phase === "thinking" || phase === "paused" || phase === "ended";
   /** Recognition gave up: the mic is not listening, so the stage must not look live. */
   const micDead = phase === "userTurn" && !holdMode && hf.failed;
   const micLive = phase === "userTurn" && !micDead;
 
-  const micLabel = partnerTalking
+  const micLabel = stopped && !partnerTalking
+    ? "Mic off"
+    : partnerTalking
     ? "Tap to interrupt"
     : phase === "userTurn"
       ? micDead
@@ -421,7 +464,7 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
                 <span className="text-mint">{holdMode ? "Your turn · hold the mic to talk" : "Your turn · listening"}</span>
               </>
             ) : phase === "ended" ? (
-              <span className="text-muted">Wrapping up…</span>
+              <span className="text-muted">{stopped ? "Practice stopped" : "Wrapping up…"}</span>
             ) : (
               <span className="text-muted">Paused</span>
             )}
@@ -464,6 +507,25 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
             <span className="flex-1">{switchNotice}</span>
             <button onClick={() => setSwitchNotice(null)} aria-label="Dismiss" className="shrink-0 text-muted hover:text-fg">
               <CloseIcon size={16} />
+            </button>
+          </div>
+        )}
+        {conductWarning && !stopped && (
+          <div className="ag-msg ag-frost flex items-center gap-2.5 rounded-[18px] bg-alert/10 px-3.5 py-3 text-left text-[14px] leading-[1.35]" role="alert">
+            <ShieldIcon className="shrink-0 text-alert" />
+            <span className="flex-1">Keep it respectful. One more line like that and this practice ends.</span>
+          </div>
+        )}
+        {stopped && (
+          <div className="ag-msg ag-frost space-y-2.5 rounded-[18px] bg-alert/10 px-3.5 py-3 text-left text-[14px] leading-[1.35]" role="alert">
+            <div className="flex items-center gap-2.5">
+              <ShieldIcon className="shrink-0 text-alert" />
+              <span className="flex-1">
+                This practice was stopped because of what was said. It counts as one of your {sessionCap} sessions, and there is no feedback for it.
+              </span>
+            </div>
+            <button onClick={leaveStopped} className="ag-link text-[14px] font-semibold">
+              Back to your pair
             </button>
           </div>
         )}
