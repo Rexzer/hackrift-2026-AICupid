@@ -30,6 +30,7 @@ import {
   unsafeReply,
   type SafetyCode,
 } from "./safety.js";
+import { scenarioCheck } from "./scenario-check.js";
 
 export interface ServiceConfig {
   store: Store;
@@ -334,6 +335,9 @@ export class PracticeService {
     // under consent that has since changed is never returned.
     gate("coach_end");
     report = verbatimExcerpts(report, turns);
+    // J9: how the scenario's moment went (rules only), the report's headline. Built after the last
+    // checkpoint with no await in between, so consent can't change under it.
+    report = { ...report, scenarioCheck: scenarioCheck(ctx.scenario, turns, GUARDED_PLACEHOLDER) };
     // Tier 3: lines the rules steered back become coaching (by reason, never the words), first in the
     // "careful on the real date" list.
     const steered = this.store

@@ -122,7 +122,22 @@ export interface Alignment {
 export const SKILLS = ["Curiosity", "Listening", "Balance", "Using what they shared", "Comfort & respect"] as const;
 export type Skill = (typeof SKILLS)[number];
 
+/** J9: how the user handled the moment their practice scenario was about. Rules only, no AI. */
+export interface ScenarioCheck {
+  /** The v2 scenario id: silences, short_answers, differing_opinions, boundaries or handling_no. */
+  scenario: string;
+  label: string;
+  /** not_reached: the moment didn't come up (no "no", no silence…), which is not a failure. */
+  verdict: "well" | "mixed" | "work_on" | "not_reached";
+  headline: string;
+  /** Up to three: the partner's line and the user's very next line, verbatim. */
+  moments: { theySaid: string; youSaid: string; ok: boolean; note: string }[];
+  tip: string;
+}
+
 export interface CoachReport {
+  /** v2 only: the report's headline when the moment came up. */
+  scenarioCheck?: ScenarioCheck;
   headline: string;
   overall: number; // 1–10
   skills: { skill: Skill; score: number; why: string }[];

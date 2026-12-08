@@ -1,5 +1,5 @@
 // After the date: the coach report [R7, R10.1].
-import type { Alignment, CoachReport as Report, PreferenceCheck, Profile, Turn } from "../../../shared/types";
+import type { Alignment, CoachReport as Report, PreferenceCheck, Profile, ScenarioCheck, Turn } from "../../../shared/types";
 
 interface Props {
   profile: Profile;
@@ -100,6 +100,48 @@ function MatchAlignment({ a }: { a: Alignment }) {
   );
 }
 
+const VERDICT: Record<ScenarioCheck["verdict"], { label: string; cls: string }> = {
+  well: { label: "Handled well", cls: "bg-mint/15 text-mint" },
+  mixed: { label: "Partly", cls: "bg-lilac/15 text-lilac" },
+  work_on: { label: "Work on this", cls: "bg-alert/15 text-alert" },
+  not_reached: { label: "Didn't come up", cls: "bg-fill text-muted" },
+};
+
+/** J9: the moment the practice was about, judged line by line (rules only). */
+function ScenarioMoments({ c, partner }: { c: ScenarioCheck; partner: string }) {
+  const v = VERDICT[c.verdict];
+  return (
+    <section className="ag-up ag-d1 rounded-[24px] bg-card p-[18px] md:p-6" aria-label={`What you practised: ${c.label}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-[13px] font-semibold text-muted">What you practised · {c.label}</h2>
+        <span className={`rounded-full px-2.5 py-1 text-[12px] font-semibold ${v.cls}`}>{v.label}</span>
+      </div>
+      {c.verdict === "not_reached" && <p className="mt-2 text-[16px] font-semibold">{c.headline}</p>}
+      {c.moments.length > 0 && (
+        <ul className="mt-3 space-y-3">
+          {c.moments.map((m, i) => (
+            <li key={i} className="space-y-1.5 rounded-[18px] bg-fill/60 p-3.5">
+              <p className="text-[14px] text-muted">
+                <span className="font-semibold">{partner}:</span> “{m.theySaid}”
+              </p>
+              <p className="text-[16px] font-semibold">
+                <span className="font-semibold text-muted">You:</span> “{m.youSaid}”
+              </p>
+              <p className={`text-[14px] ${m.ok ? "text-mint" : "text-alert"}`}>
+                {m.ok ? "✓ " : "✗ "}
+                {m.note}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-3 text-[15px] leading-[1.45]">
+        <b className="font-semibold text-mint">Next time:</b> {c.tip}
+      </p>
+    </section>
+  );
+}
+
 function Stat({ label, value, note, good }: { label: string; value: string; note: string; good?: boolean }) {
   return (
     <div className="rounded-[24px] bg-card p-[18px]">
@@ -142,6 +184,9 @@ export default function CoachReport({ profile, report: r, error, turns, onAgain,
   const share = Math.round(m.talkShare * 100);
   const partner = profile.practicePass ? profile.firstName : "Partner";
   const [tryNext, ...moreTips] = r.tips;
+  // J9: when the scenario's moment came up, how it went is the headline; the coach's own line goes under it.
+  const check = r.scenarioCheck;
+  const leadsWithCheck = !!check && check.verdict !== "not_reached";
 
   return (
     <div className="relative mx-auto max-w-3xl space-y-3 px-4 py-10 md:py-14">
@@ -152,11 +197,14 @@ export default function CoachReport({ profile, report: r, error, turns, onAgain,
           <span className="ag-gradient">{r.overall}</span>
           <span className="text-[24px] font-semibold tracking-[-0.02em] text-muted">/10</span>
         </div>
-        <h1 className="mx-auto mt-2 max-w-xl text-[26px] font-bold leading-[1.12] tracking-[-0.03em] md:text-[32px]">{r.headline}</h1>
+        <h1 className="mx-auto mt-2 max-w-xl text-[26px] font-bold leading-[1.12] tracking-[-0.03em] md:text-[32px]">{leadsWithCheck ? check.headline : r.headline}</h1>
+        {leadsWithCheck && <p className="mx-auto mt-1.5 max-w-xl text-[16px] text-muted">{r.headline}</p>}
         <div className="mt-2 text-[13px] text-muted">
           {r.source === "live" ? "Coached by AI + measured stats" : "Rule-based coach (demo mode)"}
         </div>
       </header>
+
+      {check && <ScenarioMoments c={check} partner={partner} />}
 
       {r.alignment ? (
         <MatchAlignment a={r.alignment} />
