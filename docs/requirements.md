@@ -1,10 +1,10 @@
-# Requirements: Warm-Up
+# Requirements: AICupid
 
 Rehearse a confirmed first date with an AI built only from what your match chose to share, then get coached against what that match said matters, and get a date-ready brief with real spots on a map. Nothing about the match survives the 72-hour window.
 
-Source of truth: the team's Idea Brief (`../Warm-Up HackRift 2026 Idea Brief.md`, 7 Dec, outside the repo). Specs are spec-driven: requirements → design → tasks. IDs (R1, R2…) are referenced in `design.md` and `tasks.md`. **ASSUMED** = to be confirmed by interviews. **VERIFY** = re-check the source before pitching.
+Source of truth: the team's Idea Brief (the team's Idea Brief, 7 Dec, outside the repo). Specs are spec-driven: requirements → design → tasks. IDs (R1, R2…) are referenced in `design.md` and `tasks.md`. **ASSUMED** = to be confirmed by interviews. **VERIFY** = re-check the source before pitching.
 
-Warm-Up is a working name. It keeps FirstDate out of the name because that is GovTech's brand. (The repo is called AICupid.)
+AICupid keeps FirstDate out of the product name because that is GovTech's brand.
 
 ---
 
@@ -39,19 +39,19 @@ Single Singaporean aged 21–35 who has just received a match and feels unsure h
 
 ## 3. Selling point
 
-> For single Singaporeans aged 21 to 35 with a confirmed first date, Warm-Up is a consent-first way to rehearse with your real match. They choose what the practice partner knows, nothing is kept after 72 hours, and you are coached on what they said matters to them. Unlike DatingX, it never builds a persona from a profile uploaded without the match agreeing.
+> For single Singaporeans aged 21 to 35 with a confirmed first date, AICupid is a consent-first way to rehearse with your real match. They choose what the practice partner knows, nothing is kept after 72 hours, and you are coached on what they said matters to them. Unlike DatingX, it never builds a persona from a profile uploaded without the match agreeing.
 
 **Competitors.** Practising with an AI of your real match already exists, so the difference is consent, match-aligned coaching and real Singapore venues. A 16-search check on 7 Dec found no product where the match controls the practice partner.
 
-| Product | What it does | How Warm-Up differs |
+| Product | What it does | How AICupid differs |
 |---|---|---|
 | [DatingX](https://www.producthunt.com/products/datingx-your-ai-dating-co-pilot) | Rehearse a voice date with a persona built from an uploaded match profile; no match consent is described | The match opts in and controls what is shared; data is deleted after 72 hours |
 | [Teaser AI](https://techcrunch.com/?p=2556233) | Chat with a match's self-built AI before swiping, capped at 5 messages | Prepares for a confirmed date instead of screening people |
 | [DateLingo](https://apps.apple.com/us/app/id6760933316) | Practice chats, analysis of where a chat died, and date-prep talking points | Coaching measured against the real match's stated preferences |
 | [happn Perfect Date](https://www.globenewswire.com/news-release/2025/07/30/3124038/0/en/happn-unveils-AI-powered-tool-to-redefine-date-planning.html) | AI venue suggestions from both people's interests | Real Singapore data, independent businesses, dietary and cultural needs |
-| [FirstDate Date Quests](https://mustsharenews.com/government-firstdate-alias-faceless/) | FirstDate's own date ideas | Warm-Up is positioned as an add-on to it, not a rival |
+| [FirstDate Date Quests](https://mustsharenews.com/government-firstdate-alias-faceless/) | FirstDate's own date ideas | AICupid is positioned as an add-on to it, not a rival |
 
-**Prepared answer to "How is this different from DatingX?":** DatingX builds a persona from a profile someone uploads. Warm-Up only knows what your match chose to share, coaches you against what they said matters, and forgets it all after 72 hours.
+**Prepared answer to "How is this different from DatingX?":** DatingX builds a persona from a profile someone uploads. AICupid only knows what your match chose to share, coaches you against what they said matters, and forgets it all after 72 hours.
 
 ## 4. Flow and feature trio
 
@@ -97,7 +97,7 @@ The AI does three jobs rules cannot: it builds a believable partner from a few c
 - **R3.2** THE partner SHALL always be labelled "Simulation, not your match", and SHALL say so if asked whether it is the real person.
 - **R3.3** THE partner SHALL keep to friendly getting-to-know-you conversation, with no romantic or sexual role-play, and SHALL set polite boundaries.
 - **R3.4** THE partner SHALL handle Singapore context naturally: local references and light Singlish.
-- **R3.5** Text chat SHALL work on a phone, with replies of 1–3 sentences and a median reply time ≤ 4 s. Voice (hold to talk) is a stretch goal; it already works in Chrome and Edge.
+- **R3.5** Practice SHALL be a live, voice-only date. The partner is shown as the match's chosen stand-in face (a looping `talk` clip while she speaks, a `listen` clip otherwise) with subtitles, and the user answers only by speaking: there is no typing in practice. Turn-taking SHALL be hands-free (the mic opens when she finishes; about 1.2 s of silence sends the turn), with tap-to-interrupt and hold-to-talk as a fallback. Replies SHALL be 1-3 spoken sentences. Speech recognition needs Chrome (Edge may work) and an internet connection; a browser or mic that cannot do this gets a "This date needs your voice" screen. The stand-in face is a consented detail like the others, uses library faces only (never a photo) and is deleted with the 72-hour window. Detail: `.kiro/specs/live-date/`.
 - **R3.6** The user SHALL choose the vibe (Easy, Shy, Hard to impress) and the setting (First chat, Café, Hawker dinner, Evening walk).
 - **Acceptance:** `npm run eval` passes at least 90% of grounding, boundary and honesty probes.
 

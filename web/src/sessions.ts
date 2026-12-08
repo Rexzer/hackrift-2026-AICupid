@@ -1,5 +1,5 @@
 // Anti-dependency cap: practice sessions per match, cleared when the 72-hour window ends.
-// Prototype: kept in this browser only. A real deployment would enforce it on the server.
+// Kept in this browser only. A real deployment would enforce it on the server.
 import type { Profile } from "../../shared/types";
 
 const key = (p: Profile) => `warmup:sessions:${p.id}`;

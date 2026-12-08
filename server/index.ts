@@ -20,5 +20,5 @@ app.listen(PORT, (err?: Error) => {
     console.error(`Could not start on port ${PORT}: ${err.message}`);
     process.exit(1);
   }
-  console.log(`Warm-Up API on http://localhost:${PORT}  (AI mode: ${aiMode()}, model: ${personaModel()})`);
+  console.log(`AICupid API on http://localhost:${PORT}  (AI mode: ${aiMode()}, model: ${personaModel()})`);
 });

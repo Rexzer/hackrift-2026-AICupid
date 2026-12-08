@@ -16,6 +16,7 @@ export const SHARE_LABELS: Record<ShareKey, string> = {
   budget: "Budget",
   languages: "Languages",
   lookingFor: "Looking for",
+  standIn: "Stand-in face",
 };
 
 export const SHARE_KEYS = Object.keys(SHARE_LABELS) as ShareKey[];
@@ -45,6 +46,7 @@ export function sharedView(p: Profile): Profile {
     budget: has("budget") ? p.budget : undefined,
     languages: has("languages") ? p.languages : undefined,
     lookingFor: has("lookingFor") ? p.lookingFor : undefined,
+    standIn: has("standIn") ? p.standIn : undefined,
     culturePass: p.culturePass,
     expiresAt: p.expiresAt,
     source: p.source,
@@ -72,6 +74,11 @@ export function sharedFacts(p: Profile): [string, string][] {
   if (v.languages?.length) out.push([SHARE_LABELS.languages, v.languages.join(", ")]);
   if (v.lookingFor) out.push([SHARE_LABELS.lookingFor, v.lookingFor]);
   return out;
+}
+
+/** "Built from N shared details": the stand-in face is shown, not told to the AI, so it is not counted. */
+export function detailCount(p: Profile): number {
+  return sharedView(p).shared.filter((k) => k !== "standIn").length;
 }
 
 export function hoursLeft(p: Profile, now = Date.now()): number {

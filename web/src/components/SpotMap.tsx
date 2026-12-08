@@ -45,10 +45,10 @@ export default function SpotMap({ spots }: { spots: Spot[] }) {
   if (pinned.length === 0) return null;
   const unpinned = spots.length - pinned.length;
   return (
-    <figure className="overflow-hidden rounded-3xl border border-line">
-      <div ref={el} className="h-72 w-full bg-paper-2 md:h-96" role="region" aria-label="Map of the suggested spots" />
+    <figure className="ag-map m-0 overflow-hidden">
+      <div ref={el} className="h-56 w-full bg-fill md:h-80" role="region" aria-label="Map of the suggested spots" />
       {unpinned > 0 && (
-        <figcaption className="border-t border-line bg-paper px-4 py-2 text-sm text-ink-soft">
+        <figcaption className="ag-hairline-b bg-card px-4 py-2 text-[13px] text-muted">
           {unpinned} sample spot{unpinned === 1 ? " isn't" : "s aren't"} on the map yet (no verified location).
         </figcaption>
       )}

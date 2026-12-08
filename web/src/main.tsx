@@ -1,7 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "@fontsource-variable/fraunces";
-import "@fontsource-variable/figtree";
+// Inter Tight (Style A · Afterglow) loads from Google Fonts in index.html.
 import "./index.css";
 import App from "./App";
 

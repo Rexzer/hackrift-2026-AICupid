@@ -1,64 +1,84 @@
 // The match card(s): a mock FirstDate-style match with its 72-hour window.
 import type { Profile } from "../../../shared/types";
 import { SESSION_CAP } from "../../../shared/types";
-import { hoursLeft } from "../../../shared/consent";
+import { detailCount, hoursLeft } from "../../../shared/consent";
 import { resetAllSessions, sessionsUsed } from "../sessions";
 
 export function WindowPill({ p }: { p: Profile }) {
   const h = hoursLeft(p);
   const urgent = h < 24;
   return (
-    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${urgent ? "bg-ember text-white" : "bg-paper-2 text-ink"}`}>
+    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${urgent ? "bg-lilac text-on-lilac" : "bg-fill text-fg"}`}>
       {h <= 0 ? "Window closed" : `${Math.floor(h)}h left to decide`}
     </span>
   );
 }
 
-export default function MatchList({ matches, onPick }: { matches: Profile[]; onPick: (p: Profile) => void }) {
+export default function MatchList({
+  matches,
+  onPick,
+  onSignUp,
+}: {
+  matches: Profile[];
+  onPick: (p: Profile) => void;
+  /** Opens the sign-up demo: pick your stand-in face and voice. */
+  onSignUp: () => void;
+}) {
   return (
-    <div className="mx-auto max-w-4xl px-5 py-8 md:py-12">
-      <h1 className="font-display text-4xl md:text-5xl">You have a match. Warm up first.</h1>
-      <p className="mt-3 max-w-2xl text-lg text-ink-soft">
-        FirstDate gives you one match and 72 hours to decide. Practise the first conversation with a simulation built only
-        from what your match chose to share, then get coached and a date-ready brief.
-      </p>
-      <p className="mt-2 text-sm text-ink-soft">Demo: three sample matches show the different consent states. On FirstDate you'd have one.</p>
+    <div className="relative mx-auto max-w-3xl px-4 py-12 md:py-16">
+      <div className="ag-glow -top-32 left-1/2 -translate-x-1/2" aria-hidden />
+      <div className="ag-up relative text-center">
+        <div className="ag-eyebrow">AICupid</div>
+        <h1 className="ag-headline mt-2 text-[38px] md:text-[56px]">
+          You have a match.
+          <br />
+          <span className="ag-gradient">Warm up first.</span>
+        </h1>
+        <p className="mx-auto mt-4 max-w-xl text-[17px] leading-[1.4] text-muted">
+          FirstDate gives you one match and 72 hours to decide. Practise the first conversation with a simulation built only
+          from what your match chose to share, then get coached and a date-ready brief.
+        </p>
+        <p className="mt-3 text-[13px] text-muted">Demo: three sample matches show the different consent states. On FirstDate you'd have one.</p>
+        <button onClick={onSignUp} className="ag-link ag-more mt-3 text-[16px]">
+          Sign-up demo: pick your stand-in
+        </button>
+      </div>
 
-      <ul className="mt-8 space-y-3">
-        {matches.map((p) => {
+      <ul className="relative mt-10 space-y-3">
+        {matches.map((p, i) => {
           const used = sessionsUsed(p);
           return (
-            <li key={p.id}>
+            <li key={p.id} className="ag-up" style={{ animationDelay: `${90 * (i + 1)}ms` }}>
               <button
                 onClick={() => onPick(p)}
-                className="group flex w-full items-center gap-5 rounded-3xl border border-line bg-paper p-5 text-left transition hover:border-ink hover:bg-white/40"
+                className="group flex w-full items-center gap-4 rounded-[24px] bg-card p-4 text-left transition hover:bg-fill/70 md:gap-5 md:p-5"
               >
-                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-night font-display text-3xl text-paper">
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-fill text-2xl font-semibold text-lilac">
                   {p.firstName.charAt(0)}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-baseline gap-x-3">
-                    <span className="font-display text-2xl">
+                  <div className="flex flex-wrap items-baseline gap-x-2">
+                    <span className="text-xl font-semibold tracking-[-0.02em]">
                       {p.firstName}, {p.age}
                     </span>
-                    {p.alias && <span className="text-ink-soft">@{p.alias}</span>}
+                    {p.alias && <span className="text-[15px] text-muted">@{p.alias}</span>}
                   </div>
                   <div className="mt-2 flex flex-wrap gap-1.5 text-xs font-semibold">
                     <WindowPill p={p} />
-                    {p.verified.singpass && <span className="rounded-full bg-moss-soft px-2.5 py-1 text-moss">Singpass verified</span>}
+                    {p.verified.singpass && <span className="rounded-full bg-mint/10 px-2.5 py-1 text-mint">Singpass verified</span>}
                     {hoursLeft(p) <= 0 ? (
-                      <span className="rounded-full bg-ink px-2.5 py-1 text-paper">Shared details deleted</span>
+                      <span className="rounded-full bg-fill px-2.5 py-1 text-muted">Shared details deleted</span>
                     ) : (
-                      <span className={`rounded-full px-2.5 py-1 ${p.practicePass ? "bg-ember-soft text-ember" : "bg-paper-2 text-ink-soft"}`}>
-                        {p.practicePass ? `Shared ${p.shared.length} details for practice` : "Hasn't opted in to practice"}
+                      <span className={`rounded-full px-2.5 py-1 ${p.practicePass ? "bg-lilac/12 text-lilac-soft" : "bg-fill text-muted"}`}>
+                        {p.practicePass ? `Shared ${detailCount(p)} details for practice` : "Hasn't opted in to practice"}
                       </span>
                     )}
-                    {p.source === "private" && <span className="rounded-full bg-ink px-2.5 py-1 text-paper">Team test profile</span>}
+                    {p.source === "private" && <span className="rounded-full bg-fill px-2.5 py-1 text-fg">Team test profile</span>}
                   </div>
                 </div>
                 <div className="hidden text-right sm:block">
-                  <div className="text-lg font-semibold text-ember transition group-hover:translate-x-1">Warm up →</div>
-                  <div className="text-sm text-ink-soft">
+                  <div className="ag-more text-[16px] font-medium text-link">Warm up</div>
+                  <div className="mt-0.5 text-[13px] text-muted">
                     {used}/{SESSION_CAP} sessions used
                   </div>
                 </div>
@@ -67,12 +87,12 @@ export default function MatchList({ matches, onPick }: { matches: Profile[]; onP
           );
         })}
       </ul>
-      {matches.length === 0 && <p className="mt-8 text-ink-soft">No matches found. Is the API server running?</p>}
+      {matches.length === 0 && <p className="mt-8 text-center text-muted">No matches found. Is the API server running?</p>}
 
-      <p className="mt-10 text-sm text-ink-soft">
-        Prototype for HackRift 2026. The match cards are mock data in a FirstDate-style format, not the real service.{" "}
+      <p className="relative mt-12 text-center text-[13px] text-muted">
+        The match cards are sample data in a FirstDate-style format, not the real service.{" "}
         <button
-          className="underline underline-offset-4"
+          className="ag-link"
           onClick={() => {
             resetAllSessions();
             location.reload();
