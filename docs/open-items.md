@@ -1,6 +1,6 @@
 # AICupid: open items and decisions
 
-Last updated **Tue 8 Dec 2026**. This is the one place to see what's decided, what's on hold, what's still open and what's broken. Change a line when its status changes, and add the date.
+Last updated **Wed 9 Dec 2026**. This is the one place to see what's decided, what's on hold, what's still open and what's broken. Change a line when its status changes, and add the date.
 
 The backend design is in [`DESIGN.md`](../DESIGN.md). The product brief is the v2 Idea Brief (Warm-Up v2.1); where it conflicts with this file, this file wins.
 
@@ -8,13 +8,13 @@ The backend design is in [`DESIGN.md`](../DESIGN.md). The product brief is the v
 
 The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests passing and no API calls. Use invented sample profiles only.
 
-**Where we are (9 Dec):** phase A is done and committed on `backend-v2` (`7fda94a`). Phase F (the app on `/api/v2`) is built and passes an automated two-phone browser run; what's left is the real two-phone run over HTTPS. Phase B is partly done: a basic server-side coach, the deletion sweep and the clearing of transcripts after coaching (B1), and a free safety eval (part of B3).
+**Where we are (9 Dec):** phases A and F are committed on `backend-v2` (latest `f585817`, not pushed yet). Phase F passes an automated two-phone browser run; what's left is the real two-phone run over HTTPS. Phase B: B1 (expiry, deletion, `db:inspect`, `stats`) is done, plus a basic server-side coach and a free safety eval. A mock judging panel scored the project 3.33 / 5 on 9 Dec: the gaps are evidence and demo readiness, not engineering (§1a).
 
 | Phase | What it covers | Status |
 |---|---|---|
 | **A** | The chatbot and its guardrails | **Done**, apart from the real two-phone run (F6) |
 | **F** | The voice UI moves from the old routes to `/api/v2` | **Mostly done.** F1–F5 done 9 Dec; F6 needs hosting. |
-| **B** | Expiry and deletion, coach v2, evaluation | **Partly done.** The B1 core, a basic coach (B2) and the safety eval (B3) are done; the rest hasn't started. |
+| **B** | Expiry and deletion, coach v2, evaluation | **Partly done.** B1 is done; a basic coach (B2) and the safety eval (B3) are done; the rest hasn't started. |
 | **Hold** | Real-profile gate | On hold (§3) |
 
 ### Phase A: the chatbot and its guardrails
@@ -30,7 +30,7 @@ The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests
 | A7 | Demo seed data, curl scripts, client for the voice UI, old routes off | **Done** 9 Dec, apart from the two-phone live run (F6). The old routes are off by default since F5. |
 | A8 | Guardrail: safety rules on everything said and shown, from two Codex reviews (details below) | **Done** 9 Dec |
 | A9 | Guardrail: escalation policy for repeated abuse and threats, from a third Codex review (details below) | **Done** 9 Dec (`2c8c0a3`) |
-| A10 | From the judges' review (9 Dec): profile text refuses NRIC/FIN, phone, email, handles, links and addresses; the app names Anthropic and Google as processors; the unused private "worry" detail is dropped; no false salary tip for "pay" or "money"; cuisines, festivals and apps no longer count as invented details | **Done** 9 Dec, not committed yet |
+| A10 | From the judges' review (9 Dec): profile text refuses NRIC/FIN, phone, email, handles, links and addresses; the app names Anthropic and Google as processors; the unused private "worry" detail is dropped; no false salary tip for "pay" or "money"; cuisines, festivals and apps no longer count as invented details | **Done** 9 Dec (`f585817`) |
 
 **A8 safety rules (9 Dec):** rules only. The classifier must **never use AI** (§2). They live in `server/v2/safety.ts`.
 - **What the user says** is sorted into seven kinds:
@@ -135,13 +135,42 @@ If time runs short, cut in this order: the trend chart, then the brief (reduced 
 
 ### Next steps, in order
 
-1. **Commit and push phase F**, then have Codex review it (`codex exec review --base main`).
-2. **Pick hosting** (§4, #1): the demo laptop with a Cloudflare tunnel is the recommendation. It's needed for F6.
-3. **F6:** the two-phone live run over HTTPS, by hand in Chrome. These are the first planned live calls.
-4. **B1:** done. Run one live session and `npm run stats` to get a real cost per session for the pitch.
-5. **Avatars** (frontend, in parallel).
-6. **B2:** the rest of coach v2. It also fixes bugs #2 and #6 in §5.
-7. **B3:** the eval, if time allows before the feature freeze (Thu 01:00).
+1. **Push `backend-v2`**, then have Codex review it (`codex exec review --base main`).
+2. **J5: lock down live mode** before any public live link (§1a). Without it, anyone with the link can drain the key mid-pitch.
+3. **J2 / F6: stable host and the two-phone run** over HTTPS, recorded as the backup video. Then `npm run stats` for the real cost per session.
+4. **J1: evidence round** (team): sessions plus short interviews, written up in `docs/evidence.md`.
+5. **J9: scenario check in the coach**, if time allows.
+6. **Avatars** (frontend, in parallel).
+7. **B2:** the rest of coach v2. It also fixes bugs #2 and #6 in §5.
+8. **B3:** the eval, if time allows before the feature freeze (Thu 01:00).
+
+## 1a. Mock judging panel (9 Dec)
+
+Seven judge personas scored the build at **3.33 / 5** (Problem & Impact 2.7, Prototype 4.0, Innovation 3.9, Feasibility 3.0, Demo & Pitch 2.9). They all liked the server-side consent checks and the honest safety eval. They all marked down the missing user evidence, the dead public demo and the out-of-date README.
+
+| # | Task | Who | Status |
+|---|---|---|---|
+| J1 | **Evidence round:** 4–6 sessions comparing generic and personalised practice, plus about 5 short interviews. Write the numbers honestly in `docs/evidence.md`. Uses a few dozen API calls. Biggest gain (Problem & Impact +1). | Team | **Not started** |
+| J2 | **Stable host and two-phone run:** a named Cloudflare tunnel, one real two-phone date with a mid-date withdrawal and the refused curl request, recorded as the backup video. Gives real cost numbers. (Same as F6.) | Team | **Not started** |
+| J3 | README rewrite, contradicting docs fixed, `docs/data-map.md` | Code | **Done** 9 Dec (`f585817`) |
+| J4 | Retention: idle transcripts cleared after 30 min, audit rows go with the pair, `secure_delete`, `db:inspect`, tests | Code | **Done** 9 Dec (`f585817`) |
+| J5 | **Lock down live mode:** a demo key to create pairs, the real client IP behind the tunnel (`trust proxy` is only set on Vercel, `server/app.ts:116`, so every tunnel visitor looks like one IP), a call cap per pair, and the call budget stored in the database (today it lives in memory and resets on restart; one pair could in theory use about 480 calls against a budget of 300) | Code | **Not started** |
+| J6 | Cost metering: coach tokens counted, cache reads apart, `npm run stats` in US$ and S$ | Code | **Done** 9 Dec (`f585817`). Real numbers need one live session. |
+| J7 | Anthropic and Google named in the app; NRIC, phone, email, handles, links and addresses refused in details; the "worry" detail dropped | Code | **Done** 9 Dec (`f585817`) |
+| J8 | No false salary tip for "pay" or "money"; cuisines, festivals and apps no longer rejected as invented details | Code | **Done** 9 Dec (`f585817`) |
+| J9 | **Scenario check in the coach:** did you take the "no" well, disagree kindly, recover from a silence? Make it the headline of the report. | Code | **Not started** (about 3 h) |
+
+**Smaller points from single judges (not started):**
+- **Learning design:** there is no improvement loop between sessions (compare with the last session), and the live tip gives the answer away in the "Respecting boundaries" scenario.
+- **Data governance:** the creator types the other person's name, and the other person can't correct it.
+- **Program management:** the plan made voice optional, so expect "why voice-only?" on stage and prepare an answer.
+
+**Questions to prepare for the pitch:**
+- "What did Gate 1 show? How many people, and what were the numbers?" (J1)
+- "What does one session cost in SGD, and what stops someone draining your key?" (`npm run stats` after J2; J5)
+- "Show me what's left in the database after expiry." (`npm run db:inspect -- <pairId> --sweep-at +73h --find "…"`)
+- "Which screen tells users their details go to Anthropic and their voice to Google?" (the details, pair and practice-setup screens; `docs/data-map.md`)
+- "I picked 'Handling a no'. Where does the report tell me if I took it well?" (J9)
 
 ## 2. Decided
 
@@ -175,7 +204,7 @@ These aren't dropped. Don't build or change them until the team picks them up ag
 |---|---|---|---|
 | 1 | **Hosting.** The new backend needs one long-running server with a disk, and the phones need HTTPS for the mic. | Before the pilot, Tue 18:00 | The demo laptop with a Cloudflare tunnel (`cloudflared tunnel --url http://localhost:8787`) for live sessions. Keep Vercel as the public link, in demo mode with no key. |
 | 2 | **Persona framing** (see §3) | Before the pitch is written | Team call |
-| 3 | **`requirements.md` wording.** R2.4 says "the server stores nothing" and line 157 rules out storing transcripts. Both conflict with the new design. | Before the pitch | Change them to "stores shared details only until the window ends, and transcripts only until coaching" |
+| 3 | ~~**`requirements.md` wording.**~~ R2.4 and the out-of-scope line now match DESIGN.md §7. | Done 9 Dec | |
 | 4 | **Submission deadline:** 09:00 or 11:00 on Thu 10 Dec? | ASAP | Ask the organisers. Treat 09:00 as the hard stop until confirmed. |
 
 ## 5. Known bugs and issues
@@ -193,6 +222,7 @@ Found in testing on 8 Dec, on the `live-date` code that's now in `main`. All run
 | 7 | Docs still say "Warm-Up": `.kiro/` specs, `KIRO-START-PROMPT.md`, `docs/hackrift-2026-warm-up-team-handover.md` | Low | Rename when next edited |
 | 8 | **`.env` trap:** a key listed twice, where the second copy is empty, silently switches the app to demo mode (the last copy wins) | Medium | Keep each key on one line only. Check that `/api/health` says `live`. |
 | 9 | The Gemini option is still in the code on `main` | Medium (privacy) | Don't set `GEMINI_API_KEY` or `AI_PROVIDER=gemini` on any pilot or demo machine. The new backend refuses it. |
+| 10 | **Rate limits break behind the tunnel:** `trust proxy` is only set on Vercel (`server/app.ts:116`), so every visitor through `cloudflared` shares one IP and one limit | Medium (demo) | Part of J5 (§1a) |
 
 ## 6. Not tested yet
 
