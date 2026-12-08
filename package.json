@@ -15,7 +15,9 @@
     "build:vercel": "npm run build && node scripts/build-vercel.mjs",
     "deploy": "npm run build:vercel && npx vercel@latest deploy --prebuilt --prod",
     "killtest:coach": "tsx scripts/killtest-coach.ts",
-    "import:open-data": "node scripts/import-open-data.mjs"
+    "import:open-data": "node scripts/import-open-data.mjs",
+    "test": "tsx --test \"tests/**/*.test.ts\"",
+    "seed:demo": "tsx scripts/seed-demo.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
@@ -45,6 +47,6 @@
     "vite": "^8.4.1"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.13"
   }
 }

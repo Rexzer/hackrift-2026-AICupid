@@ -10,13 +10,32 @@ The backend design is in [`DESIGN.md`](../DESIGN.md). The product brief is the v
 
 | Step | What | Status |
 |---|---|---|
-| A1 | Database, clock, AI providers, live mode only when switched on, Gemini refused | Not started |
-| A2 | Pairs, single-use invite, login tokens, details with scopes, consent with version | Not started |
-| A3 | The chatbot: sessions, turn pipeline, generic and personalised modes, 5 scenarios, safe retries | Not started |
-| A4 | Guardrail: consent re-checked during each reply, revoke mid-reply, clean-up after revoke | Not started |
-| A5 | Guardrail: input guard and live nudge | Not started |
-| A6 | Guardrail: claim rules (reply length, leak scan, invented-detail scan, safe fallback) | Not started |
-| A7 | Demo seed data, curl scripts, client for the voice UI, old routes off | Not started |
+| A1 | Database, clock, AI providers, live mode only when switched on, Gemini refused | **Done** 8 Dec |
+| A2 | Pairs, single-use invite, login tokens, details with scopes, consent with version | **Done** 8 Dec |
+| A3 | The chatbot: sessions, turn pipeline, generic and personalised modes, 5 scenarios, safe retries | **Done** 8 Dec |
+| A4 | Guardrail: consent re-checked during each reply, revoke mid-reply, clean-up after revoke | **Done** 8 Dec |
+| A5 | Guardrail: input guard and live nudge | **Done** 8 Dec |
+| A6 | Guardrail: claim rules (reply length, leak scan, invented-detail scan, safe fallback) | **Done** 8 Dec |
+| A7 | Demo seed data, curl scripts, client for the voice UI, old routes off | **Partly done:** seed, curl proof and typed client are done. The old routes stay **on** until the voice UI moves to `/api/v2` (`LEGACY_API=0` switches them off). The two-phone run is still to do. |
+
+**Phase A in practice (8 Dec):**
+- `npm test`: 51 tests pass with no API calls.
+- The curl consent proof passes with the old routes off.
+- One live check (2 calls): replies in 1.2–2.3 s, citations and nudge correct.
+- Two Codex reviews (13 + 11 points) are fixed, each with a regression test (`tests/v2/review-fixes*.test.ts`).
+
+**How to try it:**
+1. `LEGACY_API=0 PORT=8788 npm start`.
+2. `npm run seed:demo -- http://localhost:8788`, then copy the `export …` line it prints.
+3. `bash scripts/demo/consent-proof.sh`.
+
+Notes:
+- The proof refuses to run while `/api/chat` is reachable.
+- Live AI needs `AI_MODE=live` in `.env`.
+- **v2 is off on Vercel** (returns 503), because each serverless instance has its own empty memory. It runs only on the long-running host.
+- Node 22.13 or newer is required.
+
+**Next:** the voice UI moves from `/api/chat` to `/api/v2` using `shared/v2/client.ts` (frontend). Then phase B.
 
 ## 2. Decided
 

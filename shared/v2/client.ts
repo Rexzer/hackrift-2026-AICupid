@@ -1,0 +1,111 @@
+// Typed client for API v2, for the voice UI (and scripts). Works in the browser and in Node 22+.
+// Usage:
+//   const api = new AICupidClient("", token);           // same origin in the web app
+//   const s = await api.startSession({ scenario: "short_answers", scene: "cafe", mode: "personalised" });
+//   const t = await api.say(s.sessionId, "Hi! How was your week?");
+import type {
+  ApiErrorBody,
+  ClaimResponse,
+  ConsentReceipt,
+  CreatePairResponse,
+  FieldInput,
+  FieldOut,
+  MeResponse,
+  ScenarioId,
+  SceneId,
+  SessionMode,
+  SessionResponse,
+  TurnResponse,
+} from "./types.js";
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly body: ApiErrorBody,
+  ) {
+    super(`${status} ${body.error}`);
+  }
+  /** True when the server says: personalised practice stopped, carry on in generic mode. */
+  get switchToGeneric(): boolean {
+    return this.body.error === "consent_unavailable";
+  }
+}
+
+/** The client gives up on a reply after this long and asks the server to commit its scripted fallback. */
+export const CLIENT_TURN_TIMEOUT_MS = 15_000;
+
+const uuid = () =>
+  globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+
+export class AICupidClient {
+  constructor(
+    private base = "",
+    public token?: string,
+  ) {}
+
+  private async req<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+    const r = await fetch(`${this.base}/api/v2${path}`, {
+      method,
+      headers: { "Content-Type": "application/json", ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
+    });
+    const text = await r.text();
+    const data = text ? JSON.parse(text) : null;
+    if (!r.ok) throw new ApiError(r.status, data ?? { error: "server_error" });
+    return data as T;
+  }
+
+  createPair(o: { scheduledAt: number; displayName: string; partnerName: string }) {
+    return this.req<CreatePairResponse>("POST", "/pairs", o).then((r) => ((this.token = r.token), r));
+  }
+  claimInvite(invite: string) {
+    return this.req<ClaimResponse>("POST", "/invites/claim", { invite }).then((r) => ((this.token = r.token), r));
+  }
+  me() {
+    return this.req<MeResponse>("GET", "/me");
+  }
+  fields() {
+    return this.req<{ fields: FieldOut[] }>("GET", "/me/fields");
+  }
+  setFields(fields: FieldInput[]) {
+    return this.req<ConsentReceipt>("PUT", "/me/fields", { fields });
+  }
+  receipt() {
+    return this.req<ConsentReceipt>("GET", "/me/consent");
+  }
+  grant() {
+    return this.req<ConsentReceipt>("POST", "/me/consent");
+  }
+  revoke() {
+    return this.req<ConsentReceipt>("POST", "/me/consent/revoke");
+  }
+  decline() {
+    return this.req<ConsentReceipt>("POST", "/me/consent/decline");
+  }
+  startSession(o: { scenario: ScenarioId; scene: SceneId; mode: SessionMode; replaces?: string }) {
+    return this.req<SessionResponse>("POST", "/sessions", o);
+  }
+  endSession(sessionId: string) {
+    return this.req<{ ended: boolean }>("POST", `/sessions/${sessionId}/end`);
+  }
+
+  /**
+   * Sends one utterance. Safe to retry: the same utteranceId never produces two replies.
+   * If the reply takes longer than 15 s, asks the server to commit its scripted fallback instead.
+   * Throws ApiError with switchToGeneric = true when consent stopped (start a generic session with
+   * `replaces: sessionId`; it doesn't cost a session).
+   */
+  async say(sessionId: string, text: string, utteranceId = uuid()): Promise<TurnResponse> {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), CLIENT_TURN_TIMEOUT_MS);
+    try {
+      return await this.req<TurnResponse>("POST", `/sessions/${sessionId}/turns`, { utteranceId, text }, ctl.signal);
+    } catch (err) {
+      if ((err as Error).name !== "AbortError") throw err;
+      return this.req<TurnResponse>("POST", `/sessions/${sessionId}/turns`, { utteranceId, text, fallback: true });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}

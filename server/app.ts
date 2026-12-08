@@ -13,6 +13,7 @@ import { aiMode, briefAnalysis, coachAnalysis, coachModel, personaModel, persona
 import { demoCoach, demoReply } from "./demo.js";
 import { normaliseReport } from "./coach.js";
 import { briefNotes, candidateSpots, demoBrief } from "./brief.js";
+import { createV2FromEnv } from "./v2/routes.js";
 
 // The Express app. server/index.ts runs it locally; api/index.ts exposes it as a Vercel function.
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -114,6 +115,26 @@ app.disable("x-powered-by");
 // client IP. Trust it there so the rate limit counts per visitor, not per proxy.
 if (process.env.VERCEL) app.set("trust proxy", true);
 app.use(express.json({ limit: "256kb" }));
+// A malformed or oversized body never reaches a router. Answer here, as JSON, and log nothing: the
+// parser's error can quote part of the body, which may hold private details (DESIGN.md §10).
+app.use((err: { type?: string; status?: number }, _req: Request, res: Response, next: NextFunction) => {
+  if (err?.type === "entity.parse.failed") return res.status(400).json({ error: "bad_request" });
+  if (err?.type === "entity.too.large") return res.status(413).json({ error: "bad_request" });
+  next(err);
+});
+
+// v2: the stateful, consent-enforced API (DESIGN.md). The server owns all personal details.
+export const v2 = createV2FromEnv(ROOT);
+if (v2) app.use("/api/v2", v2.router);
+else app.use("/api/v2", (_req, res) => res.status(503).json({ error: "v2_unavailable", detail: "v2 needs the long-running host; it is off on serverless" }));
+
+// The old routes trust a profile sent by the client, so they can't enforce consent. The voice UI
+// still uses them, so they stay on until it moves to /api/v2. Set LEGACY_API=0 to switch them off
+// (required for the curl consent proof).
+app.use(["/api/chat", "/api/coach", "/api/brief"], (_req, res, next) => {
+  if (process.env.LEGACY_API === "0") return res.status(404).json({ error: "not_found" });
+  next();
+});
 
 app.get("/api/health", (_req, res) => {
   res.json({ mode: aiMode(), personaModel: personaModel(), coachModel: coachModel() });

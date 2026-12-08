@@ -42,6 +42,11 @@ export function topicTerms(topic: string): Set<string> {
 }
 
 const touches = (text: string, terms: Set<string>) => [...forms(text)].some((w) => terms.has(w));
+
+/** True when the text touches the topic (uses the same vocabularies as the coach). */
+export function mentionsTopic(text: string, topic: string): boolean {
+  return touches(text, topicTerms(topic));
+}
 const clip = (s: string, n = 160) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const andList = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);

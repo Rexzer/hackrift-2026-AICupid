@@ -1,0 +1,211 @@
+// HTTP routes for v2 under /api/v2 (DESIGN.md §12). Who is asking always comes from the bearer
+// token, never from the request body.
+import express, { type NextFunction, type Request, type Response, type Router } from "express";
+import path from "node:path";
+import { z } from "zod";
+import { FIELD_KINDS, SCENARIOS, SCENES, type ConsentReceipt, type MeResponse } from "../../shared/v2/types.js";
+import { expiresAt, systemClock, type Clock } from "./clock.js";
+import { Store, type ParticipantRow } from "./db.js";
+import { AnthropicProvider, Budget, type LlmProvider } from "./providers.js";
+import { HttpError, PracticeService, type ServiceConfig } from "./service.js";
+
+// ---------- input schemas ----------
+
+const CreatePairIn = z.object({
+  scheduledAt: z.number().int().positive(),
+  displayName: z.string().trim().min(1).max(40),
+  partnerName: z.string().trim().min(1).max(40),
+});
+const ClaimIn = z.object({ invite: z.string().min(20).max(100) });
+const FieldIn = z.object({
+  kind: z.enum(FIELD_KINDS),
+  value: z.string().trim().min(1).max(200),
+  partnerPractice: z.boolean(),
+  mutualBrief: z.boolean(),
+});
+const FieldsIn = z.object({ fields: z.array(FieldIn).max(40) });
+const SessionIn = z.object({
+  scenario: z.enum(SCENARIOS),
+  scene: z.enum(SCENES),
+  mode: z.enum(["generic", "personalised"]),
+  replaces: z.string().max(60).optional(),
+});
+const TurnIn = z.object({
+  utteranceId: z.string().min(8).max(64),
+  text: z.string().trim().min(1).max(500),
+  fallback: z.boolean().optional(),
+});
+
+function parse<T>(schema: z.ZodType<T>, body: unknown): T {
+  const r = schema.safeParse(body);
+  if (!r.success) throw new HttpError(400, "bad_request", { detail: r.error.issues.slice(0, 3).map((i) => ({ path: i.path, message: i.message })) });
+  return r.data;
+}
+
+// ---------- factory ----------
+
+export interface V2 {
+  router: Router;
+  service: PracticeService;
+  store: Store;
+}
+
+export function createV2(cfg: ServiceConfig): V2 {
+  const { store, clock } = cfg;
+  const service = new PracticeService(cfg);
+  const router = express.Router();
+
+  // Per-token (or per-IP before auth) rate limit.
+  const hits = new Map<string, { n: number; reset: number }>();
+  const limit = (key: string, max = 90) => {
+    const now = Date.now();
+    const h = hits.get(key);
+    if (!h || now > h.reset) hits.set(key, { n: 1, reset: now + 60_000 });
+    else if (++h.n > max) throw new HttpError(429, "rate_limited");
+  };
+
+  type Authed = Request & { participant: ParticipantRow };
+  const auth = (req: Request, _res: Response, next: NextFunction) => {
+    const m = /^Bearer\s+(\S+)$/.exec(req.get("authorization") ?? "");
+    const p = m ? store.participantByToken(m[1]) : undefined;
+    if (!p) return next(new HttpError(401, "unauthorized"));
+    limit(`t:${p.id}`);
+    if (service.isExpired(p.pair_id)) return next(new HttpError(410, "expired"));
+    (req as Authed).participant = p;
+    next();
+  };
+  const who = (req: Request) => (req as Authed).participant;
+
+  const receipt = (p: ParticipantRow): ConsentReceipt => {
+    const c = store.consent(p.id);
+    return {
+      status: c.status,
+      version: c.version,
+      updatedAt: c.updated_at,
+      expiresAt: store.pair(p.pair_id)!.expires_at,
+      shared: store.ownFields(p.id).map((f) => ({ kind: f.kind, value: f.value, partnerPractice: !!f.partner_practice, mutualBrief: !!f.mutual_brief })),
+    };
+  };
+
+  router.get("/health", (_req, res) => {
+    res.json({ mode: cfg.provider ? "live" : "demo", provider: cfg.provider?.name ?? "scripted", model: cfg.provider?.model ?? null, budgetLeft: cfg.budget.left });
+  });
+
+  router.post("/pairs", (req, res) => {
+    limit(`ip:${req.ip}`, 20);
+    const b = parse(CreatePairIn, req.body);
+    const now = clock.now();
+    const exp = expiresAt(now, b.scheduledAt);
+    if (exp <= now) throw new HttpError(400, "bad_request", { detail: "the date is already over" });
+    const r = store.createPair({ scheduledAt: b.scheduledAt, now, expiresAt: exp, aName: b.displayName, bName: b.partnerName });
+    res.status(201).json({ pairId: r.pairId, participantId: r.aId, token: r.token, invite: r.invite, expiresAt: exp });
+  });
+
+  router.post("/invites/claim", (req, res) => {
+    limit(`ip:${req.ip}`, 20);
+    const b = parse(ClaimIn, req.body);
+    const r = store.claimInvite(b.invite, clock.now());
+    if (r === null) throw new HttpError(401, "unauthorized");
+    if (r === "claimed") throw new HttpError(409, "invite_claimed");
+    if (service.isExpired(r.participant.pair_id)) throw new HttpError(410, "expired");
+    res.json({ pairId: r.participant.pair_id, participantId: r.participant.id, token: r.token, expiresAt: store.pair(r.participant.pair_id)!.expires_at });
+  });
+
+  router.get("/me", auth, (req, res) => {
+    const p = who(req);
+    const pair = store.pair(p.pair_id)!;
+    const other = store.other(p);
+    const c = store.consent(p.id);
+    const body: MeResponse = {
+      participant: { id: p.id, role: p.role, displayName: p.display_name },
+      pair: { id: pair.id, scheduledAt: pair.scheduled_at, expiresAt: pair.expires_at },
+      partner: { displayName: other.display_name, personalisedAvailable: service.personalisedAvailable(p) },
+      consent: { status: c.status, version: c.version },
+      sessionsUsed: p.sessions_used,
+      sessionCap: cfg.sessionCap,
+    };
+    res.json(body);
+  });
+
+  router.get("/me/fields", auth, (req, res) => {
+    res.json({ fields: store.ownFields(who(req).id).map((f) => ({ id: f.id, kind: f.kind, value: f.value, partnerPractice: !!f.partner_practice, mutualBrief: !!f.mutual_brief })) });
+  });
+
+  router.put("/me/fields", auth, (req, res) => {
+    const p = who(req);
+    const b = parse(FieldsIn, req.body);
+    // Edit, version bump and discard of what the other person derived from it: one transaction.
+    store.replaceFieldsAndBump(p.id, b.fields, clock.now());
+    res.json(receipt(p));
+  });
+
+  router.get("/me/consent", auth, (req, res) => res.json(receipt(who(req))));
+  router.post("/me/consent", auth, (req, res) => {
+    store.changeConsent(who(req).id, "granted", clock.now(), "granted");
+    res.json(receipt(who(req)));
+  });
+  router.post("/me/consent/revoke", auth, (req, res) => {
+    store.changeConsent(who(req).id, "revoked", clock.now(), "revoked");
+    res.json(receipt(who(req)));
+  });
+  router.post("/me/consent/decline", auth, (req, res) => {
+    store.changeConsent(who(req).id, "declined", clock.now(), "declined");
+    res.json(receipt(who(req)));
+  });
+
+  router.post("/sessions", auth, (req, res) => {
+    res.status(201).json(service.startSession(who(req), parse(SessionIn, req.body)));
+  });
+
+  router.post("/sessions/:id/turns", auth, async (req, res) => {
+    res.json(await service.turn(who(req), String(req.params.id), parse(TurnIn, req.body)));
+  });
+
+  router.post("/sessions/:id/end", auth, (req, res) => {
+    res.json(service.endSession(who(req), String(req.params.id)));
+  });
+
+  router.use((_req, _res, next) => next(new HttpError(404, "not_found")));
+  router.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof HttpError) return res.status(err.status).json({ error: err.code, ...err.extra });
+    if ((err as { type?: string })?.type === "entity.parse.failed") return res.status(400).json({ error: "bad_request" });
+    console.error("v2 error:", (err as Error)?.message);
+    res.status(500).json({ error: "server_error" });
+  });
+
+  return { router, service, store };
+}
+
+// ---------- config from the environment ----------
+
+/**
+ * Live AI only when AI_MODE=live is set on purpose (DESIGN.md §8). A key alone never switches it on.
+ * Gemini is refused for v2: the pilot and demo use Anthropic only (DESIGN.md §8, §10).
+ */
+export function createV2FromEnv(root: string, clock: Clock = systemClock): V2 | null {
+  const env = process.env;
+  // Serverless instances each get their own store (memory or a local file), so pairs, tokens and
+  // sessions wouldn't survive between requests. v2 runs only on one long-running host until it has a
+  // shared store (DESIGN.md §14). No override: a database path doesn't make the store shared.
+  if (env.VERCEL) return null;
+  const live = env.AI_MODE?.toLowerCase() === "live";
+  let provider: LlmProvider | null = null;
+  if (live) {
+    if (env.AI_PROVIDER?.toLowerCase() === "gemini" || env.GEMINI_API_KEY || env.GOOGLE_API_KEY) {
+      throw new Error("AI_MODE=live with Gemini configured: Gemini is not allowed for v2 (pilot and demo use Anthropic only). Remove GEMINI_API_KEY / AI_PROVIDER=gemini.");
+    }
+    if (!env.ANTHROPIC_API_KEY && !env.ANTHROPIC_AUTH_TOKEN) throw new Error("AI_MODE=live needs ANTHROPIC_API_KEY.");
+    provider = new AnthropicProvider(env.PERSONA_MODEL || "claude-opus-5-5");
+  }
+  const dbPath = env.V2_DB_PATH || path.join(root, "data/private/aicupid-v2.db");
+  return createV2({
+    store: new Store(dbPath),
+    clock,
+    provider,
+    budget: new Budget(Number(env.AI_MAX_CALLS) || 300),
+    deadlineMs: Number(env.TURN_DEADLINE_MS) || 10_000,
+    sessionCap: 3,
+    turnCap: 40,
+    log: (event, detail) => console.warn(`[v2] ${event}`, detail),
+  });
+}

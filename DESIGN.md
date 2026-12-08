@@ -298,7 +298,9 @@ stats        (day, pairs_created, pairs_expired, sessions, turns, fallbacks, tok
 | `POST /api/_test/*` | test only | Clock and sweep (§7) |
 
 - **Demo data:** `npm run seed:demo` creates a pair from the **invented** sample profiles and prints both phones' links.
-- **Old routes:** `/api/chat`, `/api/coach` and `/api/brief` are served only when `LEGACY_API=1`. They're **off by default**, and must be off on any pilot or demo server.
+- **Old routes:** `/api/chat`, `/api/coach` and `/api/brief`.
+  - **As built (8 Dec):** they stay **on by default**, because the voice UI still calls them. `LEGACY_API=0` turns them off.
+  - Once the voice UI uses `/api/v2`, they must be off on any pilot or demo server. The curl consent proof means nothing while a client-trusting route is still reachable.
 
 ## 13. Build order
 

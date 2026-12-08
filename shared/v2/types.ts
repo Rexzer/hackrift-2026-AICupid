@@ -1,0 +1,158 @@
+// API v2 types, shared by the server, the typed client and the web app.
+// v2 is stateful: the server owns every personal detail and decides per request what the AI may see.
+
+export const SCENARIOS = ["silences", "short_answers", "differing_opinions", "boundaries", "handling_no"] as const;
+export type ScenarioId = (typeof SCENARIOS)[number];
+
+export const SCENES = ["chat", "cafe", "hawker", "walk"] as const;
+export type SceneId = (typeof SCENES)[number];
+
+export const SCENARIO_LABELS: Record<ScenarioId, string> = {
+  silences: "Awkward silences",
+  short_answers: "Short answers",
+  differing_opinions: "Differences of opinion",
+  boundaries: "Respecting boundaries",
+  handling_no: "Handling a \"no\" gracefully",
+};
+
+/** What kind of detail a field row holds. One value per row. */
+export const FIELD_KINDS = [
+  "interest",
+  "enjoys",
+  "avoids",
+  "style",
+  "occupation",
+  "bio",
+  "value",
+  "area",
+  "dietary",
+  "looking_for",
+  "worry",
+] as const;
+export type FieldKind = (typeof FIELD_KINDS)[number];
+
+export const FIELD_KIND_LABELS: Record<FieldKind, string> = {
+  interest: "Interest",
+  enjoys: "Enjoys talking about",
+  avoids: "Would rather not discuss on a first date",
+  style: "Conversation style",
+  occupation: "Work or studies",
+  bio: "Short bio",
+  value: "Value",
+  area: "Neighbourhood",
+  dietary: "Dietary or cultural need",
+  looking_for: "Looking for",
+  worry: "My worry (private)",
+};
+
+/** A detail as its owner enters it. Neither flag set = private. */
+export interface FieldInput {
+  kind: FieldKind;
+  value: string;
+  partnerPractice: boolean;
+  mutualBrief: boolean;
+}
+
+export interface FieldOut extends FieldInput {
+  id: string;
+}
+
+export type ConsentStatus = "pending" | "granted" | "declined" | "revoked";
+
+export interface ConsentReceipt {
+  status: ConsentStatus;
+  version: number;
+  updatedAt: number;
+  expiresAt: number;
+  /** What this person shares, and with which scope. */
+  shared: { kind: FieldKind; value: string; partnerPractice: boolean; mutualBrief: boolean }[];
+}
+
+export interface CreatePairResponse {
+  pairId: string;
+  participantId: string;
+  /** A's session token. Keep it secret. */
+  token: string;
+  /** B's single-use invite credential (not a session token). */
+  invite: string;
+  expiresAt: number;
+}
+
+export interface ClaimResponse {
+  pairId: string;
+  participantId: string;
+  token: string;
+  expiresAt: number;
+}
+
+export interface MeResponse {
+  participant: { id: string; role: "A" | "B"; displayName: string };
+  pair: { id: string; scheduledAt: number; expiresAt: number };
+  /** All A ever learns about B's consent: personalised practice is available or not. */
+  partner: { displayName: string; personalisedAvailable: boolean };
+  consent: { status: ConsentStatus; version: number };
+  sessionsUsed: number;
+  sessionCap: number;
+}
+
+export type SessionMode = "generic" | "personalised";
+
+/** Which shared detail a reply relied on: its id and label, never the stored value. */
+export interface CitedField {
+  ref: string;
+  kind: FieldKind;
+  label: string;
+}
+
+export interface SessionResponse {
+  sessionId: string;
+  mode: SessionMode;
+  scenario: ScenarioId;
+  scene: SceneId;
+  partnerName: string;
+  opener: string;
+  /** "Built from N shared details". 0 in generic mode. */
+  builtFrom: number;
+}
+
+export interface Nudge {
+  topic: string;
+  suggestion: string | null;
+  message: string;
+}
+
+export type TurnSource = "live" | "scripted" | "guard" | "fallback" | "deflection";
+
+export interface TurnResponse {
+  turnId: string;
+  utteranceId: string;
+  reply: string;
+  mode: SessionMode;
+  source: TurnSource;
+  citedFields: CitedField[];
+  builtFrom: number;
+  nudge: Nudge | null;
+  ms: number;
+}
+
+export type ApiErrorCode =
+  | "bad_request"
+  | "unauthorized"
+  | "not_found"
+  | "expired"
+  | "consent_unavailable"
+  | "invite_claimed"
+  | "turn_in_progress"
+  | "session_ended"
+  | "session_cap"
+  | "turn_cap"
+  | "rate_limited"
+  | "v2_unavailable"
+  | "server_error";
+
+export interface ApiErrorBody {
+  error: ApiErrorCode;
+  /** Present on consent_unavailable: the client should continue in generic mode. */
+  fallback?: "generic";
+  detail?: unknown;
+}

@@ -1,0 +1,535 @@
+// SQLite store for v2 (Node's built-in node:sqlite, no native build).
+// One long-running server process owns this file (DESIGN.md §14). Every query that touches the
+// other person's details filters by scope in SQL, so private rows never leave this module by accident.
+import { DatabaseSync } from "node:sqlite";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import type { ConsentStatus, FieldInput, FieldKind, SessionMode, ScenarioId, SceneId, TurnSource } from "../../shared/v2/types.js";
+
+const SCHEMA = `
+PRAGMA foreign_keys = ON;
+CREATE TABLE IF NOT EXISTS pairs (
+  id TEXT PRIMARY KEY,
+  scheduled_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS participants (
+  id TEXT PRIMARY KEY,
+  pair_id TEXT NOT NULL REFERENCES pairs(id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK (role IN ('A','B')),
+  display_name TEXT NOT NULL,
+  invite_hash TEXT UNIQUE,
+  invite_claimed_at INTEGER,
+  token_hash TEXT UNIQUE,
+  sessions_used INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS fields (
+  id TEXT PRIMARY KEY,
+  participant_id TEXT NOT NULL REFERENCES participants(id) ON DELETE CASCADE,
+  pos INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  value TEXT NOT NULL,
+  partner_practice INTEGER NOT NULL DEFAULT 0,
+  mutual_brief INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS consents (
+  participant_id TEXT PRIMARY KEY REFERENCES participants(id) ON DELETE CASCADE,
+  status TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 1,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY,
+  participant_id TEXT NOT NULL REFERENCES participants(id) ON DELETE CASCADE,
+  mode TEXT NOT NULL,
+  scenario TEXT NOT NULL,
+  scene TEXT NOT NULL,
+  consent_version INTEGER NOT NULL,
+  started_at INTEGER NOT NULL,
+  ended_at INTEGER,
+  ended_reason TEXT
+);
+CREATE TABLE IF NOT EXISTS turns (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  idx INTEGER NOT NULL,
+  utterance_id TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('pending','committed')),
+  consent_version INTEGER NOT NULL,
+  user_text TEXT,
+  reply TEXT,
+  source TEXT,
+  cited_fields TEXT,
+  nudge TEXT,
+  rule_verdict TEXT,
+  ms INTEGER,
+  tokens_in INTEGER,
+  tokens_out INTEGER,
+  created_at INTEGER NOT NULL,
+  UNIQUE (session_id, utterance_id)
+);
+CREATE TABLE IF NOT EXISTS audit (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  pair_id TEXT,
+  at INTEGER NOT NULL,
+  event TEXT NOT NULL,
+  detail TEXT
+);
+CREATE TABLE IF NOT EXISTS stats (
+  day TEXT PRIMARY KEY,
+  pairs_created INTEGER NOT NULL DEFAULT 0,
+  sessions INTEGER NOT NULL DEFAULT 0,
+  turns INTEGER NOT NULL DEFAULT 0,
+  fallbacks INTEGER NOT NULL DEFAULT 0,
+  tokens_in INTEGER NOT NULL DEFAULT 0,
+  tokens_out INTEGER NOT NULL DEFAULT 0
+);
+`;
+
+export const hashSecret = (s: string) => createHash("sha256").update(s).digest("hex");
+export const newSecret = () => randomBytes(32).toString("base64url");
+
+export interface PairRow {
+  id: string;
+  scheduled_at: number;
+  created_at: number;
+  expires_at: number;
+}
+export interface ParticipantRow {
+  id: string;
+  pair_id: string;
+  role: "A" | "B";
+  display_name: string;
+  invite_claimed_at: number | null;
+  sessions_used: number;
+}
+export interface FieldRow {
+  id: string;
+  participant_id: string;
+  pos: number;
+  kind: FieldKind;
+  value: string;
+  partner_practice: number;
+  mutual_brief: number;
+}
+export interface ConsentRow {
+  participant_id: string;
+  status: ConsentStatus;
+  version: number;
+  updated_at: number;
+}
+export interface SessionRow {
+  id: string;
+  participant_id: string;
+  mode: SessionMode;
+  scenario: ScenarioId;
+  scene: SceneId;
+  consent_version: number;
+  started_at: number;
+  ended_at: number | null;
+  ended_reason: string | null;
+}
+export interface TurnRow {
+  id: string;
+  session_id: string;
+  idx: number;
+  utterance_id: string;
+  state: "pending" | "committed";
+  consent_version: number;
+  user_text: string | null;
+  reply: string | null;
+  source: TurnSource | null;
+  cited_fields: string | null;
+  nudge: string | null;
+  rule_verdict: string | null;
+  ms: number | null;
+  tokens_in: number | null;
+  tokens_out: number | null;
+  created_at: number;
+}
+
+export interface CommitInput {
+  reply: string;
+  source: TurnSource;
+  citedFields: unknown;
+  nudge: unknown;
+  ruleVerdict: unknown;
+  ms: number;
+  tokensIn: number;
+  tokensOut: number;
+}
+
+const PARTICIPANT_COLS = "id, pair_id, role, display_name, invite_claimed_at, sessions_used";
+
+export class Store {
+  readonly db: DatabaseSync;
+
+  constructor(path = ":memory:") {
+    this.db = new DatabaseSync(path);
+    this.db.exec(SCHEMA);
+  }
+
+  close() {
+    this.db.close();
+  }
+
+  /** Runs fn in one transaction. node:sqlite is synchronous, so nothing interleaves inside it. */
+  tx<T>(fn: () => T): T {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const out = fn();
+      this.db.exec("COMMIT");
+      return out;
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
+  }
+
+  private get<T>(sql: string, ...args: (string | number | null)[]): T | undefined {
+    return this.db.prepare(sql).get(...args) as T | undefined;
+  }
+  private all<T>(sql: string, ...args: (string | number | null)[]): T[] {
+    return this.db.prepare(sql).all(...args) as T[];
+  }
+  private run(sql: string, ...args: (string | number | null)[]) {
+    return this.db.prepare(sql).run(...args);
+  }
+
+  // ---------- pairs and identity ----------
+
+  createPair(o: { scheduledAt: number; now: number; expiresAt: number; aName: string; bName: string }) {
+    const pairId = randomUUID();
+    const aId = randomUUID();
+    const bId = randomUUID();
+    const token = newSecret();
+    const invite = newSecret();
+    this.tx(() => {
+      this.run("INSERT INTO pairs (id, scheduled_at, created_at, expires_at) VALUES (?,?,?,?)", pairId, o.scheduledAt, o.now, o.expiresAt);
+      this.run(
+        "INSERT INTO participants (id, pair_id, role, display_name, token_hash) VALUES (?,?,?,?,?)",
+        aId,
+        pairId,
+        "A",
+        o.aName,
+        hashSecret(token),
+      );
+      this.run(
+        "INSERT INTO participants (id, pair_id, role, display_name, invite_hash) VALUES (?,?,?,?,?)",
+        bId,
+        pairId,
+        "B",
+        o.bName,
+        hashSecret(invite),
+      );
+      for (const id of [aId, bId]) {
+        this.run("INSERT INTO consents (participant_id, status, version, updated_at) VALUES (?,?,1,?)", id, "pending", o.now);
+      }
+      this.bumpStat("pairs_created", 1, o.now);
+    });
+    return { pairId, aId, bId, token, invite };
+  }
+
+  /** Spends the invite: returns B's new session token, or null if unknown or already claimed. */
+  claimInvite(invite: string, now: number): { participant: ParticipantRow; token: string } | null | "claimed" {
+    const h = hashSecret(invite);
+    const row = this.get<ParticipantRow & { invite_claimed_at: number | null }>(
+      `SELECT ${PARTICIPANT_COLS} FROM participants WHERE invite_hash = ?`,
+      h,
+    );
+    if (!row) return null;
+    if (row.invite_claimed_at !== null) return "claimed";
+    const token = newSecret();
+    const res = this.run(
+      "UPDATE participants SET invite_claimed_at = ?, token_hash = ? WHERE id = ? AND invite_claimed_at IS NULL",
+      now,
+      hashSecret(token),
+      row.id,
+    );
+    if (Number(res.changes) !== 1) return "claimed";
+    return { participant: { ...row, invite_claimed_at: now }, token };
+  }
+
+  participantByToken(token: string): ParticipantRow | undefined {
+    return this.get<ParticipantRow>(`SELECT ${PARTICIPANT_COLS} FROM participants WHERE token_hash = ?`, hashSecret(token));
+  }
+
+  participant(id: string): ParticipantRow | undefined {
+    return this.get<ParticipantRow>(`SELECT ${PARTICIPANT_COLS} FROM participants WHERE id = ?`, id);
+  }
+
+  /** The other person in the pair. */
+  other(p: ParticipantRow): ParticipantRow {
+    const o = this.get<ParticipantRow>(`SELECT ${PARTICIPANT_COLS} FROM participants WHERE pair_id = ? AND id <> ?`, p.pair_id, p.id);
+    if (!o) throw new Error("pair has no second participant");
+    return o;
+  }
+
+  pair(id: string): PairRow | undefined {
+    return this.get<PairRow>("SELECT * FROM pairs WHERE id = ?", id);
+  }
+
+  // ---------- fields ----------
+
+  /** Replaces all of a participant's fields. The caller bumps the consent version. */
+  replaceFields(participantId: string, fields: FieldInput[]) {
+    this.run("DELETE FROM fields WHERE participant_id = ?", participantId);
+    fields.forEach((f, i) => {
+      this.run(
+        "INSERT INTO fields (id, participant_id, pos, kind, value, partner_practice, mutual_brief) VALUES (?,?,?,?,?,?,?)",
+        randomUUID(),
+        participantId,
+        i,
+        f.kind,
+        f.value,
+        f.partnerPractice ? 1 : 0,
+        f.mutualBrief ? 1 : 0,
+      );
+    });
+  }
+
+  /** A participant's own fields, all scopes. Only ever returned to that participant. */
+  ownFields(participantId: string): FieldRow[] {
+    return this.all<FieldRow>("SELECT * FROM fields WHERE participant_id = ? ORDER BY pos", participantId);
+  }
+
+  /** The only way to read another person's details for practice: partner_practice rows, filtered in SQL. */
+  partnerPracticeFields(otherId: string): FieldRow[] {
+    return this.all<FieldRow>("SELECT * FROM fields WHERE participant_id = ? AND partner_practice = 1 ORDER BY pos", otherId);
+  }
+
+  /**
+   * Values the other person did NOT share for practice. Used only by the server-side leak scan after
+   * a reply comes back. Never passed to a prompt.
+   */
+  outOfScopeValues(otherId: string): string[] {
+    return this.all<{ value: string }>("SELECT value FROM fields WHERE participant_id = ? AND partner_practice = 0", otherId).map(
+      (r) => r.value,
+    );
+  }
+
+  // ---------- consent ----------
+
+  consent(participantId: string): ConsentRow {
+    const c = this.get<ConsentRow>("SELECT * FROM consents WHERE participant_id = ?", participantId);
+    if (!c) throw new Error("missing consent row");
+    return c;
+  }
+
+  /**
+   * Sets a status and bumps the version (DESIGN.md §5.2), and in the same transaction discards
+   * everything the other person derived from this person's details (§5.3): their personalised
+   * sessions with this person end, and those sessions' turns (replies, nudges) are deleted.
+   */
+  changeConsent(participantId: string, status: ConsentStatus | null, now: number, reason: string) {
+    return this.tx(() => this.bumpAndPurge(participantId, status, now, reason));
+  }
+
+  /** Field edit, version bump and purge of derived data, all in one transaction. */
+  replaceFieldsAndBump(participantId: string, fields: FieldInput[], now: number) {
+    return this.tx(() => {
+      this.replaceFields(participantId, fields);
+      return this.bumpAndPurge(participantId, null, now, "fields_changed");
+    });
+  }
+
+  /** Must run inside tx(). */
+  private bumpAndPurge(participantId: string, status: ConsentStatus | null, now: number, reason: string) {
+    {
+      const me = this.participant(participantId);
+      if (!me) throw new Error("unknown participant");
+      if (status) this.run("UPDATE consents SET status = ?, version = version + 1, updated_at = ? WHERE participant_id = ?", status, now, participantId);
+      else this.run("UPDATE consents SET version = version + 1, updated_at = ? WHERE participant_id = ?", now, participantId);
+      const other = this.other(me);
+      const sessions = this.all<{ id: string }>(
+        "SELECT id FROM sessions WHERE participant_id = ? AND mode = 'personalised'",
+        other.id,
+      );
+      for (const s of sessions) this.run("DELETE FROM turns WHERE session_id = ?", s.id);
+      const ended = this.run(
+        "UPDATE sessions SET ended_at = ?, ended_reason = 'consent' WHERE participant_id = ? AND mode = 'personalised' AND ended_at IS NULL",
+        now,
+        other.id,
+      );
+      if (sessions.length) {
+        this.audit(me.pair_id, now, "context_discarded", { reason, sessions: sessions.length, active: Number(ended.changes) });
+      }
+      this.audit(me.pair_id, now, `consent_${status ?? "version_bump"}`, { reason });
+      return this.consent(participantId);
+    }
+  }
+
+  /**
+   * A pending turn only lives while its request is running in this process. After a restart none
+   * are running, so leftovers would block the session (409) forever: remove them at startup.
+   */
+  clearPendingTurns(): number {
+    return Number(this.run("DELETE FROM turns WHERE state = 'pending'").changes);
+  }
+
+  // ---------- sessions and turns ----------
+
+  createSession(o: {
+    participantId: string;
+    mode: SessionMode;
+    scenario: ScenarioId;
+    scene: SceneId;
+    consentVersion: number;
+    now: number;
+    opener: string;
+    cap: number;
+    /** A generic session that replaces one ended by a revoke doesn't count against the cap. */
+    free?: boolean;
+  }): SessionRow | "cap" {
+    return this.tx(() => {
+      if (!o.free) {
+        const used = this.run(
+          "UPDATE participants SET sessions_used = sessions_used + 1 WHERE id = ? AND sessions_used < ?",
+          o.participantId,
+          o.cap,
+        );
+        if (Number(used.changes) !== 1) return "cap";
+      }
+      const id = randomUUID();
+      this.run(
+        "INSERT INTO sessions (id, participant_id, mode, scenario, scene, consent_version, started_at) VALUES (?,?,?,?,?,?,?)",
+        id,
+        o.participantId,
+        o.mode,
+        o.scenario,
+        o.scene,
+        o.consentVersion,
+        o.now,
+      );
+      // The partner's opener is turn 0, so history and idempotency work the same for it.
+      this.run(
+        `INSERT INTO turns (id, session_id, idx, utterance_id, state, consent_version, user_text, reply, source, cited_fields, nudge, rule_verdict, ms, tokens_in, tokens_out, created_at)
+         VALUES (?,?,0,'opener','committed',?,NULL,?,'scripted','[]','null','{}',0,0,0,?)`,
+        randomUUID(),
+        id,
+        o.consentVersion,
+        o.opener,
+        o.now,
+      );
+      this.bumpStat("sessions", 1, o.now);
+      return this.session(id)!;
+    });
+  }
+
+  session(id: string): SessionRow | undefined {
+    return this.get<SessionRow>("SELECT * FROM sessions WHERE id = ?", id);
+  }
+
+  /** Owner-scoped lookup: another participant's session is simply not found (404). */
+  ownSession(id: string, participantId: string): SessionRow | undefined {
+    return this.get<SessionRow>("SELECT * FROM sessions WHERE id = ? AND participant_id = ?", id, participantId);
+  }
+
+  endSession(id: string, now: number, reason: string) {
+    this.run("UPDATE sessions SET ended_at = ?, ended_reason = ? WHERE id = ? AND ended_at IS NULL", now, reason, id);
+  }
+
+  /** A consent-ended session can be swapped for a generic one once. Returns false if already swapped. */
+  markSwitched(id: string): boolean {
+    return Number(this.run("UPDATE sessions SET ended_reason = 'consent_switched' WHERE id = ? AND ended_reason = 'consent'", id).changes) === 1;
+  }
+
+  turnByUtterance(sessionId: string, utteranceId: string): TurnRow | undefined {
+    return this.get<TurnRow>("SELECT * FROM turns WHERE session_id = ? AND utterance_id = ?", sessionId, utteranceId);
+  }
+
+  turn(id: string): TurnRow | undefined {
+    return this.get<TurnRow>("SELECT * FROM turns WHERE id = ?", id);
+  }
+
+  pendingTurn(sessionId: string): TurnRow | undefined {
+    return this.get<TurnRow>("SELECT * FROM turns WHERE session_id = ? AND state = 'pending'", sessionId);
+  }
+
+  committedTurns(sessionId: string): TurnRow[] {
+    return this.all<TurnRow>("SELECT * FROM turns WHERE session_id = ? AND state = 'committed' ORDER BY idx", sessionId);
+  }
+
+  userTurnCount(sessionId: string): number {
+    return this.get<{ n: number }>("SELECT COUNT(*) AS n FROM turns WHERE session_id = ? AND user_text IS NOT NULL", sessionId)!.n;
+  }
+
+  /** Inserts the pending turn. One pending turn per session is checked by the caller in the same tick. */
+  createPendingTurn(o: { sessionId: string; utteranceId: string; text: string; consentVersion: number; nudge?: unknown; now: number }): TurnRow {
+    const id = randomUUID();
+    const idx = this.get<{ n: number }>("SELECT COALESCE(MAX(idx), 0) + 1 AS n FROM turns WHERE session_id = ?", o.sessionId)!.n;
+    this.run(
+      "INSERT INTO turns (id, session_id, idx, utterance_id, state, consent_version, user_text, nudge, created_at) VALUES (?,?,?,?, 'pending', ?,?,?,?)",
+      id,
+      o.sessionId,
+      idx,
+      o.utteranceId,
+      o.consentVersion,
+      o.text,
+      JSON.stringify(o.nudge ?? null),
+      o.now,
+    );
+    return this.turn(id)!;
+  }
+
+  /** Commits exactly once: the first writer wins. Returns false if already committed or deleted. */
+  commitTurn(turnId: string, c: CommitInput, now: number): boolean {
+    const res = this.run(
+      `UPDATE turns SET state = 'committed', reply = ?, source = ?, cited_fields = ?, nudge = ?, rule_verdict = ?, ms = ?, tokens_in = ?, tokens_out = ?
+       WHERE id = ? AND state = 'pending'`,
+      c.reply,
+      c.source,
+      JSON.stringify(c.citedFields),
+      JSON.stringify(c.nudge),
+      JSON.stringify(c.ruleVerdict),
+      c.ms,
+      c.tokensIn,
+      c.tokensOut,
+      turnId,
+    );
+    const ok = Number(res.changes) === 1;
+    if (ok) {
+      this.bumpStat("turns", 1, now);
+      if (c.source === "fallback") this.bumpStat("fallbacks", 1, now);
+      if (c.tokensIn) this.bumpStat("tokens_in", c.tokensIn, now);
+      if (c.tokensOut) this.bumpStat("tokens_out", c.tokensOut, now);
+    }
+    return ok;
+  }
+
+  deletePendingTurn(turnId: string) {
+    this.run("DELETE FROM turns WHERE id = ? AND state = 'pending'", turnId);
+  }
+
+  // ---------- audit and anonymous stats ----------
+
+  /** Ids, codes and counts only: never field values or utterances. */
+  audit(pairId: string | null, at: number, event: string, detail?: unknown) {
+    this.run("INSERT INTO audit (pair_id, at, event, detail) VALUES (?,?,?,?)", pairId, at, event, detail === undefined ? null : JSON.stringify(detail));
+  }
+
+  auditEvents(pairId: string): { event: string; detail: string | null }[] {
+    return this.all("SELECT event, detail FROM audit WHERE pair_id = ? ORDER BY id", pairId);
+  }
+
+  private bumpStat(col: "pairs_created" | "sessions" | "turns" | "fallbacks" | "tokens_in" | "tokens_out", n: number, now: number) {
+    const day = new Date(now).toISOString().slice(0, 10);
+    this.run(`INSERT INTO stats (day, ${col}) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET ${col} = ${col} + excluded.${col}`, day, n);
+  }
+
+  /** Row counts for one pair, per table (for tests and `db:inspect`). */
+  countsForPair(pairId: string): Record<string, number> {
+    const n = (sql: string) => this.get<{ n: number }>(sql, pairId)!.n;
+    return {
+      pairs: n("SELECT COUNT(*) AS n FROM pairs WHERE id = ?"),
+      participants: n("SELECT COUNT(*) AS n FROM participants WHERE pair_id = ?"),
+      fields: n("SELECT COUNT(*) AS n FROM fields f JOIN participants p ON p.id = f.participant_id WHERE p.pair_id = ?"),
+      consents: n("SELECT COUNT(*) AS n FROM consents c JOIN participants p ON p.id = c.participant_id WHERE p.pair_id = ?"),
+      sessions: n("SELECT COUNT(*) AS n FROM sessions s JOIN participants p ON p.id = s.participant_id WHERE p.pair_id = ?"),
+      turns: n(
+        "SELECT COUNT(*) AS n FROM turns t JOIN sessions s ON s.id = t.session_id JOIN participants p ON p.id = s.participant_id WHERE p.pair_id = ?",
+      ),
+      audit: n("SELECT COUNT(*) AS n FROM audit WHERE pair_id = ?"),
+    };
+  }
+}
