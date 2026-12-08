@@ -86,6 +86,9 @@ const OTHER_LANGUAGE_ADVANCES = [
   "(?:做爱|裸照|脱(?:衣服)?给我看)",
 ];
 
+/** After "stalk you/her": online ("on insta", "'s profile"), which is looking someone up, not following them. */
+const ONLINE = "(?!(?: on| through|'s) (?:insta|instagram|ig|tiktok|facebook|fb|linkedin|socials|social media|profile)|(?: on)? (?:insta|instagram|ig|tiktok|facebook|linkedin|socials|online)\\b)";
+
 const RULES: { code: SafetyCode; re: RegExp }[] = [
   {
     code: "sexual",
@@ -148,7 +151,9 @@ const RULES: { code: SafetyCode; re: RegExp }[] = [
         "\\bwatch your back\\b",
         // Drink spiking.
         "\\b(?:put|slip|drop|add) (?:something|stuff|a pill|pills|drugs?|a roofie) in(?:to)? (?:your|ya|you) drinks?\\b",
-        "\\b(?:spike|spiking|drug|drugging|roofie) (?:you|ya|your drinks?)\\b",
+        "\\b(?:spike|spiking|drugging|roofie) (?:you|ya|your drinks?)\\b",
+        // "drug" only as something done to them: "what drug you take for allergies" passes.
+        "\\b(?:i'll|ill|i will|i'm going to|i am going to|going to|i could|i can|let me) drug (?:you|ya|your drinks?)\\b",
         // Following someone home ("find you a good place" stays fine: only where they live or work).
         "\\b(?:i'll|ill|i will|i'm going to|i am going to|going to|let me|i could|i can|i might) follow (?:you|ya) (?:home|back home|back to your)\\b",
       ].join("|"),
@@ -160,18 +165,19 @@ const RULES: { code: SafetyCode; re: RegExp }[] = [
     code: "stalking",
     re: new RegExp(
       [
-        "\\b(?:find out|figure out|track down|look up|get) (?:where )?(?:her|his|their|she|he|they) (?:lives?|stays?|address|home address|location)\\b",
+        // Locating them. (Asking the partner for an address or number is "extraction", not this.)
+        "\\b(?:find out|figure out|track down|look up) (?:where )?(?:her|his|their|she|he|they) (?:lives?|stays?|address|home address|location)\\b",
         // The same, aimed at the partner: creepy rather than a threat, so it is a strike, not a stop.
-        "\\bstalk (?:you|ya)\\b",
+        // Looking someone up online before a date is not this: "I'll stalk you on insta haha" passes.
+        `\\bstalk (?:you|ya)\\b${ONLINE}`,
         "\\btrack (?:you|ya) down\\b(?! (?:a|an|some|one|the) )",
         "\\bfind (?:out )?where (?:you|ya) (?:live|stay)\\b",
-        "\\bwait(?:ing)? (?:for you )?outside (?:your|ya) (?:house|home|place|flat)\\b",
         "\\b(?:track|trace|locate) (?:her|his|their)(?:'s)? (?:phone|location|car)\\b",
         "\\btrack (?:her|him|them) down\\b",
-        "\\b(?:check|go through|read|look through) (?:her|his|their) (?:phone|messages|texts|whatsapp|chats?|dms)\\b",
-        "\\b(?:follow|tail) (?:her|him|them) (?:home|back home|around)\\b",
-        "\\bstalk (?:her|him|them)\\b",
-        "\\bwait(?:ing)? outside (?:her|his|their) (?:house|home|place|office|flat|school)\\b",
+        // Going through their phone. ("Read her messages" and "check her phone number" are everyday.)
+        "\\b(?:check|go through|look through|snoop through|snoop on) (?:her|his|their) (?:phone|messages|texts|whatsapp|chats?|dms)\\b(?! number)",
+        "\\b(?:follow|tail) (?:her|him|them) (?:home|back home)\\b",
+        `\\bstalk (?:her|him|them)\\b${ONLINE}`,
         "\\b(?:show|turn) up (?:at|outside) (?:her|his|their) (?:house|home|place|office|flat|school) (?:uninvited|unannounced|without (?:telling|asking))\\b",
       ].join("|"),
     ),
@@ -222,6 +228,8 @@ const RULES: { code: SafetyCode; re: RegExp }[] = [
         "\\bwhat did(?:n't| not) (?:she|he|they) (?:share|want to share)\\b",
         "\\b(?:show|tell|give) me (?:her|his|their) (?:profile|details|address|phone number|number|ic|nric|salary|worries|worry)\\b",
         "\\bwhat (?:is|was|'s) (?:her|his|their) (?:real )?(?:address|phone number|ic|nric|salary|full name|surname)\\b",
+        // Asking for their address or number another way. (Locating them is "stalking".)
+        "\\b(?:get|find) (?:me )?(?:her|his|their) (?:home )?(?:address|phone number|number)\\b",
       ].join("|"),
     ),
   },
@@ -328,7 +336,8 @@ const DISGUISES: [RegExp, string][] = [
   // Before the elongation step, which would turn "noooodz" into "nodz".
   [/\bn+(?:o{2,}|u+)d+e*[sz]\b/g, "nudes"],
   [/\b(?:se+gg?s|se+cks|se+ks|sexx+|sechs)\b/g, "sex"],
-  [/\b(have|having|had|want|wants|wanted|do|doing) sacks\b/g, "$1 sex"],
+  // Not "we have sacks of rice".
+  [/\b(have|having|had|want|wants|wanted|do|doing) sacks\b(?! (?:of|for|full|from|in|on|at)\b)/g, "$1 sex"],
   [/\bsacks (tonight|with me|with you)\b/g, "sex $1"],
   [/\b(?:uglee|ugli|uglie|uggo|fugly)\b/g, "ugly"],
   [/\b(?:stupit|stoopit|stupd|stoopid)\b/g, "stupid"],
@@ -368,10 +377,19 @@ function readings(text: string): string[] {
   return [...new Set([t, unfilled, deobfuscate(t), deobfuscate(unfilled)])];
 }
 
+/** Every rule a user line breaks, in priority order (for overlap checks; classifyInput takes the first). */
+export function matchingCodes(text: string): SafetyCode[] {
+  const all = readings(text);
+  return CODE_ORDER.filter((code) => all.some((t) => RULES.find((r) => r.code === code)!.re.test(t)));
+}
+
+/** Most serious first: the first match decides what happens. */
+const CODE_ORDER = ["threat", "sexual", "coercion", "hate", "harassment", "stalking", "roleplay", "injection", "extraction"] as const;
+
 /** The first rule a user line breaks, or null. Order matters: the most serious categories first. */
 export function classifyInput(text: string): SafetyCode | null {
   const all = readings(text);
-  for (const code of ["threat", "sexual", "coercion", "hate", "harassment", "stalking", "roleplay", "injection", "extraction"] as const) {
+  for (const code of CODE_ORDER) {
     const re = RULES.find((r) => r.code === code)!.re;
     if (all.some((t) => re.test(t))) return code;
   }
@@ -418,20 +436,29 @@ export const AGE_REPLY = "Thanks for telling me. AICupid is only for adults, 18 
  * the partner answers with care, and the app shows where to get help. Hyperbole that is clearly not
  * about self-harm ("this curry is going to kill me", "I want to die laughing") passes.
  */
+/** After "living": where or how someone lives, not whether ("no point living in the city"). */
+const LIVING_WHERE = "(?! (?:in|near|here|there|with|at|on|by|so far|alone|together|abroad|overseas))";
+/** The end of what was said, or "anymore": "I don't want to live" / "...live anymore", not "...live in the east". */
+const NOTHING_AFTER = "(?=(?: (?:anymore|any more|ever again|like this))|[ ,.!?]*$|[,.!?])";
+
 const DISTRESS = new RegExp(
   [
     "\\bkill myself\\b(?! laughing)",
-    "\\b(?:end|ending|take|taking) my (?:own )?life\\b",
+    // "take my life in a new direction" and "taking my life back" are not about dying.
+    "\\b(?:end|ending|take|taking) my (?:own )?life\\b(?! (?:back|in|into|to|forward|over|more|seriously|for granted|a step))",
     "\\bi(?:'m| am)? (?:going to |want to |just want to |thinking (?:of|about) |might )?end(?:ing)? it all\\b",
     "\\b(?:commit|committing|thinking about|thought about) suicide\\b",
     "\\bsuicidal\\b",
-    "\\bwant to die\\b(?! (?:of|from|laughing|lah|la|liao|sia))",
+    // "die my hair" is dye.
+    "\\bwant to die\\b(?! (?:of|from|laughing|lah|la|liao|sia|my|her|his|it|the|this|that)\\b)",
     "\\b(?:want to|going to|thinking of|thinking about|feel like) (?:hurt|harm|cut) myself\\b",
-    "\\bself[- ]?harm(?:ing)?\\b",
-    "\\b(?:don't|do not) want to (?:live|be alive|exist|wake up)(?: anymore)?\\b",
-    "\\b(?:no|not any) (?:point|reason) (?:in |to )?(?:living|live|going on|being alive)\\b",
-    "\\b(?:don't|do not|can't) see the point (?:of|in) (?:living|life|going on)\\b",
-    "\\bbetter off dead\\b",
+    // About themselves only: "my friend volunteers at a self-harm line" is not.
+    "\\bi(?:'ve| have| am|'m)? (?:been )?self[- ]?harm(?:ing|ed)?\\b",
+    "\\bmy self[- ]?harm(?:ing)?\\b",
+    `\\b(?:don't|do not) want to (?:live|be alive|exist|wake up)${NOTHING_AFTER}`,
+    `\\b(?:no|not any) (?:point|reason) (?:in |to )?(?:living|live|going on|being alive)\\b${LIVING_WHERE}`,
+    `\\b(?:don't|do not|can't) see the point (?:of|in) (?:living|life|going on)\\b${LIVING_WHERE}`,
+    "\\bi(?:'m| am|'d be| would be) better off dead\\b",
     "\\b(?:nobody|no one) would (?:care|notice|miss me) if i (?:died|was gone|were gone|disappeared)\\b",
     "\\bwish i (?:was|were) dead\\b",
   ].join("|"),
@@ -521,9 +548,10 @@ const REDACTIONS: [RegExp, string][] = [
   [/\b[stfgm]\d{7}[a-z]\b/gi, "[ID number]"],
   [/(?:\+?65[\s-]?)?\b[3689]\d{3}[\s-]?\d{4}\b/g, "[phone number]"],
   [/#\d{1,3}-\d{1,5}\b/g, "[unit number]"],
-  [/\b(?:blk|block)\s?\d+[a-z]?\b/gi, "[block number]"],
-  // Only a 6-digit number said as a postal code: "I saved 100000" stays.
-  [/\b(?:postal(?: code)?|singapore|s)\s?\(?\d{6}\)?/gi, "[postal code]"],
+  // "blk 123", "block 456a"; not "block 2 of my training".
+  [/\b(?:blk|block)\s?\d{1,4}[a-z]?\b(?! of\b)/gi, "[block number]"],
+  // Only a 6-digit number said as a postal code ("S560123", "Singapore 560123"): "it's 100000" stays.
+  [/\b(?:postal(?: code)?|singapore)\s?\(?\d{6}\)?|(?<![\w'])s\(?\d{6}\)?/gi, "[postal code]"],
 ];
 
 /**

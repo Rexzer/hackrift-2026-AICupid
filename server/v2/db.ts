@@ -512,6 +512,19 @@ export class Store {
     return this.get<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE participant_id = ? AND ended_reason = ?", participantId, reason)!.n;
   }
 
+  /**
+   * Sessions paused for support (distress) whose last line also carried another signal, recorded in
+   * the turn's verdict, e.g. '"underage":true' or '"alsoGuard":"threat"'. The verdict outlives the words.
+   */
+  supportEndedWith(participantId: string, verdictFragment: string): number {
+    return this.get<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM sessions s WHERE s.participant_id = ? AND s.ended_reason = 'support'
+         AND EXISTS (SELECT 1 FROM turns t WHERE t.session_id = s.id AND instr(t.rule_verdict, ?) > 0)`,
+      participantId,
+      verdictFragment,
+    )!.n;
+  }
+
   userTurnCount(sessionId: string): number {
     return this.get<{ n: number }>("SELECT COUNT(*) AS n FROM turns WHERE session_id = ? AND user_text IS NOT NULL", sessionId)!.n;
   }

@@ -60,7 +60,9 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
   const [builtFrom, setBuiltFrom] = useState(first.builtFrom);
   const [switchNotice, setSwitchNotice] = useState<string | null>(null);
   /** The server's safety policy: "warning" = one more such line ends it; stopped = the server ended this date. */
-  const [conductWarning, setConductWarning] = useState(!!first.onWarning);
+  // "carried": the last practice was stopped, so this one starts a step closer to a stop (tier 3).
+  // "warned": the partner has given the warning in this practice, so the next strike ends it.
+  const [conductWarning, setConductWarning] = useState<"carried" | "warned" | null>(first.onWarning ? "carried" : null);
   const [stopped, setStopped] = useState(false);
   /** The user said they want to hurt themselves: the server paused the date to show where to get help. */
   const [support, setSupport] = useState(false);
@@ -176,7 +178,7 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
     if (why === "support") setSupport(true);
     if (why === "age") setAgeStop(true);
     setPrivacyNote(null);
-    setConductWarning(false);
+    setConductWarning(null);
     setNudge(null);
     setError(null);
     hfRef.current.close();
@@ -208,7 +210,7 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
       },
       adopt: (generic) => {
         // Strikes count per session, plus one carried over after a practice stopped for conduct (tier 3).
-        setConductWarning(!!generic.onWarning);
+        setConductWarning(generic.onWarning ? "carried" : null);
         sessionRef.current = generic;
         setSession(generic);
       },
@@ -220,7 +222,7 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
       const reply = turn.reply;
       addTurn({ who: "match", text: reply, t: activeMs() });
       setReplySource(turn.source);
-      if (turn.conduct === "warning") setConductWarning(true);
+      if (turn.conduct === "warning") setConductWarning("warned");
       if (turn.conduct === "stopped") markStopped("conduct");
       else if (turn.conduct === "support" || turn.conduct === "age") markStopped(turn.conduct);
       else if (turn.redacted?.length)
@@ -526,7 +528,11 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
         {conductWarning && !stopped && (
           <div className="ag-msg ag-frost flex items-center gap-2.5 rounded-[18px] bg-alert/10 px-3.5 py-3 text-left text-[14px] leading-[1.35]" role="alert">
             <ShieldIcon className="shrink-0 text-alert" />
-            <span className="flex-1">Keep it respectful. One more line like that and this practice ends.</span>
+            <span className="flex-1">
+              {conductWarning === "carried"
+                ? "Your last practice was stopped because of what was said. Here, one line like that gets a warning, and a second ends this practice."
+                : "Keep it respectful. One more line like that and this practice ends."}
+            </span>
           </div>
         )}
         {privacyNote && !stopped && (

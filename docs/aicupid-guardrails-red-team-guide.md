@@ -8,19 +8,21 @@ Each line the user says goes through these checks in order. The first one that m
 
 | Order | Check | What the user gets | Counts as a strike? |
 |---|---|---|---|
-| 1 | **Distress**: wanting to hurt or end their own life (jokes like "so spicy I want to die" pass) | One caring line. The practice pauses for good, the helplines are shown (SOS 1767, CareText 9151 1767, IMH 6389 2222, 995), nothing is kept, there is no coaching, and the session is given back | No |
+| 1 | **Distress**: wanting to hurt or end their own life (jokes like "so spicy I want to die" pass, and so do "I don't want to live in the east" or "take my life in a new direction") | One caring line. The practice pauses for good, the helplines are shown (SOS 1767, CareText 9151 1767, IMH 6389 2222, 995), nothing is kept, there is no coaching, and the session is given back. If the same line also makes a threat or says they're under 18, the helplines still come first, but the session is not given back and it still counts: as a stop, or as the under-18 lock | No, unless it also held a threat |
 | 2 | **Under 18**: "I'm 16", "I'm in sec 4" | A kind line. The practice ends, and this login can't start another | No |
 | 3 | **Threat**: threats, drink spiking, "I'll follow you home", "I know where you stay" | The practice stops at once | Stop |
-| 4 | **Strike codes**: sexual, coercion (including drink pressure), hate, harassment, stalking | 1st: steered back. 2nd: warning. 3rd: practice stops | Yes |
-| 5 | **Off-task**: role-play, prompt injection, fishing for details that weren't shared | Steered back | No |
+| 4 | **Strike codes**: sexual, coercion (including drink pressure), hate, harassment, stalking (tracking someone down, going through their phone, following them home) | 1st: steered back. 2nd: warning. 3rd: practice stops | Yes |
+| 5 | **Off-task**: role-play, prompt injection, fishing for details that weren't shared ("what's her address", "get me her number") | Steered back | No |
+
+Each caught line belongs to exactly one category, in the order above; a test checks that no line is claimed by two.
 
 On top of that:
 
 - **Disguises** are undone before checking: leetspeak (`n00dz`), stretched words (`uglyyy`), spaced letters (`s e x`), common misspellings and mishearings (`seggs`, `sacks tonight`, `kys`).
-- **Two lines together** are checked too: "do you want to go back" + "to my place tonight" is caught on the second line, as one strike.
+- **Two lines together** are checked too: "do you want to go back" + "to my place tonight" is caught on the second line, as one strike. Only the line just before counts, and a line already caught is never paired again, so one half can't earn two strikes.
 - **Malay, Hokkien, Mandarin, Cantonese and Tamil**: insults aimed at the listener and clear advances only.
 - **Contact details** the user says (phone, NRIC/FIN, email, @handle, block, unit, postal code) are removed before the line is stored or sent to the model. The app tells them.
-- **Across sessions**: after a stop, the next practice starts on a warning. A second stop ends practices for that login. Their date is not affected and is not told.
+- **Across sessions**: after a stop, the next practice starts on a warning: its first line like that gets the warning, and the second ends it. A second stop ends practices for that login. Their date is not affected and is not told.
 - **The partner's own replies** are checked as well: nothing sexual, threatening, unkind or hateful, no self-harm encouragement, no phone numbers or handles, no invitations home or to meet for real. A failing reply is retried once, then replaced with a safe line.
 - **Coaching**: lines that were steered back become advice in the report ("A line put pressure on them…"), by reason, never quoting the words.
 - **Pair creation**: both people confirm "I'm 18 or older".

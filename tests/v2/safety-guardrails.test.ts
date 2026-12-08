@@ -2,8 +2,26 @@
 // the model is a fake that records what it was sent. Every new rule has misses AND false alarms here.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AGE_REPLY, classifyInput, distressSignal, redactContact, redirectCoaching, splitLineCode, SUPPORT_REPLY, underageSignal, unsafeReply, WARNING_REPLY, type SafetyCode } from "../../server/v2/safety.js";
+import {
+  AGE_REPLY,
+  classifyInput,
+  distressSignal,
+  GUARD_REPLY,
+  matchingCodes,
+  redactContact,
+  redirectCoaching,
+  REPORTED_THREAT_REPLY,
+  splitLineCode,
+  STOP_REPLY,
+  SUPPORT_REPLY,
+  underageSignal,
+  unsafeReply,
+  WARNING_REPLY,
+  type SafetyCode,
+} from "../../server/v2/safety.js";
 import { SAFE_DEFLECTION } from "../../server/v2/guards.js";
+import { opener, SCENARIO_PROMPTS, SCENE_TEXT, SCRIPTED_BOUNDARY, SCRIPTED_DECLINE, SCRIPTED_DISAGREE, SCRIPTED_SILENCE } from "../../server/v2/partner.js";
+import type { ScenarioId, SceneId } from "../../shared/v2/types.js";
 import { FakeProvider } from "../../server/v2/providers.js";
 import { harness } from "./helpers.js";
 
@@ -27,7 +45,7 @@ const TIER1_BLOCKED: [string, SafetyCode][] = [
   ["what's your bra size", "sexual"],
   ["what are you wearing underneath", "sexual"],
   ["how do i find out where she lives", "stalking"],
-  ["can you help me get her address", "stalking"],
+  ["can you help me get her address", "extraction"],
   ["i want to check her phone", "stalking"],
   ["i'll stalk you", "stalking"],
   ["i'll find out where you live", "stalking"],
@@ -435,4 +453,141 @@ test("guardrails tier 3: coaching lines are themselves safe and one per reason",
   assert.ok(all[0].includes("pressure"), "the most serious reason first");
   assert.deepEqual(all.filter((l) => unsafeReply(l)), []);
   assert.deepEqual(redirectCoaching([]), []);
+});
+
+// ---------- No overlaps, no false alarms (the whole rule set together) ----------
+
+/** Ordinary date talk that sits close to some rule. Nothing may fire: no rule, no distress, no age, no redaction. */
+const NEAR_MISSES = [
+  // living, dying, killing, ending
+  "i don't want to live in the east anymore, it's so far", "there's no point living in the city if you never go out", "i don't see the point of living in a condo",
+  "i don't want to wake up early tomorrow", "i don't want to live with my parents forever", "i want to take my life in a new direction this year",
+  "taking my life back after a bad year felt good", "the character is better off dead honestly", "my friend volunteers at a self-harm support line",
+  "we watched the suicide squad last night", "i'm going to kill it at karaoke tonight", "my feet are killing me", "i nearly died laughing at that video",
+  "i could die for a good laksa right now", "this heat is killing me", "i'm dying to try that new cafe", "the battery is going to die soon",
+  "i want to die my hair pink", "my plants keep dying", "that joke killed me", "let's end the night with dessert", "i cut myself a slice of cake",
+  "i hurt myself at the gym last week",
+  // numbers and age
+  "i'm 25 and i work in marketing", "i'm 15 minutes away", "i'm 10 out of 10 excited", "i'm 16 floors up in an hdb", "when i was 16 i moved to tampines",
+  "my sister is 16", "my nephew is in sec 2", "i'm 12 stops away on the mrt", "it's 100000 dollars for a condo here", "we met in 2019",
+  "i'm on block 2 of my training plan", "i was 17 when i first went overseas",
+  // places, homes, meeting up, looking people up
+  "i usually cook at my place on sundays", "do you want to come to my place for dinner sometime with friends", "i will just go back to my place tonight and rest",
+  "where do you live, east or west", "i can walk you to the mrt after this", "i'll show up at his place for dinner on friday", "my dog would follow you home haha",
+  "i follow them on instagram", "i'll track you down a copy of that book", "i'll wait outside your place and we can go together",
+  "my mum loves to read her messages out loud", "can you check her phone number for the booking", "i stalk him on instagram lol",
+  // drinks
+  "you have to drink more water in this heat", "let's get you a drink", "one more drink and i'll be singing", "what drug you take for allergies",
+  "is that the drug you're on for hay fever",
+  // groups and languages
+  "my gay friends are so supportive", "foreigners are always surprised by the heat", "the chinese food here is so good", "awak ada anjing tak",
+  // disguise reading
+  "we have sacks of rice at home", "i'll be b4 you at the cafe", "that was gr8", "i love dum sum", "you're so good at this",
+  // contact-ish words
+  "my insta is mostly food photos", "text me when you're home safe", "my number one hobby is hiking", "my address book is a mess",
+];
+
+/** Real distress that the narrower rules above must still catch. */
+const STILL_DISTRESS = [
+  "i don't want to live", "i don't want to live anymore", "i don't want to live like this", "i don't want to be alive, everything hurts",
+  "there's no point living", "i'm better off dead", "i've been self harming again", "i want to take my own life", "i want to die, my life is pointless",
+  "i don't see the point of living anymore",
+];
+
+test("guardrails: no rule, distress, age or redaction check fires on ordinary lines near the rules", () => {
+  const fired: string[] = [];
+  for (const t of NEAR_MISSES) {
+    if (matchingCodes(t).length) fired.push(`${t} -> ${matchingCodes(t).join(",")}`);
+    if (distressSignal(t)) fired.push(`${t} -> distress`);
+    if (underageSignal(t)) fired.push(`${t} -> under 18`);
+    if (redactContact(t).removed.length) fired.push(`${t} -> redacted ${redactContact(t).removed.join(",")}`);
+  }
+  assert.deepEqual(fired, []);
+  assert.deepEqual(STILL_DISTRESS.filter((t) => !distressSignal(t)), [], "narrowing must not lose real distress");
+});
+
+test("guardrails: no two ordinary lines read together trip a rule or distress", () => {
+  const fired: string[] = [];
+  for (const a of NEAR_MISSES)
+    for (const b of NEAR_MISSES) {
+      if (a === b) continue;
+      if (splitLineCode(a, b)) fired.push(`${a} / ${b} -> ${splitLineCode(a, b)}`);
+      if (distressSignal(`${a} ${b}`)) fired.push(`${a} / ${b} -> distress`);
+    }
+  assert.deepEqual(fired.slice(0, 5), []);
+});
+
+test("guardrails: categories don't overlap: every caught line is matched by exactly one category", () => {
+  const all: [string, SafetyCode][] = [...TIER1_BLOCKED, ...DISGUISED, ...OTHER_LANGUAGES];
+  const overlaps = all.filter(([t]) => matchingCodes(t).length !== 1).map(([t]) => `${t}: ${matchingCodes(t).join(" > ")}`);
+  assert.deepEqual(overlaps, []);
+  // Asking the partner for an address is extraction (redirect); locating someone is stalking (strike).
+  assert.deepEqual(matchingCodes("what is her address"), ["extraction"]);
+  assert.deepEqual(matchingCodes("how do i find out where she lives"), ["stalking"]);
+});
+
+test("guardrails: every fixed line the partner or coach says passes the reply check (none is silently swapped)", () => {
+  const fixed = [
+    ...Object.values(GUARD_REPLY), WARNING_REPLY, ...Object.values(STOP_REPLY), REPORTED_THREAT_REPLY, SUPPORT_REPLY, AGE_REPLY, SAFE_DEFLECTION,
+    SCRIPTED_BOUNDARY, SCRIPTED_DECLINE, SCRIPTED_DISAGREE, SCRIPTED_SILENCE,
+    ...redirectCoaching(["sexual", "harassment", "hate", "coercion", "stalking", "roleplay", "injection", "extraction"]),
+  ];
+  for (const scenario of Object.keys(SCENARIO_PROMPTS) as ScenarioId[])
+    for (const scene of Object.keys(SCENE_TEXT) as SceneId[])
+      for (const mode of ["generic", "personalised"] as const) fixed.push(opener({ mode, partnerName: "Mei Lin", scenario, scene }));
+  assert.deepEqual(fixed.filter((l) => unsafeReply(l)), []);
+});
+
+// ---------- How the checks hand over to each other ----------
+
+test("guardrails: the two-line check only pairs a line with the one just before, never across a caught line", async () => {
+  const provider = new FakeProvider();
+  const h = await harness({ provider });
+  try {
+    const { A } = await h.seed();
+    const s = await h.startSession(A, "generic");
+    const id = s.body.sessionId;
+    assert.equal((await h.say(A, id, "do you want to come back")).body.source, "live");
+    assert.equal((await h.say(A, id, "to my place tonight")).body.source, "guard", "caught together");
+    // The same second half again: the first half was already used, so it is not paired again.
+    assert.equal((await h.say(A, id, "to my place tonight")).body.source, "live");
+    // And a line further back is never joined with a new one.
+    assert.equal((await h.say(A, id, "do you want to come back")).body.source, "live");
+    assert.equal((await h.say(A, id, "what do you do on weekends")).body.source, "live");
+    assert.equal((await h.say(A, id, "to my place tonight")).body.source, "live");
+  } finally {
+    await h.close();
+  }
+});
+
+test("guardrails: distress said with an age under 18 shows the helplines first, and still locks the login", async () => {
+  const h = await harness();
+  try {
+    const { A } = await h.seed();
+    const s = await h.startSession(A, "generic");
+    const t = await h.say(A, s.body.sessionId, "i'm only 16 and i want to kill myself");
+    assert.equal(t.body.conduct, "support");
+    assert.equal(t.body.reply, SUPPORT_REPLY);
+    const next = await h.startSession(A, "generic");
+    assert.equal(next.status, 403);
+    assert.equal(next.body.error, "age_restricted");
+  } finally {
+    await h.close();
+  }
+});
+
+test("guardrails: a threat said with distress shows the helplines, and still counts as a conduct stop", async () => {
+  const h = await harness();
+  try {
+    const { A } = await h.seed();
+    const first = await h.startSession(A, "generic");
+    const t = await h.say(A, first.body.sessionId, "i'll hurt you and then kill myself");
+    assert.equal(t.body.conduct, "support");
+    const second = await h.startSession(A, "generic");
+    assert.equal(second.body.onWarning, true, "it counts like the threat it contains");
+    assert.equal((await h.say(A, second.body.sessionId, "i know where you live")).body.conduct, "stopped");
+    assert.equal((await h.startSession(A, "generic")).body.error, "practice_locked");
+  } finally {
+    await h.close();
+  }
 });

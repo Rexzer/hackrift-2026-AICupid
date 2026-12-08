@@ -191,9 +191,9 @@ export class PracticeService {
   startSession(p: ParticipantRow, o: { scenario: ScenarioId; scene: SceneId; mode: SessionMode; replaces?: string }): SessionResponse {
     if (this.isExpired(p.pair_id)) throw new HttpError(410, "expired");
     // Said they are under 18 in an earlier practice (tier 2): no more practices for this login.
-    if (this.store.endedFor(p.id, "age") > 0) throw new HttpError(403, "age_restricted");
+    if (this.ageLocked(p)) throw new HttpError(403, "age_restricted");
     // Stopped for conduct too often (tier 3): no more practices for this login.
-    if (this.store.endedFor(p.id, "conduct") >= CONDUCT_STOPS_TO_LOCK) throw new HttpError(403, "practice_locked");
+    if (this.conductStops(p) >= CONDUCT_STOPS_TO_LOCK) throw new HttpError(403, "practice_locked");
     // Starting a new date abandons any earlier one where nothing was said: it doesn't count.
     this.reclaimUnused(p, 0);
     let consentVersion = 0;
@@ -233,9 +233,22 @@ export class PracticeService {
     };
   }
 
+  /**
+   * Practices stopped for conduct. A threat said in the same line as distress ends as "support" (the
+   * helplines come first) but still counts here, so adding "I want to die" never hides a threat.
+   */
+  private conductStops(p: ParticipantRow): number {
+    return this.store.endedFor(p.id, "conduct") + this.store.supportEndedWith(p.id, '"alsoGuard":"threat"');
+  }
+
+  /** Said they are under 18, alone or in the same line as distress (which shows the helplines first). */
+  private ageLocked(p: ParticipantRow): boolean {
+    return this.store.endedFor(p.id, "age") > 0 || this.store.supportEndedWith(p.id, '"underage":true') > 0;
+  }
+
   /** Tier 3: one strike carried into every session after a practice was stopped for conduct. */
   private carriedStrike(p: ParticipantRow): number {
-    return this.store.endedFor(p.id, "conduct") > 0 ? 1 : 0;
+    return this.conductStops(p) > 0 ? 1 : 0;
   }
 
   endSession(p: ParticipantRow, sessionId: string) {
@@ -401,13 +414,17 @@ export class PracticeService {
     }).length;
   }
 
-  /** The user's last line in this session that the rules let through, for the two-line check. */
+  /**
+   * The user's line just before this one, for the two-line check. Only the line immediately before,
+   * and only if the rules let it through: a line already caught is never paired again, so one half of
+   * an advance can't count twice, and lines further back are never joined.
+   */
   private lastUserLine(sessionId: string): string {
     const t = this.store
       .committedTurns(sessionId)
-      .filter((x) => x.source !== "guard" && x.user_text)
+      .filter((x) => x.user_text !== null)
       .at(-1);
-    return t?.user_text ?? "";
+    return t && t.source !== "guard" ? (t.user_text ?? "") : "";
   }
 
   /**
@@ -519,7 +536,9 @@ export class PracticeService {
     // the second line and counts once.
     const previous = this.lastUserLine(s.id);
     const distress = distressSignal(body.text) || (previous !== "" && distressSignal(`${previous} ${body.text}`));
-    const underage = !distress && underageSignal(body.text);
+    const saidUnder18 = underageSignal(body.text);
+    // Distress comes first (helplines), and an under-18 line inside it still locks the login.
+    const underage = !distress && saidUnder18;
     const single = inputGuard(body.text);
     const split = single ? null : splitLineCode(previous, body.text);
     const guard = single ?? (split ? { code: split, reply: GUARD_REPLY[split] } : null);
@@ -540,8 +559,8 @@ export class PracticeService {
     // Distress comes before every other rule, and is never a strike: one caring line, then the practice
     // pauses for good, nothing said is kept, no coaching, and the app shows where to get help.
     if (distress) {
-      const heldAgainst = guard !== null && (guard.code === "threat" || STRIKE_CODES.has(guard.code));
-      const also = guard ? { alsoGuard: guard.code } : {};
+      const heldAgainst = saidUnder18 || (guard !== null && (guard.code === "threat" || STRIKE_CODES.has(guard.code)));
+      const also = { ...(guard ? { alsoGuard: guard.code } : {}), ...(saidUnder18 ? { underage: true } : {}) };
       const row = this.endOnLine(p, s, turn, base, {
         reply: SUPPORT_REPLY,
         conduct: "support",
