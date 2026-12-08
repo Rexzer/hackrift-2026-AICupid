@@ -5,7 +5,7 @@ import { FIELD_KIND_LABELS } from "../../shared/v2/types.js";
 import type { Clock } from "./clock.js";
 import type { ParticipantRow, SessionRow, Store, TurnRow } from "./db.js";
 import { claimRules, inputGuard, liveNudge, SAFE_DEFLECTION, type RuleVerdict } from "./guards.js";
-import type { CoachReport, PracticeSummary, Turn } from "../../shared/types.js";
+import type { CoachReport, PracticeSummary, ScenarioCheck, Turn } from "../../shared/types.js";
 import { computeMetrics } from "../../shared/metrics.js";
 import { alignPreferences } from "../../shared/alignment.js";
 import { demoCoach } from "../demo.js";
@@ -289,17 +289,34 @@ export class PracticeService {
    * the other person's practice details, behind the same consent rule as a turn: a personalised
    * session is coached only while consent is still granted at the version it started under.
    */
+  /**
+   * Bug #2 (the coach takes ~12 s live): the rules-only scenario check, at once, so the wait screen has
+   * something to read. The same function and transcript as the report's, so the report then opens with
+   * the same card. Reads only: it neither ends the session nor clears its words. Same consent rule.
+   */
+  quickCheck(p: ParticipantRow, sessionId: string): ScenarioCheck {
+    const s = this.store.ownSession(sessionId, p.id);
+    if (!s) throw new HttpError(404, "not_found");
+    this.coachGate(p, s, "check");
+    const turns = this.transcript(s);
+    if (!turns.some((t) => t.who === "user")) throw new HttpError(409, "nothing_to_coach");
+    return scenarioCheck(s.scenario, turns, GUARDED_PLACEHOLDER);
+  }
+
+  /** A personalised session is coached only while consent is still granted at the version it started under. */
+  private coachGate(p: ParticipantRow, s: SessionRow, at: string) {
+    if (this.isExpired(p.pair_id)) throw new HttpError(410, "expired");
+    if (s.mode === "generic") return;
+    const c = this.store.consent(this.store.other(p).id);
+    if (c.status === "granted" && c.version === s.consent_version) return;
+    this.store.audit(p.pair_id, this.now(), "context_discarded", { at });
+    throw consentError();
+  }
+
   async coach(p: ParticipantRow, sessionId: string, fidelity?: number[]): Promise<CoachReport> {
     const s = this.store.ownSession(sessionId, p.id);
     if (!s) throw new HttpError(404, "not_found");
-    const gate = (at: string) => {
-      if (this.isExpired(p.pair_id)) throw new HttpError(410, "expired");
-      if (s.mode === "generic") return;
-      const c = this.store.consent(this.store.other(p).id);
-      if (c.status === "granted" && c.version === s.consent_version) return;
-      this.store.audit(p.pair_id, this.now(), "context_discarded", { at });
-      throw consentError();
-    };
+    const gate = (at: string) => this.coachGate(p, s, at);
     gate("coach_start");
     const ctx = this.context(p, s);
     const turns = this.transcript(s);

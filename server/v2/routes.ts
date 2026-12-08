@@ -235,6 +235,12 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[];
     res.json(service.endSession(who(req), String(req.params.id)));
   });
 
+  // Bug #2: the rules-only scenario check at once, for the wait while the coach writes. Reads only.
+  router.get("/sessions/:id/check", auth, (req, res) => {
+    limit(`check:${who(req).id}`, 20);
+    res.json(service.quickCheck(who(req), String(req.params.id)));
+  });
+
   router.post("/sessions/:id/coach", auth, async (req, res) => {
     limit(`coach:${who(req).id}`, 6);
     res.json(await service.coach(who(req), String(req.params.id), parse(CoachIn, req.body ?? {}).fidelity));

@@ -1,7 +1,7 @@
 // AICupid on API v2: a practice pair of two phones. The server owns every personal detail and decides,
 // line by line, what each practice partner may use. The phone holds its own login token and nothing else.
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CoachReport as Report, Turn } from "../../shared/types";
+import type { CoachReport as Report, ScenarioCheck, Turn } from "../../shared/types";
 import type { MeResponse, SessionResponse, TurnResponse, V2Health } from "../../shared/v2/types";
 import { ApiError } from "../../shared/v2/client";
 import { api, clearLogin, errorText, loadLogin, partnerProfile } from "./v2";
@@ -40,6 +40,8 @@ export default function App() {
   const [starting, setStarting] = useState(false);
   const [report, setReport] = useState<Report | null>(null);
   const [reportError, setReportError] = useState<string | null>(null);
+  /** Bug #2: the rules-only scenario check, shown while the coach writes the full report. */
+  const [early, setEarly] = useState<ScenarioCheck | null>(null);
   /** Bumped whenever the person leaves the setup screen, so a slow "start" that comes back late is dropped. */
   const startRun = useRef(0);
   /** The session whose coaching is on screen. A report that arrives for any other session is dropped. */
@@ -155,8 +157,16 @@ export default function App() {
     coachFor.current = s.sessionId;
     setReport(null);
     setReportError(null);
+    setEarly(null);
     setScreen({ name: "report", me: s.me, choice: s.choice, summary: s.summary, turns: s.turns });
     const mine = () => coachFor.current === s.sessionId; // still the coaching on screen
+    // Asked first: it returns at once, the coach takes seconds. Any error here is left to the coach call.
+    api
+      .quickCheck(s.sessionId)
+      .then((c) => {
+        if (mine()) setEarly(c);
+      })
+      .catch(() => {});
     api
       .coach(s.sessionId, fidelity)
       .then((r) => {
@@ -280,6 +290,7 @@ export default function App() {
           <CoachReport
             profile={partnerProfile({ partnerName: screen.summary.partnerName, mode: screen.summary.personalised ? "personalised" : "generic" })}
             report={report}
+            early={early}
             error={reportError}
             turns={screen.turns}
             onAgain={(scenario) => {

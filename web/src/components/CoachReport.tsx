@@ -5,6 +5,8 @@ import { SCENARIO_LABELS, type ScenarioId } from "../../../shared/v2/types";
 interface Props {
   profile: Profile;
   report: Report | null;
+  /** While the report is written: the rules-only scenario check, if it has arrived (bug #2). */
+  early?: ScenarioCheck | null;
   error: string | null;
   turns: Turn[];
   /** `scenario`: the one the report suggests practising next, if the person picks it. */
@@ -199,7 +201,7 @@ function Stat({ label, value, note, good }: { label: string; value: string; note
   );
 }
 
-export default function CoachReport({ profile, report: r, error, turns, onAgain, onBrief, onMatches, backLabel = "Back to match" }: Props) {
+export default function CoachReport({ profile, report: r, early, error, turns, onAgain, onBrief, onMatches, backLabel = "Back to match" }: Props) {
   if (error) {
     return (
       <div className="mx-auto max-w-md px-4 py-16 text-center">
@@ -207,6 +209,27 @@ export default function CoachReport({ profile, report: r, error, turns, onAgain,
         <button onClick={onMatches} className="ag-btn mt-6 w-full">
           {backLabel}
         </button>
+      </div>
+    );
+  }
+  if (!r && early) {
+    // The scenario check is ready (rules, at once); the rest is still being written.
+    return (
+      <div className="relative mx-auto max-w-3xl space-y-3 px-4 py-10 md:py-14">
+        <div className="ag-glow -right-20 -top-36" aria-hidden />
+        <header className="ag-up relative px-3 pb-3 text-center">
+          <div className="ag-eyebrow">Session recap · practice with {profile.practicePass ? profile.firstName : "a generic partner"}</div>
+          <h1 className="ag-headline mt-3 text-[28px] md:text-[34px]">{early.verdict === "not_reached" ? "Your coach is reviewing the chat…" : early.headline}</h1>
+          <p className="mt-2 flex items-center justify-center gap-2 text-[15px] text-muted" role="status">
+            <span className="tracking-widest text-lilac" aria-hidden>
+              <span className="thinking-dot">•</span>
+              <span className="thinking-dot">•</span>
+              <span className="thinking-dot">•</span>
+            </span>
+            Your coach is writing the rest of the report.
+          </p>
+        </header>
+        <ScenarioMoments c={early} partner={profile.practicePass ? profile.firstName : "Partner"} />
       </div>
     );
   }

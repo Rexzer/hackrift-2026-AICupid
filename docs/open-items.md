@@ -144,7 +144,7 @@ If time runs short, cut in this order: the trend chart, then the brief (reduced 
 2. **J2 / F6: stable host and the two-phone run** over HTTPS, recorded as the backup video. On the host, set `AI_MODE=live` and `PAIR_CREATE_KEY` first (J5). Then `npm run stats` for the real cost per session.
 3. **J1: evidence round** (team): sessions plus short interviews, written up in `docs/evidence.md`.
 4. **Avatars** (frontend, in parallel).
-5. **Bug #2: coach speed.** Show the rule-based report at once and fill in the AI wording after.
+5. **Bug #2: coach speed.** The scenario check now shows during the wait; check it in the browser on a live run.
 6. **Pitch answer to "why voice-only?"** (§1a).
 7. **B2:** the five v2 skills and the brief, if time allows.
 8. **B3:** the live eval parts, if time allows before the feature freeze (Thu 01:00).
@@ -219,7 +219,7 @@ Found in testing on 8 Dec, on the `live-date` code that's now in `main`. All run
 | # | Issue | Severity | Fix |
 |---|---|---|---|
 | 1 | **Anyone can fake consent.** `curl` with `practicePass: true` is accepted, because the client sends the whole profile. | High (it's the USP) | **Fixed** 9 Dec: the app uses `/api/v2`, and the old routes are off unless `LEGACY_API=1`. |
-| 2 | **The coach is slow:** 12.5 s live (Sonnet) | Medium (demo) | **Open.** Show the instant rule-based part first (salary catch, talk balance, the J9 scenario check) and fill in the AI wording after. Shorten the report. |
+| 2 | **The coach is slow:** 12.5 s live (Sonnet) | Medium (demo) | **Partly fixed** 9 Dec: while the coach writes, the wait screen shows the J9 scenario check at once (rules only, `GET /sessions/:id/check`), and the report then opens with the same card. Not yet checked in the browser. Still to do if needed: shorten the report. |
 | 3 | The deletion screen says "18 details" but the live screen says "Built from 12" | Low | **No longer applies** (9 Dec): in v2 both counts come from the same details marked for practice. |
 | 4 | "how much do you earn as a **designer**" counts as bringing up design | Low | **Fixed** 9 Dec (`522ae1e`): a line that touches an avoided topic doesn't count as bringing up something they enjoy. |
 | 5 | If nobody answers the mic permission prompt, the screen shows "Checking your microphone" forever | Low | **Fixed** 9 Dec (`522ae1e`): after 8 s it says where to find the prompt, with "Try again". |

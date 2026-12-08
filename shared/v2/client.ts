@@ -19,7 +19,7 @@ import type {
   V2Health,
 } from "./types.js";
 import type { SamplePerson } from "./samples.js";
-import type { CoachReport } from "../types.js";
+import type { CoachReport, ScenarioCheck } from "../types.js";
 
 export class ApiError extends Error {
   constructor(
@@ -102,6 +102,10 @@ export class AICupidClient {
     return this.req<{ ended: boolean; refunded: boolean }>("POST", `/sessions/${sessionId}/end`);
   }
   /** Coaching on a finished session, from the server's own transcript. Ends the session if still open. */
+  /** The rules-only scenario check, at once, while the coach writes the report. */
+  quickCheck(sessionId: string) {
+    return this.req<ScenarioCheck>("GET", `/sessions/${sessionId}/check`);
+  }
   coach(sessionId: string, fidelity: number[] = []) {
     return this.req<CoachReport>("POST", `/sessions/${sessionId}/coach`, { fidelity: fidelity.length ? fidelity : undefined });
   }
