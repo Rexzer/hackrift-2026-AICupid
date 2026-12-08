@@ -119,7 +119,12 @@ export interface Alignment {
   crossed: number;
 }
 
-export const SKILLS = ["Curiosity", "Listening", "Balance", "Using what they shared", "Comfort & respect"] as const;
+/**
+ * The five v2 coach skills (DESIGN.md §11): questions asked, follow-ups, talk balance, recovery from
+ * silence, boundary respect. Rules set every score (server/demo.ts); the AI coach only words the why.
+ * Using what they shared is shown by the alignment card and the openers instead.
+ */
+export const SKILLS = ["Curiosity", "Listening", "Balance", "Recovery from silence", "Comfort & respect"] as const;
 export type Skill = (typeof SKILLS)[number];
 
 /** J9: how the user handled the moment their practice scenario was about. Rules only, no AI. */

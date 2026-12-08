@@ -18,7 +18,7 @@ The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests
 |---|---|---|
 | **A** | The chatbot and its guardrails | **Done**, apart from the real two-phone run (F6) |
 | **F** | The voice UI moves from the old routes to `/api/v2` | **Mostly done.** F1–F5 done 9 Dec; F6 needs hosting. |
-| **B** | Expiry and deletion, coach v2, evaluation | **Partly done.** B1 is done. B2: the scenario check, progress between practices and the next scenario are done; the five v2 skills and the brief are not. B3: the safety eval is done; the live parts are not. |
+| **B** | Expiry and deletion, coach v2, evaluation | **Partly done.** B1 is done. B2: the scenario check, progress between practices, the next scenario and the five v2 skills are done; the brief is not. B3: the safety eval is done; the live parts are not. |
 | **Hold** | Real-profile gate | On hold (§3) |
 
 ### Phase A: the chatbot and its guardrails
@@ -133,7 +133,7 @@ Notes:
 | Step | What | Status |
 |---|---|---|
 | B1 | Expiry: the `min(created + 72 h, date + 24 h)` rule, a sweep that deletes expired pairs, tombstones, the transcript buffer, `db:inspect` and `stats` | **Done** 9 Dec. Tombstones too (on `open-items-finish`): for 7 days after deletion, the pair's login tokens and unused invite get `410` and the app says the pair has ended; only hashes are kept (`tests/v2/tombstones.test.ts`). A sweep deletes expired pairs and everything in them, including their audit lines, when the server starts and then every 60 seconds; one line saying how many pairs were deleted stays, naming none. Transcripts are cleared once coached, or 30 minutes after the last line (the session ends as idle). Deleted rows are overwritten (`secure_delete`). `npm run db:inspect` proves it, down to a search of the raw file; `npm run stats` gives cost per session from anonymous token counters (partner and coach, cache reads apart). In the browser, the screen clears on expiry, and the wrap-up and report clear if the other person withdraws. |
-| B2 | Coach v2 for the five skills, behind the same consent checkpoints; next scenario; 3-session trend; brief behind the checkpoints (venues stay on hold) | **Partly done** 9 Dec. The server coaches from its own transcript behind the consent check. Done on `open-items-finish`: the scenario check as the headline (J9, `ef65a98`), and "Your practices": this score next to the last two, numbers only, plus what to practise next, which the button then preselects (`37868ac`). Still to do: the five v2 skills, the brief. |
+| B2 | Coach v2 for the five skills, behind the same consent checkpoints; next scenario; 3-session trend; brief behind the checkpoints (venues stay on hold) | **Partly done** 9 Dec. The server coaches from its own transcript behind the consent check. Done on `open-items-finish`: the scenario check as the headline (J9, `ef65a98`), and "Your practices": this score next to the last two, numbers only, plus what to practise next, which the button then preselects (`37868ac`). The five v2 skills: "Recovery from silence" replaces "Using what they shared" (which the alignment card and openers already cover, and which marked every generic practice down), and the rules set all scores and the overall, with the AI coach only explaining them, so live and rule-based reports and earlier practices compare like with like (`tests/v2/coach-skills.test.ts`). Still to do: the brief. |
 | B3 | Shadow model checker, eval harness, recordings; one live run comparing claim rules v1 and v2 | **Safety eval done** 9 Dec (`npm run eval:safety`, no AI). The shadow model checker and the live claim-rules comparison haven't started; they need live calls, so run them on purpose. The legacy `npm run eval` now uses sample profiles only, unless `--private` is passed. |
 
 If time runs short, cut in this order: the trend chart, then the brief (reduced to a static list), then any live eval button. A1–A4 and B1 are never cut.
@@ -146,7 +146,7 @@ If time runs short, cut in this order: the trend chart, then the brief (reduced 
 4. **Avatars** (frontend, in parallel).
 5. **Bug #2: coach speed.** The scenario check now shows during the wait; watch the wait on the first live run.
 6. **Pitch answer to "why voice-only?"** (§1a).
-7. **B2:** the five v2 skills and the brief, if time allows.
+7. **B2:** the brief, if the team takes it off hold.
 8. **B3:** the live eval parts, if time allows before the feature freeze (Thu 01:00).
 
 ## 1a. Mock judging panel (9 Dec)

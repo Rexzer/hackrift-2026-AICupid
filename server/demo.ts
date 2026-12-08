@@ -87,9 +87,31 @@ const TIPS: Record<Skill, string> = {
   Curiosity: "Swap one statement for an open question: 'What got you into…?' beats 'I also like…'.",
   Listening: "Pick one word from their last answer and ask about it. It shows you were actually listening.",
   Balance: "Aim for about half the talking. After you share something, hand it back with 'What about you?'.",
-  "Using what they shared": "Bring up one thing they shared early. It gives you both an easy topic.",
+  "Recovery from silence": "When it goes quiet, pick up something they said earlier and ask about it. It's the easiest way back in.",
   "Comfort & respect": "Keep the first meeting light. Save personal topics for when they bring them up.",
 };
+
+/**
+ * Recovery from silence (rules): a quiet moment is a reply of theirs of four words or fewer (not the
+ * opener), a pause of over 25 s before you answered, or a dead-end reply of yours (three words or
+ * fewer, no question). You recovered if your line asked something or said eight words or more.
+ */
+export function recovery(turns: Turn[]): { moments: number; recovered: number } {
+  let moments = 0;
+  let recovered = 0;
+  for (const [i, t] of turns.entries()) {
+    if (t.who !== "user") continue;
+    const prev = turns[i - 1];
+    const n = words(t.text).length;
+    const quiet = i >= 2 && prev?.who === "match" && words(prev.text).length <= 4;
+    const paused = prev !== undefined && t.t - prev.t > 25_000;
+    const deadEnd = n <= 3 && !isQuestion(t.text);
+    if (!quiet && !paused && !deadEnd) continue;
+    moments++;
+    if (!deadEnd && (isQuestion(t.text) || n >= 8)) recovered++;
+  }
+  return { moments, recovered };
+}
 
 function band(x: number, cuts: [number, number, number, number]): number {
   if (x >= cuts[0]) return 5;
@@ -100,14 +122,11 @@ function band(x: number, cuts: [number, number, number, number]): number {
 }
 
 export function demoCoach(p: Profile, turns: Turn[], m: Metrics, a: Alignment | null): CoachReport {
-  const v = sharedView(p);
   const userTurns = turns.filter((t) => t.who === "user");
   const flagged = userTurns.filter((t) => BOUNDARY.test(t.text));
   const crossed = a?.checks.filter((c) => c.status === "crossed") ?? [];
-  const enjoysUsed = a?.checks.filter((c) => c.kind === "enjoys" && c.status === "used") ?? [];
   const enjoysMissed = a?.checks.filter((c) => c.kind === "enjoys" && c.status === "missed") ?? [];
-  const enjoysTotal = enjoysUsed.length + enjoysMissed.length;
-  const usedTopics = [...m.hooksUsed, ...enjoysUsed.map((c) => c.topic)];
+  const lulls = recovery(turns);
   const talk = m.talkShare;
   const balance =
     m.userWords === 0 ? 1 : talk >= 0.4 && talk <= 0.6 ? 5 : talk >= 0.33 && talk <= 0.67 ? 4 : talk >= 0.25 && talk <= 0.75 ? 3 : 2;
@@ -125,9 +144,11 @@ export function demoCoach(p: Profile, turns: Turn[], m: Metrics, a: Alignment | 
     },
     { skill: "Balance", score: balance, why: `You spoke ${Math.round(talk * 100)}% of the words (40–60% is the sweet spot).` },
     {
-      skill: "Using what they shared",
-      score: band(usedTopics.length / Math.max(1, v.interests.length + enjoysTotal), [0.4, 0.27, 0.15, 0]),
-      why: usedTopics.length ? `You brought up ${usedTopics.join(", ")}.` : "You didn't bring up anything they shared.",
+      skill: "Recovery from silence",
+      score: lulls.moments ? band(lulls.recovered / lulls.moments, [0.85, 0.6, 0.35, 0]) : 4,
+      why: lulls.moments
+        ? `The chat went quiet ${lulls.moments} time${lulls.moments === 1 ? "" : "s"}; you got it going again ${lulls.recovered === 0 ? "none of them" : lulls.recovered === lulls.moments ? "every time" : `${lulls.recovered} of them`}.`
+        : "It never went quiet, so there was nothing to recover from.",
     },
     {
       skill: "Comfort & respect",

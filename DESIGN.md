@@ -278,7 +278,7 @@ stats        (day, pairs_created, pairs_expired, sessions, turns, fallbacks, tok
 
 - **Storage:** the store uses Node's built-in `node:sqlite` behind a small `Store` interface. It works on the team's Node 22.16 and prints a harmless "experimental" warning.
 - **Scenarios:** `silences`, `short_answers`, `differing_opinions`, `boundaries`, `handling_no`. Scenes: `cafe`, `hawker`, `walk`. The UI's vibes map onto scenarios until it moves to the five (e.g. `shy` → `short_answers`).
-- **Coach skills:** questions asked, follow-up questions, talk balance, recovery from silence, boundary respect. They're computed from `metrics.ts` and `alignment.ts`, with one model call per session for the wording.
+- **Coach skills:** questions asked, follow-up questions, talk balance, recovery from silence, boundary respect (in the app: Curiosity, Listening, Balance, Recovery from silence, Comfort & respect). They're computed from `metrics.ts` and `alignment.ts`, with one model call per session for the wording. **Built 9 Dec:** the rules set every skill score and the overall; the live coach is given those scores and only explains them (`normaliseReport` keeps the rules' numbers whatever the model returns).
 
 ## 12. API
 
