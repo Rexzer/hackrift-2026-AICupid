@@ -1,12 +1,15 @@
 // HTTP routes for v2 under /api/v2 (DESIGN.md §12). Who is asking always comes from the bearer
 // token, never from the request body.
 import express, { type NextFunction, type Request, type Response, type Router } from "express";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { FIELD_KINDS, SCENARIOS, SCENES, type ConsentReceipt, type MeResponse } from "../../shared/v2/types.js";
 import { expiresAt, systemClock, type Clock } from "./clock.js";
 import { Store, type ParticipantRow } from "./db.js";
-import { AnthropicProvider, Budget, type LlmProvider } from "./providers.js";
+import { AnthropicCoach, AnthropicProvider, Budget, type CoachProvider, type LlmProvider } from "./providers.js";
+import { profileToFields, type SamplePerson } from "../../shared/v2/samples.js";
+import type { Profile } from "../../shared/types.js";
 import { HttpError, PracticeService, type ServiceConfig } from "./service.js";
 
 // ---------- input schemas ----------
@@ -24,6 +27,7 @@ const FieldIn = z.object({
   mutualBrief: z.boolean(),
 });
 const FieldsIn = z.object({ fields: z.array(FieldIn).max(40) });
+const CoachIn = z.object({ fidelity: z.array(z.number().int().min(1).max(5)).max(20).optional() });
 const SessionIn = z.object({
   scenario: z.enum(SCENARIOS),
   scene: z.enum(SCENES),
@@ -42,6 +46,9 @@ function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   return r.data;
 }
 
+/** An open date with nothing said for this long counts as abandoned. */
+const UNUSED_AFTER_MS = 5 * 60_000;
+
 // ---------- factory ----------
 
 export interface V2 {
@@ -50,7 +57,7 @@ export interface V2 {
   store: Store;
 }
 
-export function createV2(cfg: ServiceConfig): V2 {
+export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[] } = {}): V2 {
   const { store, clock } = cfg;
   const service = new PracticeService(cfg);
   const router = express.Router();
@@ -88,7 +95,7 @@ export function createV2(cfg: ServiceConfig): V2 {
   };
 
   router.get("/health", (_req, res) => {
-    res.json({ mode: cfg.provider ? "live" : "demo", provider: cfg.provider?.name ?? "scripted", model: cfg.provider?.model ?? null, budgetLeft: cfg.budget.left });
+    res.json({ mode: cfg.provider ? "live" : "demo", provider: cfg.provider?.name ?? "scripted", model: cfg.provider?.model ?? null, coachModel: cfg.coach?.model ?? null, budgetLeft: cfg.budget.left });
   });
 
   router.post("/pairs", (req, res) => {
@@ -113,6 +120,8 @@ export function createV2(cfg: ServiceConfig): V2 {
 
   router.get("/me", auth, (req, res) => {
     const p = who(req);
+    // A date opened and left without a word (reload, closed tab) is given back after a few minutes.
+    if (service.reclaimUnused(p, UNUSED_AFTER_MS)) Object.assign(p, store.participant(p.id));
     const pair = store.pair(p.pair_id)!;
     const other = store.other(p);
     const c = store.consent(p.id);
@@ -134,8 +143,10 @@ export function createV2(cfg: ServiceConfig): V2 {
   router.put("/me/fields", auth, (req, res) => {
     const p = who(req);
     const b = parse(FieldsIn, req.body);
+    // A worry is only ever for your own coaching: never shared, whatever the request says.
+    const fields = b.fields.map((f) => (f.kind === "worry" ? { ...f, partnerPractice: false, mutualBrief: false } : f));
     // Edit, version bump and discard of what the other person derived from it: one transaction.
-    store.replaceFieldsAndBump(p.id, b.fields, clock.now());
+    store.replaceFieldsAndBump(p.id, fields, clock.now());
     res.json(receipt(p));
   });
 
@@ -165,6 +176,14 @@ export function createV2(cfg: ServiceConfig): V2 {
     res.json(service.endSession(who(req), String(req.params.id)));
   });
 
+  router.post("/sessions/:id/coach", auth, async (req, res) => {
+    limit(`coach:${who(req).id}`, 6);
+    res.json(await service.coach(who(req), String(req.params.id), parse(CoachIn, req.body ?? {}).fidelity));
+  });
+
+  // Invented sample people for the "fill with sample details" button. No real data.
+  router.get("/samples", (_req, res) => res.json({ people: extras.samples ?? [] }));
+
   router.use((_req, _res, next) => next(new HttpError(404, "not_found")));
   router.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof HttpError) return res.status(err.status).json({ error: err.code, ...err.extra });
@@ -190,22 +209,44 @@ export function createV2FromEnv(root: string, clock: Clock = systemClock): V2 | 
   if (env.VERCEL) return null;
   const live = env.AI_MODE?.toLowerCase() === "live";
   let provider: LlmProvider | null = null;
+  let coach: CoachProvider | null = null;
   if (live) {
     if (env.AI_PROVIDER?.toLowerCase() === "gemini" || env.GEMINI_API_KEY || env.GOOGLE_API_KEY) {
       throw new Error("AI_MODE=live with Gemini configured: Gemini is not allowed for v2 (pilot and demo use Anthropic only). Remove GEMINI_API_KEY / AI_PROVIDER=gemini.");
     }
     if (!env.ANTHROPIC_API_KEY && !env.ANTHROPIC_AUTH_TOKEN) throw new Error("AI_MODE=live needs ANTHROPIC_API_KEY.");
-    provider = new AnthropicProvider(env.PERSONA_MODEL || "claude-opus-5-5");
+    // Sonnet at medium effort for the partner (decided 9 Dec): faster and cheaper than Opus.
+    const effort = (["low", "medium", "high"] as const).find((e) => e === env.PERSONA_EFFORT) ?? "medium";
+    provider = new AnthropicProvider(env.PERSONA_MODEL || "claude-sonnet-5-5", effort);
+    coach = new AnthropicCoach(env.COACH_MODEL || "claude-sonnet-5-5");
   }
   const dbPath = env.V2_DB_PATH || path.join(root, "data/private/aicupid-v2.db");
   return createV2({
     store: new Store(dbPath),
     clock,
     provider,
+    coach,
     budget: new Budget(Number(env.AI_MAX_CALLS) || 300),
     deadlineMs: Number(env.TURN_DEADLINE_MS) || 10_000,
     sessionCap: 3,
     turnCap: 40,
     log: (event, detail) => console.warn(`[v2] ${event}`, detail),
+  }, { samples: loadSamples(root) });
+}
+
+/** The invented sample people in data/: the user's sample and the sample matches. */
+function loadSamples(root: string): SamplePerson[] {
+  const read = (f: string) => JSON.parse(readFileSync(f, "utf8")) as Profile;
+  const files = [path.join(root, "data/sample-me.json")];
+  const dir = path.join(root, "data/sample-profiles");
+  if (existsSync(dir)) files.push(...readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => path.join(dir, f)));
+  return files.flatMap((f) => {
+    try {
+      const p = read(f);
+      // Every detail is offered as shareable; the person decides with the switches.
+      return [{ id: p.id, name: p.firstName, fields: profileToFields({ ...p, practicePass: true }) }];
+    } catch {
+      return [];
+    }
   });
 }

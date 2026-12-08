@@ -16,7 +16,10 @@ import type {
   SessionMode,
   SessionResponse,
   TurnResponse,
+  V2Health,
 } from "./types.js";
+import type { SamplePerson } from "./samples.js";
+import type { CoachReport } from "../types.js";
 
 export class ApiError extends Error {
   constructor(
@@ -87,7 +90,17 @@ export class AICupidClient {
     return this.req<SessionResponse>("POST", "/sessions", o);
   }
   endSession(sessionId: string) {
-    return this.req<{ ended: boolean }>("POST", `/sessions/${sessionId}/end`);
+    return this.req<{ ended: boolean; refunded: boolean }>("POST", `/sessions/${sessionId}/end`);
+  }
+  /** Coaching on a finished session, from the server's own transcript. Ends the session if still open. */
+  coach(sessionId: string, fidelity: number[] = []) {
+    return this.req<CoachReport>("POST", `/sessions/${sessionId}/coach`, { fidelity: fidelity.length ? fidelity : undefined });
+  }
+  health() {
+    return this.req<V2Health>("GET", "/health");
+  }
+  samples() {
+    return this.req<{ people: SamplePerson[] }>("GET", "/samples");
   }
 
   /**

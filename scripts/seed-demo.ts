@@ -7,33 +7,12 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { AICupidClient } from "../shared/v2/client.js";
-import type { FieldInput } from "../shared/v2/types.js";
+import { profileToFields as toFields } from "../shared/v2/samples.js";
 import type { Profile } from "../shared/types.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BASE = process.argv[2] ?? "http://localhost:8787";
 const read = (f: string) => JSON.parse(readFileSync(path.join(ROOT, f), "utf8")) as Profile;
-
-/** Old-style sample profile -> v2 field rows. Shared keys become partner_practice; the rest stay private. */
-function toFields(p: Profile, worry: string): FieldInput[] {
-  const shared = new Set(p.shared);
-  const out: FieldInput[] = [];
-  const add = (kind: FieldInput["kind"], value: string | undefined, key: string, brief = false) => {
-    if (value) out.push({ kind, value, partnerPractice: p.practicePass && shared.has(key as never), mutualBrief: brief && shared.has(key as never) });
-  };
-  add("occupation", p.occupation, "occupation");
-  add("bio", p.bio, "bio");
-  add("area", p.area, "area");
-  for (const i of p.interests) add("interest", i, "interests", true);
-  for (const v of p.values ?? []) add("value", v, "values");
-  for (const e of p.conversation?.enjoys ?? []) add("enjoys", e, "conversation", true);
-  for (const a of p.conversation?.avoids ?? []) add("avoids", a, "conversation");
-  add("style", p.conversation?.style, "conversation");
-  for (const d of p.dietary ?? []) add("dietary", d, "dietary");
-  add("looking_for", p.lookingFor, "lookingFor");
-  out.push({ kind: "worry", value: worry, partnerPractice: false, mutualBrief: false });
-  return out;
-}
 
 const me = read("data/sample-me.json");
 const match = read("data/sample-profiles/mei-lin.json");

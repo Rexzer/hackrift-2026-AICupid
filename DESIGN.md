@@ -188,7 +188,7 @@ Earlier partner replies, nudges and coach excerpts can contain B's details. So r
 | Budget guard | `AI_MAX_CALLS` and a token ceiling per process. When exceeded, replies are scripted and the health check shows it. |
 | Caps | 3 sessions per person per pair, 40 turns per session, on the server |
 | Free guardrails first | The nudge, claim rules, leak scan and coach metrics are code |
-| Models | Set per role in env. Today the partner is `claude-opus-5-5` (effort low, about 2.3 s) and the coach is `claude-sonnet-5-5` (about 12.5 s; lowering effort didn't help) |
+| Models | Set per role in env. Since 9 Dec the partner is `claude-sonnet-5-5` at effort medium (`PERSONA_MODEL`, `PERSONA_EFFORT`; before: Opus at effort low, about 2.3 s) and the coach is `claude-sonnet-5-5` at effort medium (about 12.5 s; lowering effort didn't help) |
 | Usage log | Tokens per call, stored anonymously, give the **cost per session in SGD** |
 | Evals record once | Live replies are saved to `eval/recordings/`, and re-scoring replays them for free |
 | Ask first | Scripts that spend calls print an estimate and need `--live` |
@@ -292,14 +292,17 @@ stats        (day, pairs_created, pairs_expired, sessions, turns, fallbacks, tok
 | `POST /api/sessions` | either | Start a session with `{scenario, scene, mode}`. 403 if personalised isn't available. |
 | `POST /api/sessions/:id/turns` | owner | `{utteranceId, text}`; the pipeline in §6 |
 | `POST /api/sessions/:id/end` | owner | Coach report and next scenario, then the transcript is deleted |
+| `POST /api/sessions/:id/coach` | owner | *As built (9 Dec):* coach report from the server's own transcript, behind the consent check; ends the session if still open. `end` only ends it, and gives the session back if nothing was said. The transcript is not deleted yet (B1). |
+| `GET /api/samples` | anyone | *As built (9 Dec):* the invented sample people, for "fill with sample details" |
 | `GET /api/me/progress` | owner | Last 3 sessions' scores (the trend) |
 | `GET /api/pair/brief` | either | Mutual talking points |
 | `GET /api/health` | anyone | Mode, provider, models, budget left |
 | `POST /api/_test/*` | test only | Clock and sweep (§7) |
 
+- **Paths as built** are under `/api/v2` (e.g. `POST /api/v2/pairs`).
 - **Demo data:** `npm run seed:demo` creates a pair from the **invented** sample profiles and prints both phones' links.
 - **Old routes:** `/api/chat`, `/api/coach` and `/api/brief`.
-  - **As built (8 Dec):** they stay **on by default**, because the voice UI still calls them. `LEGACY_API=0` turns them off.
+  - **As built (9 Dec, phase F):** the app uses `/api/v2`, so they are **off by default**, together with `/api/me` and `/api/matches`. `LEGACY_API=1` turns them back on. Coaching moved to `POST /api/v2/sessions/:id/coach`.
   - Once the voice UI uses `/api/v2`, they must be off on any pilot or demo server. The curl consent proof means nothing while a client-trusting route is still reachable.
 
 ## 13. Build order

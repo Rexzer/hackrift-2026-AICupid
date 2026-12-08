@@ -299,11 +299,15 @@ test("11. decline looks the same as no reply", async () => {
   }
 });
 
-test("12. caps: a 4th session is refused", async () => {
+test("12. caps: a 4th session is refused (sessions where something was said)", async () => {
   const h = await harness();
   try {
     const { A } = await h.seed();
-    for (let i = 0; i < 3; i++) assert.equal((await h.startSession(A, "generic")).status, 201);
+    for (let i = 0; i < 3; i++) {
+      const s = await h.startSession(A, "generic");
+      assert.equal(s.status, 201);
+      await h.say(A, s.body.sessionId, "Hi there!"); // a silent one would be given back
+    }
     const fourth = await h.startSession(A, "generic");
     assert.equal(fourth.status, 409);
     assert.equal(fourth.body.error, "session_cap");

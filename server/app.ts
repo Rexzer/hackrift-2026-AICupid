@@ -128,11 +128,12 @@ export const v2 = createV2FromEnv(ROOT);
 if (v2) app.use("/api/v2", v2.router);
 else app.use("/api/v2", (_req, res) => res.status(503).json({ error: "v2_unavailable", detail: "v2 needs the long-running host; it is off on serverless" }));
 
-// The old routes trust a profile sent by the client, so they can't enforce consent. The voice UI
-// still uses them, so they stay on until it moves to /api/v2. Set LEGACY_API=0 to switch them off
-// (required for the curl consent proof).
-app.use(["/api/chat", "/api/coach", "/api/brief"], (_req, res, next) => {
-  if (process.env.LEGACY_API === "0") return res.status(404).json({ error: "not_found" });
+// The old routes trust a profile sent by the client, so they can't enforce consent, and /api/me and
+// /api/matches serve whole profiles from disk. The app uses /api/v2 since phase F, so they are off
+// unless LEGACY_API=1 is set on purpose (e.g. to compare with the old demo).
+export const legacyOn = () => process.env.LEGACY_API === "1";
+app.use(["/api/chat", "/api/coach", "/api/brief", "/api/me", "/api/matches"], (_req, res, next) => {
+  if (!legacyOn()) return res.status(404).json({ error: "not_found" });
   next();
 });
 

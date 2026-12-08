@@ -4,10 +4,10 @@
 # 4. A's very next turn is refused (403), with or without the app.
 # Every step asserts its HTTP status; the script exits non-zero if any check fails.
 #
-# The proof only holds when the old client-trusting routes are off, so run the server with
-# LEGACY_API=0 (the voice UI still needs them on, so use a separate server for the proof):
-#   LEGACY_API=0 PORT=8788 npm start          # terminal 1
-#   npm run seed:demo -- http://localhost:8788 # copy the export line it prints
+# The proof only holds when the old client-trusting routes are off. They are off by default since
+# phase F; the script refuses to run if someone started the server with LEGACY_API=1.
+#   npm start                                  # terminal 1
+#   npm run seed:demo                          # copy the export line it prints
 #   bash scripts/demo/consent-proof.sh
 set -euo pipefail
 : "${BASE:?export BASE, A_TOKEN and B_TOKEN from npm run seed:demo}"
@@ -36,7 +36,7 @@ expect() {
 show "0. Preflight: the old client-trusting routes must be off"
 legacy=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/chat" -H "$J" -d '{}')
 if [[ "$legacy" != "404" ]]; then
-  printf '\033[31mThe old /api/chat route is reachable (HTTP %s). This is not a consent proof.\nRestart the server with LEGACY_API=0.\033[0m\n' "$legacy"
+  printf '\033[31mThe old /api/chat route is reachable (HTTP %s). This is not a consent proof.\nRestart the server without LEGACY_API=1.\033[0m\n' "$legacy"
   exit 2
 fi
 echo "/api/chat -> 404 (off)"

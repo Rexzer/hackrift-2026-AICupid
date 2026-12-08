@@ -1,6 +1,6 @@
 // The practice partner for v2: scenario behaviour, prompts, openers and scripted (no-AI) replies.
 // The prompt is built only from the authorised context the context builder hands over.
-import type { Profile, Turn, Vibe } from "../../shared/types.js";
+import type { Profile, Scenario, Turn, Vibe } from "../../shared/types.js";
 import type { FieldKind, ScenarioId, SceneId } from "../../shared/v2/types.js";
 import { FIELD_KIND_LABELS } from "../../shared/v2/types.js";
 import { demoReply } from "../demo.js";
@@ -120,8 +120,13 @@ export function opener(ctx: Pick<PartnerContext, "mode" | "partnerName" | "scena
   return byScene[ctx.scene];
 }
 
-/** Builds the shape the older demo logic expects, from authorised fields only. */
-function scriptedProfile(ctx: PartnerContext): Profile {
+/** The older Scenario shape (scene + vibe) that the scripted replies and the coach expect. */
+export function legacyScenario(ctx: Pick<PartnerContext, "scene" | "scenario">): Scenario {
+  return { venue: ctx.scene, vibe: SCENARIO_VIBE[ctx.scenario] };
+}
+
+/** Builds the shape the older demo logic and the coach expect, from authorised fields only. */
+export function partnerProfile(ctx: PartnerContext): Profile {
   const of = (k: FieldKind) => ctx.fields.filter((f) => f.kind === k).map((f) => f.value);
   const personalised = ctx.mode === "personalised";
   return {
@@ -202,7 +207,7 @@ function legacyScripted(ctx: PartnerContext, history: HistoryTurn[], userText: s
     turns.push({ who: "match", text: h.reply, t: (t += 1000) });
   }
   turns.push({ who: "user", text: userText, t: (t += 1000) });
-  return demoReply(scriptedProfile(ctx), { venue: ctx.scene, vibe: SCENARIO_VIBE[ctx.scenario] }, turns);
+  return demoReply(partnerProfile(ctx), legacyScenario(ctx), turns);
 }
 
 /** Model messages: the opener is the partner's first line, so the API gets a user turn first. */

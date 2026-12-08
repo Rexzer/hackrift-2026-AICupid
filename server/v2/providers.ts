@@ -3,6 +3,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
+import type { Alignment, Metrics, Profile, Scenario, Turn } from "../../shared/types.js";
+import { CoachSchema, coachSystemPrompt, coachUserPrompt, type CoachLLM } from "../coach.js";
 
 export interface ProviderRequest {
   system: string;
@@ -46,10 +48,15 @@ export const ReplySchema = z.object({
     .describe("Ids (like F2) of the shared details this reply relies on. Empty if it relies on none."),
 });
 
+export type Effort = "low" | "medium" | "high";
+
 export class AnthropicProvider implements LlmProvider {
   readonly name = "anthropic";
   private client: Anthropic;
-  constructor(readonly model: string) {
+  constructor(
+    readonly model: string,
+    readonly effort: Effort = "medium",
+  ) {
     // No SDK retries: a retry would resend the other person's details without our consent check
     // (DESIGN.md §5.2). The service decides about retrying, after checking consent again.
     this.client = new Anthropic({ timeout: 20_000, maxRetries: 0 });
@@ -61,7 +68,7 @@ export class AnthropicProvider implements LlmProvider {
         max_tokens: 1000,
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
-        output_config: { effort: "low", format: betaZodOutputFormat(ReplySchema) },
+        output_config: { effort: this.effort, format: betaZodOutputFormat(ReplySchema) },
         // Identical for every turn of a session, so cache it.
         system: [{ type: "text", text: req.system, cache_control: { type: "ephemeral" } }],
         messages: req.messages,
@@ -76,6 +83,60 @@ export class AnthropicProvider implements LlmProvider {
       tokensIn: res.usage.input_tokens + (res.usage.cache_read_input_tokens ?? 0) + (res.usage.cache_creation_input_tokens ?? 0),
       tokensOut: res.usage.output_tokens,
     };
+  }
+}
+
+// ---------- Coach ----------
+
+export interface CoachInput {
+  profile: Profile;
+  scenario: Scenario;
+  turns: Turn[];
+  metrics: Metrics;
+  alignment: Alignment | null;
+}
+
+/** The LLM half of the coach report. The metrics half is deterministic and always computed. */
+export interface CoachProvider {
+  readonly model: string;
+  analyse(input: CoachInput, signal?: AbortSignal): Promise<CoachLLM>;
+}
+
+export class AnthropicCoach implements CoachProvider {
+  private client: Anthropic;
+  constructor(readonly model: string) {
+    // No SDK retries, for the same reason as the partner: the prompt holds the other person's details.
+    this.client = new Anthropic({ timeout: 45_000, maxRetries: 0 });
+  }
+  async analyse(i: CoachInput, signal?: AbortSignal): Promise<CoachLLM> {
+    const res = await this.client.beta.messages.parse(
+      {
+        model: this.model,
+        max_tokens: 16000,
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+        output_config: { effort: "medium", format: betaZodOutputFormat(CoachSchema) },
+        system: coachSystemPrompt(),
+        messages: [{ role: "user", content: coachUserPrompt(i.profile, i.scenario, i.turns, i.metrics, i.alignment) }],
+      },
+      { signal },
+    );
+    if (res.stop_reason === "refusal") throw new Error("coach refused");
+    if (!res.parsed_output) throw new Error("coach output did not parse");
+    return res.parsed_output;
+  }
+}
+
+/** Test coach: records every input, returns a fixed analysis or throws. */
+export class FakeCoach implements CoachProvider {
+  readonly model = "fake-coach";
+  readonly calls: CoachInput[] = [];
+  constructor(private out: () => CoachLLM | Error) {}
+  async analyse(i: CoachInput): Promise<CoachLLM> {
+    this.calls.push(i);
+    const o = this.out();
+    if (o instanceof Error) throw o;
+    return o;
   }
 }
 

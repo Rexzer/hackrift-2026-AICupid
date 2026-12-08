@@ -148,6 +148,7 @@ export type ApiErrorCode =
   | "turn_cap"
   | "rate_limited"
   | "v2_unavailable"
+  | "nothing_to_coach"
   | "server_error";
 
 export interface ApiErrorBody {
@@ -155,4 +156,12 @@ export interface ApiErrorBody {
   /** Present on consent_unavailable: the client should continue in generic mode. */
   fallback?: "generic";
   detail?: unknown;
+}
+
+export interface V2Health {
+  mode: "live" | "demo";
+  provider: string;
+  model: string | null;
+  coachModel: string | null;
+  budgetLeft: number;
 }

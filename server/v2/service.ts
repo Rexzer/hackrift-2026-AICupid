@@ -5,14 +5,23 @@ import { FIELD_KIND_LABELS } from "../../shared/v2/types.js";
 import type { Clock } from "./clock.js";
 import type { ParticipantRow, SessionRow, Store, TurnRow } from "./db.js";
 import { claimRules, inputGuard, liveNudge, SAFE_DEFLECTION, type RuleVerdict } from "./guards.js";
-import { GENERIC_NAME, groundingText, opener, retryNote, scriptedReply, systemPrompt, toMessages, type HistoryTurn, type PartnerContext } from "./partner.js";
-import { BudgetExceededError, type Budget, type LlmProvider } from "./providers.js";
+import type { CoachReport, Turn } from "../../shared/types.js";
+import { computeMetrics } from "../../shared/metrics.js";
+import { alignPreferences } from "../../shared/alignment.js";
+import { demoCoach } from "../demo.js";
+import { normaliseReport } from "../coach.js";
+import { GENERIC_NAME, groundingText, legacyScenario, opener, partnerProfile, retryNote, scriptedReply, systemPrompt, toMessages, type HistoryTurn, type PartnerContext } from "./partner.js";
+import { BudgetExceededError, type Budget, type CoachProvider, type LlmProvider } from "./providers.js";
 
 export interface ServiceConfig {
   store: Store;
   clock: Clock;
   /** null = scripted replies only (demo mode). */
   provider: LlmProvider | null;
+  /** null or absent = rule-based coach only (demo mode). */
+  coach?: CoachProvider | null;
+  /** The coach gives up on the model after this long and returns the rule-based report. */
+  coachDeadlineMs?: number;
   budget: Budget;
   /** The server commits a scripted fallback when a turn takes longer than this (client gives up at 15 s). */
   deadlineMs: number;
@@ -44,6 +53,41 @@ function errorCode(err: unknown): string {
   if (err instanceof BudgetExceededError) return "budget";
   const e = err as { status?: number; name?: string };
   return e?.status ? `http_${e.status}` : (e?.name ?? "unknown");
+}
+
+/** Coach quotes are at most this long (DESIGN.md §9.1). */
+export const MAX_QUOTE = 160;
+
+const normQuote = (t: string) =>
+  t
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”"]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+
+const clip = (q: string) => (q.length <= MAX_QUOTE ? q : `${q.slice(0, MAX_QUOTE - 1).trimEnd()}…`);
+
+/**
+ * Every quote in a coach report must be the user's own words, verbatim from the server's transcript,
+ * and at most 160 characters. Quotes that aren't are dropped; long ones are clipped.
+ */
+export function verbatimExcerpts(r: CoachReport, turns: Turn[]): CoachReport {
+  const said = turns.filter((t) => t.who === "user").map((t) => normQuote(t.text));
+  const ok = (q: string | undefined) => {
+    const n = normQuote((q ?? "").replace(/…$/, ""));
+    return n.length > 0 && said.some((line) => line.includes(n));
+  };
+  return {
+    ...r,
+    bestMoment: r.bestMoment && ok(r.bestMoment.quote) ? { ...r.bestMoment, quote: clip(r.bestMoment.quote.trim()) } : null,
+    rewrites: r.rewrites.filter((x) => ok(x.quote)).map((x) => ({ ...x, quote: clip(x.quote.trim()) })),
+    stalls: r.stalls.filter((x) => ok(x.quote)).map((x) => ({ ...x, quote: clip(x.quote.trim()) })),
+    alignment: r.alignment && {
+      ...r.alignment,
+      checks: r.alignment.checks.map((c) => (c.quote === undefined ? c : ok(c.quote) ? { ...c, quote: clip(c.quote.trim()) } : { ...c, quote: undefined })),
+    },
+  };
 }
 
 export class PracticeService {
@@ -107,8 +151,23 @@ export class PracticeService {
 
   // ---------- sessions ----------
 
+  /**
+   * Gives back sessions that were started but never used: the app was reloaded or closed before a
+   * word was said, so /end never came. `minAgeMs` leaves a date that just started alone.
+   */
+  reclaimUnused(p: ParticipantRow, minAgeMs: number): number {
+    let n = 0;
+    for (const s of this.store.silentOpenSessions(p.id)) {
+      if (this.now() - s.started_at < minAgeMs) continue;
+      if (this.store.endSession(s.id, this.now(), "unused") && this.store.refundSession(s.id, p.id)) n++;
+    }
+    return n;
+  }
+
   startSession(p: ParticipantRow, o: { scenario: ScenarioId; scene: SceneId; mode: SessionMode; replaces?: string }): SessionResponse {
     if (this.isExpired(p.pair_id)) throw new HttpError(410, "expired");
+    // Starting a new date abandons any earlier one where nothing was said: it doesn't count.
+    this.reclaimUnused(p, 0);
     let consentVersion = 0;
     if (o.mode === "personalised") {
       if (!this.personalisedAvailable(p)) throw consentError();
@@ -148,8 +207,78 @@ export class PracticeService {
   endSession(p: ParticipantRow, sessionId: string) {
     const s = this.store.ownSession(sessionId, p.id);
     if (!s) throw new HttpError(404, "not_found");
+    const ended = this.store.endSession(s.id, this.now(), "user");
+    // A date where nothing was said doesn't use up one of the capped sessions.
+    const refunded = ended && this.store.userTurnCount(s.id) === 0 && this.store.refundSession(s.id, p.id);
+    return { ended: true, refunded };
+  }
+
+  // ---------- coach ----------
+
+  /** The spoken transcript as the coach reads it. Rejected (guarded) lines stay out, as in prompts. */
+  private transcript(s: SessionRow): Turn[] {
+    const out: Turn[] = [];
+    for (const t of this.store.committedTurns(s.id)) {
+      const at = Math.max(0, t.created_at - s.started_at);
+      if (t.user_text !== null) out.push({ who: "user", text: t.source === "guard" ? GUARDED_PLACEHOLDER : t.user_text, t: at });
+      if (t.reply) out.push({ who: "match", text: t.reply, t: at + (t.ms ?? 0) });
+    }
+    return out;
+  }
+
+  /**
+   * Coaching on a finished session (DESIGN.md §9.3). The server coaches from its own transcript and
+   * the other person's practice details, behind the same consent rule as a turn: a personalised
+   * session is coached only while consent is still granted at the version it started under.
+   */
+  async coach(p: ParticipantRow, sessionId: string, fidelity?: number[]): Promise<CoachReport> {
+    const s = this.store.ownSession(sessionId, p.id);
+    if (!s) throw new HttpError(404, "not_found");
+    const gate = (at: string) => {
+      if (this.isExpired(p.pair_id)) throw new HttpError(410, "expired");
+      if (s.mode === "generic") return;
+      const c = this.store.consent(this.store.other(p).id);
+      if (c.status === "granted" && c.version === s.consent_version) return;
+      this.store.audit(p.pair_id, this.now(), "context_discarded", { at });
+      throw consentError();
+    };
+    gate("coach_start");
+    const ctx = this.context(p, s);
+    const turns = this.transcript(s);
+    // Checked before closing the session, so an empty date can still be given back by /end.
+    if (!turns.some((t) => t.who === "user")) throw new HttpError(409, "nothing_to_coach");
+    // Coaching closes the date if the app didn't.
     this.store.endSession(s.id, this.now(), "user");
-    return { ended: true };
+    const profile = partnerProfile(ctx);
+    const scenario = legacyScenario(ctx);
+    const metrics = computeMetrics(turns, profile);
+    const alignment = alignPreferences(turns, profile);
+    const fallback = demoCoach(profile, turns, metrics, alignment);
+    let report: CoachReport = fallback;
+
+    const coach = this.cfg.coach;
+    if (coach) {
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), this.cfg.coachDeadlineMs ?? 45_000);
+      try {
+        this.cfg.budget.take();
+        const llm = await coach.analyse({ profile, scenario, turns, metrics, alignment }, abort.signal);
+        gate("coach_after_call"); // consent may have changed while the coach was writing
+        report = normaliseReport(llm, fallback, metrics, "live");
+      } catch (err) {
+        if (err instanceof HttpError) throw err;
+        this.cfg.log?.("coach_error", { code: errorCode(err) });
+        report = { ...fallback, source: "demo-fallback" };
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    // Last checkpoint, on every path (live, rule-based, fallback after a failed call): a report built
+    // under consent that has since changed is never returned.
+    gate("coach_end");
+    report = verbatimExcerpts(report, turns);
+    if (fidelity?.length) report.fidelity = { average: fidelity.reduce((a, b) => a + b, 0) / fidelity.length, ratings: fidelity.length };
+    return report;
   }
 
   // ---------- turns ----------

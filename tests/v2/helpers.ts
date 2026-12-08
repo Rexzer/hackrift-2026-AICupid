@@ -6,7 +6,8 @@ import { randomUUID } from "node:crypto";
 import type { FieldInput } from "../../shared/v2/types.js";
 import { HOUR, TestClock } from "../../server/v2/clock.js";
 import { Store } from "../../server/v2/db.js";
-import { Budget, FakeProvider } from "../../server/v2/providers.js";
+import { Budget, FakeProvider, type CoachProvider } from "../../server/v2/providers.js";
+import type { SamplePerson } from "../../shared/v2/samples.js";
 import { createV2 } from "../../server/v2/routes.js";
 
 export const CANARY_B_PRIVATE = "CANARYBWORRY7f3a";
@@ -38,7 +39,9 @@ export interface Res<T = any> {
   body: T;
 }
 
-export async function harness(opts: { provider?: FakeProvider | null; deadlineMs?: number; maxCalls?: number } = {}) {
+export async function harness(
+  opts: { provider?: FakeProvider | null; coach?: CoachProvider | null; deadlineMs?: number; maxCalls?: number; samples?: SamplePerson[] } = {},
+) {
   const clock = new TestClock();
   const store = new Store(":memory:");
   const provider = opts.provider === undefined ? new FakeProvider() : opts.provider;
@@ -50,7 +53,8 @@ export async function harness(opts: { provider?: FakeProvider | null; deadlineMs
     deadlineMs: opts.deadlineMs ?? 2000,
     sessionCap: 3,
     turnCap: 40,
-  });
+    coach: opts.coach ?? null,
+  }, { samples: opts.samples });
   const app = express();
   app.use(express.json());
   app.use("/api/v2", v2.router);

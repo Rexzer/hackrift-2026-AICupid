@@ -47,7 +47,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   consent_version INTEGER NOT NULL,
   started_at INTEGER NOT NULL,
   ended_at INTEGER,
-  ended_reason TEXT
+  ended_reason TEXT,
+  counted INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS turns (
   id TEXT PRIMARY KEY,
@@ -128,6 +129,8 @@ export interface SessionRow {
   started_at: number;
   ended_at: number | null;
   ended_reason: string | null;
+  /** 1 if this session used one of the participant's capped sessions. */
+  counted: number;
 }
 export interface TurnRow {
   id: string;
@@ -167,6 +170,9 @@ export class Store {
   constructor(path = ":memory:") {
     this.db = new DatabaseSync(path);
     this.db.exec(SCHEMA);
+    // Databases made before 9 Dec lack sessions.counted.
+    const cols = this.db.prepare("PRAGMA table_info(sessions)").all() as { name: string }[];
+    if (!cols.some((c) => c.name === "counted")) this.db.exec("ALTER TABLE sessions ADD COLUMN counted INTEGER NOT NULL DEFAULT 1");
   }
 
   close() {
@@ -392,7 +398,7 @@ export class Store {
       }
       const id = randomUUID();
       this.run(
-        "INSERT INTO sessions (id, participant_id, mode, scenario, scene, consent_version, started_at) VALUES (?,?,?,?,?,?,?)",
+        "INSERT INTO sessions (id, participant_id, mode, scenario, scene, consent_version, started_at, counted) VALUES (?,?,?,?,?,?,?,?)",
         id,
         o.participantId,
         o.mode,
@@ -400,6 +406,7 @@ export class Store {
         o.scene,
         o.consentVersion,
         o.now,
+        o.free ? 0 : 1,
       );
       // The partner's opener is turn 0, so history and idempotency work the same for it.
       this.run(
@@ -425,8 +432,28 @@ export class Store {
     return this.get<SessionRow>("SELECT * FROM sessions WHERE id = ? AND participant_id = ?", id, participantId);
   }
 
-  endSession(id: string, now: number, reason: string) {
-    this.run("UPDATE sessions SET ended_at = ?, ended_reason = ? WHERE id = ? AND ended_at IS NULL", now, reason, id);
+  /** Returns true if this call ended the session (false if it had already ended). */
+  endSession(id: string, now: number, reason: string): boolean {
+    return Number(this.run("UPDATE sessions SET ended_at = ?, ended_reason = ? WHERE id = ? AND ended_at IS NULL", now, reason, id).changes) === 1;
+  }
+
+  /** Own open sessions where nothing was said yet (no user line, not even one in flight). */
+  silentOpenSessions(participantId: string): SessionRow[] {
+    return this.all<SessionRow>(
+      `SELECT s.* FROM sessions s WHERE s.participant_id = ? AND s.ended_at IS NULL
+         AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.session_id = s.id AND t.user_text IS NOT NULL)`,
+      participantId,
+    );
+  }
+
+  /** Gives back a capped session that was never used (nothing said). Once per session. */
+  refundSession(sessionId: string, participantId: string): boolean {
+    return this.tx(() => {
+      const r = this.run("UPDATE sessions SET counted = 0 WHERE id = ? AND counted = 1", sessionId);
+      if (Number(r.changes) !== 1) return false;
+      this.run("UPDATE participants SET sessions_used = MAX(0, sessions_used - 1) WHERE id = ?", participantId);
+      return true;
+    });
   }
 
   /** A consent-ended session can be swapped for a generic one once. Returns false if already swapped. */

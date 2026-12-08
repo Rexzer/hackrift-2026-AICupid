@@ -7,8 +7,10 @@ interface Props {
   error: string | null;
   turns: Turn[];
   onAgain: () => void;
-  onBrief: () => void;
+  /** Absent: no brief link (the brief is on hold in the v2 flow). */
+  onBrief?: () => void;
   onMatches: () => void;
+  backLabel?: string;
 }
 
 const CHIP: Record<PreferenceCheck["status"], { label: string; cls: string }> = {
@@ -110,13 +112,13 @@ function Stat({ label, value, note, good }: { label: string; value: string; note
   );
 }
 
-export default function CoachReport({ profile, report: r, error, turns, onAgain, onBrief, onMatches }: Props) {
+export default function CoachReport({ profile, report: r, error, turns, onAgain, onBrief, onMatches, backLabel = "Back to match" }: Props) {
   if (error) {
     return (
       <div className="mx-auto max-w-md px-4 py-16 text-center">
         <p className="text-alert">{error}</p>
         <button onClick={onMatches} className="ag-btn mt-6 w-full">
-          Back to match
+          {backLabel}
         </button>
       </div>
     );
@@ -302,11 +304,13 @@ export default function CoachReport({ profile, report: r, error, turns, onAgain,
         <button onClick={onAgain} className="ag-btn w-full">
           Practise again
         </button>
-        <button onClick={onBrief} className="ag-link ag-more text-[16px]">
-          See my date brief
-        </button>
+        {onBrief && (
+          <button onClick={onBrief} className="ag-link ag-more text-[16px]">
+            See my date brief
+          </button>
+        )}
         <button onClick={onMatches} className="text-[14px] text-muted hover:text-fg">
-          Back to match
+          {backLabel}
         </button>
       </div>
     </div>
