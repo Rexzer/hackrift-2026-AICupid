@@ -46,10 +46,10 @@ export class AICupidClient {
     public token?: string,
   ) {}
 
-  private async req<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  private async req<T>(method: string, path: string, body?: unknown, signal?: AbortSignal, extra: Record<string, string> = {}): Promise<T> {
     const r = await fetch(`${this.base}/api/v2${path}`, {
       method,
-      headers: { "Content-Type": "application/json", ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}) },
+      headers: { "Content-Type": "application/json", ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}), ...extra },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal,
     });
@@ -59,9 +59,12 @@ export class AICupidClient {
     return data as T;
   }
 
-  /** `adult`: the person creating the pair confirmed they are 18 or over. */
-  createPair(o: { scheduledAt: number; displayName: string; partnerName: string; adult: true }) {
-    return this.req<CreatePairResponse>("POST", "/pairs", o).then((r) => ((this.token = r.token), r));
+  /**
+   * `adult`: the person creating the pair confirmed they are 18 or over.
+   * `pairKey`: the team's key, when the server needs one to create pairs (`health().pairKeyRequired`).
+   */
+  createPair(o: { scheduledAt: number; displayName: string; partnerName: string; adult: true }, pairKey?: string) {
+    return this.req<CreatePairResponse>("POST", "/pairs", o, undefined, pairKey ? { "X-Pair-Key": pairKey } : {}).then((r) => ((this.token = r.token), r));
   }
   /** `adult`: the person joining confirmed they are 18 or over. */
   claimInvite(invite: string, adult: true) {

@@ -4,7 +4,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { ConsentStatus, FieldInput, FieldKind, SessionMode, ScenarioId, SceneId, TurnSource } from "../../shared/v2/types.js";
-import type { Usage } from "./providers.js";
+import type { BudgetLedger, Usage } from "./providers.js";
 
 const SCHEMA = `
 PRAGMA foreign_keys = ON;
@@ -86,6 +86,16 @@ CREATE TABLE IF NOT EXISTS stats (
   fallbacks INTEGER NOT NULL DEFAULT 0,
   tokens_in INTEGER NOT NULL DEFAULT 0,
   tokens_out INTEGER NOT NULL DEFAULT 0
+);
+-- Live model calls per Singapore day, for the call budget (J5): stored so a restart doesn't refill it.
+CREATE TABLE IF NOT EXISTS ai_budget (
+  day TEXT PRIMARY KEY,
+  used INTEGER NOT NULL DEFAULT 0
+);
+-- Live model calls per pair, for the per-pair cap (J5). Goes with the pair.
+CREATE TABLE IF NOT EXISTS pair_ai_calls (
+  pair_id TEXT PRIMARY KEY REFERENCES pairs(id) ON DELETE CASCADE,
+  n INTEGER NOT NULL DEFAULT 0
 );
 
 `;
@@ -189,7 +199,7 @@ export interface CommitInput {
 
 const PARTICIPANT_COLS = "id, pair_id, role, display_name, invite_claimed_at, sessions_used";
 
-export class Store {
+export class Store implements BudgetLedger {
   readonly db: DatabaseSync;
 
   constructor(path = ":memory:") {
@@ -698,6 +708,27 @@ export class Store {
         "SELECT COUNT(*) AS n FROM turns t JOIN sessions s ON s.id = t.session_id JOIN participants p ON p.id = s.participant_id WHERE p.pair_id = ?",
       ),
       audit: n("SELECT COUNT(*) AS n FROM audit WHERE pair_id = ?"),
+      ai_calls: n("SELECT COUNT(*) AS n FROM pair_ai_calls WHERE pair_id = ?"),
     };
+  }
+
+  // ---------- the call budget (J5) ----------
+
+  aiCallsOn(day: string): number {
+    return this.get<{ used: number }>("SELECT used FROM ai_budget WHERE day = ?", day)?.used ?? 0;
+  }
+
+  aiCallsForPair(pairId: string): number {
+    return this.get<{ n: number }>("SELECT n FROM pair_ai_calls WHERE pair_id = ?", pairId)?.n ?? 0;
+  }
+
+  /** One live call, counted for the day and (if it belongs to one that still exists) the pair. */
+  addAiCall(day: string, pairId: string | undefined) {
+    this.run("INSERT INTO ai_budget (day, used) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET used = used + 1", day);
+    if (pairId)
+      this.run(
+        "INSERT INTO pair_ai_calls (pair_id, n) SELECT id, 1 FROM pairs WHERE id = ? ON CONFLICT(pair_id) DO UPDATE SET n = n + 1",
+        pairId,
+      );
   }
 }

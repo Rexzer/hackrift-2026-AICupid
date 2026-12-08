@@ -317,7 +317,7 @@ export class PracticeService {
       const abort = new AbortController();
       const timer = setTimeout(() => abort.abort(), this.cfg.coachDeadlineMs ?? 45_000);
       try {
-        this.cfg.budget.take();
+        this.cfg.budget.take(p.pair_id);
         const { llm, usage } = await coach.analyse({ profile, scenario, turns, metrics, alignment }, abort.signal);
         this.store.recordUsage("coach", usage, this.now());
         gate("coach_after_call"); // consent may have changed while the coach was writing
@@ -751,7 +751,7 @@ export class PracticeService {
       const sys = attempt === 1 ? system : system + retryNote(lastVerdict!.codes);
       let out;
       try {
-        this.cfg.budget.take();
+        this.cfg.budget.take(p.pair_id);
         out = await provider.generate({ system: sys, messages }, signal);
       } catch (err) {
         if (signal.aborted) throw err;

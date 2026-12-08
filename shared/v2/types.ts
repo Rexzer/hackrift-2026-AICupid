@@ -168,6 +168,7 @@ export type ApiErrorCode =
   | "unsafe_detail"
   | "age_restricted"
   | "practice_locked"
+  | "pair_key_required"
   | "server_error";
 
 export interface ApiErrorBody {
@@ -185,4 +186,6 @@ export interface V2Health {
   model: string | null;
   coachModel: string | null;
   budgetLeft: number;
+  /** Creating a pair needs the team's key (`X-Pair-Key`): set on a server shared by public link. */
+  pairKeyRequired?: boolean;
 }

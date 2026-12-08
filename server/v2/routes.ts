@@ -1,6 +1,7 @@
 // HTTP routes for v2 under /api/v2 (DESIGN.md §12). Who is asking always comes from the bearer
 // token, never from the request body.
 import express, { type NextFunction, type Request, type Response, type Router } from "express";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
@@ -72,7 +73,17 @@ const SWEEP_EVERY_MS = 60_000;
 /** A transcript nobody coached is cleared this long after its last turn (DESIGN.md §7). */
 export const IDLE_TRANSCRIPT_MS = 30 * 60_000;
 
-export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[] } = {}): V2 {
+/** Same length and constant time, so the key can't be guessed one character at a time. */
+function sameKey(given: string, key: string): boolean {
+  const h = (v: string) => createHash("sha256").update(v).digest();
+  return timingSafeEqual(h(given), h(key));
+}
+
+/**
+ * `pairKey` (J5): when set, creating a pair needs it in the `X-Pair-Key` header, so a public link can't be
+ * used by strangers to spend the live key. Joining by invite never needs it: the invite is the secret.
+ */
+export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[]; pairKey?: string } = {}): V2 {
   const { store, clock } = cfg;
   const service = new PracticeService(cfg);
   const router = express.Router();
@@ -121,11 +132,12 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[] 
   };
 
   router.get("/health", (_req, res) => {
-    res.json({ mode: cfg.provider ? "live" : "demo", provider: cfg.provider?.name ?? "scripted", model: cfg.provider?.model ?? null, coachModel: cfg.coach?.model ?? null, budgetLeft: cfg.budget.left });
+    res.json({ mode: cfg.provider ? "live" : "demo", provider: cfg.provider?.name ?? "scripted", model: cfg.provider?.model ?? null, coachModel: cfg.coach?.model ?? null, budgetLeft: cfg.budget.left, pairKeyRequired: !!extras.pairKey });
   });
 
   router.post("/pairs", (req, res) => {
     limit(`ip:${req.ip}`, 20);
+    if (extras.pairKey && !sameKey(req.get("x-pair-key") ?? "", extras.pairKey)) throw new HttpError(403, "pair_key_required");
     const b = parse(CreatePairIn, req.body);
     for (const name of [b.displayName, b.partnerName]) if (unsafeDetail(name)) throw new HttpError(400, "unsafe_detail", { detail: { name } });
     const now = clock.now();
@@ -256,17 +268,22 @@ export function createV2FromEnv(root: string, clock: Clock = systemClock): V2 | 
     coach = new AnthropicCoach(env.COACH_MODEL || "claude-sonnet-5-5");
   }
   const dbPath = env.V2_DB_PATH || path.join(root, "data/private/aicupid-v2.db");
+  const store = new Store(dbPath);
+  const pairKey = env.PAIR_CREATE_KEY?.trim() || undefined;
+  if (live && !pairKey)
+    console.warn("[v2] AI_MODE=live with no PAIR_CREATE_KEY: anyone who can reach this server can create pairs and spend the key. Set it before sharing a public link.");
   return createV2({
-    store: new Store(dbPath),
+    store,
     clock,
     provider,
     coach,
-    budget: new Budget(Number(env.AI_MAX_CALLS) || 300),
+    // Per Singapore day and per pair, kept in the database so a restart doesn't refill it (J5).
+    budget: new Budget(Number(env.AI_MAX_CALLS) || 300, { perPair: Number(env.AI_MAX_CALLS_PER_PAIR) || 150, ledger: store, now: () => clock.now() }),
     deadlineMs: Number(env.TURN_DEADLINE_MS) || 10_000,
     sessionCap: 3,
     turnCap: 40,
     log: (event, detail) => console.warn(`[v2] ${event}`, detail),
-  }, { samples: loadSamples(root) });
+  }, { samples: loadSamples(root), pairKey });
 }
 
 /** The invented sample people in data/: the user's sample and the sample matches. */

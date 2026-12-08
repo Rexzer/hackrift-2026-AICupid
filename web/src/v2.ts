@@ -107,6 +107,8 @@ export function errorText(err: unknown): string {
       return "You've used all your practice sessions for this date.";
     case "practice_locked":
       return "Practices were stopped twice because of what was said, so no new ones can be started from this login.";
+    case "pair_key_required":
+      return "This server needs the team's pair key to create a pair. Enter it above, or ask the team for it.";
     case "age_restricted":
       return "AICupid is for adults 18 and over, so new practices can't be started from this login.";
     case "rate_limited":

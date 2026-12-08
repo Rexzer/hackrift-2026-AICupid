@@ -40,7 +40,17 @@ export interface Res<T = any> {
 }
 
 export async function harness(
-  opts: { provider?: FakeProvider | null; coach?: CoachProvider | null; deadlineMs?: number; maxCalls?: number; samples?: SamplePerson[] } = {},
+  opts: {
+    provider?: FakeProvider | null;
+    coach?: CoachProvider | null;
+    deadlineMs?: number;
+    maxCalls?: number;
+    samples?: SamplePerson[];
+    /** A budget kept in the store (J5), instead of the in-memory one. */
+    budget?: (store: Store, clock: TestClock) => Budget;
+    /** Creating a pair needs this key (J5). `seed()` doesn't send it. */
+    pairKey?: string;
+  } = {},
 ) {
   const clock = new TestClock();
   const store = new Store(":memory:");
@@ -49,12 +59,12 @@ export async function harness(
     store,
     clock,
     provider,
-    budget: new Budget(opts.maxCalls ?? 1000),
+    budget: opts.budget ? opts.budget(store, clock) : new Budget(opts.maxCalls ?? 1000),
     deadlineMs: opts.deadlineMs ?? 2000,
     sessionCap: 3,
     turnCap: 40,
     coach: opts.coach ?? null,
-  }, { samples: opts.samples });
+  }, { samples: opts.samples, pairKey: opts.pairKey });
   const app = express();
   app.use(express.json());
   app.use("/api/v2", v2.router);
