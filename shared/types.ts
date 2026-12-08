@@ -1,4 +1,5 @@
 // Shared between the web app and the server.
+import type { StandInVoice } from "./standIns.js";
 
 export interface QA {
   q: string;
@@ -19,7 +20,8 @@ export type ShareKey =
   | "dateStyle"
   | "budget"
   | "languages"
-  | "lookingFor";
+  | "lookingFor"
+  | "standIn";
 
 /** A FirstDate-style person (FirstDate matches by alias, without photos). */
 export interface Profile {
@@ -52,6 +54,8 @@ export interface Profile {
   lookingFor?: string;
   /** Self-declared: has SG Culture Pass credits (Singapore citizens 18+). */
   culturePass?: boolean;
+  /** Stand-in face (from the face library) and stock voice, chosen at sign-up. Never a photo. */
+  standIn?: { faceId: string; voice: StandInVoice };
 
   /** Demo only: how long ago the match was made. The server turns it into expiresAt. */
   hoursSinceMatch?: number;

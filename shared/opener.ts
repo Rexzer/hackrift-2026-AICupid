@@ -1,12 +1,15 @@
 // The practice partner's first line. Scripted so every demo starts the same way.
 import type { Profile, Scenario } from "./types.js";
 
+/** The name the generic partner gives when the match has not opted in. The stage shows the same name. */
+export const GENERIC_PARTNER_NAME = "Alex";
+
 export function partnerName(p: Profile): string {
   return p.practicePass ? p.firstName : "your practice partner";
 }
 
 export function openerFor(p: Profile, s: Scenario): string {
-  const name = p.practicePass ? p.firstName : "Alex";
+  const name = p.practicePass ? p.firstName : GENERIC_PARTNER_NAME;
   if (s.vibe === "shy") return `Hi… I'm ${name}. Nice to finally meet you.`;
   const byVenue = {
     chat: `Hey! FirstDate says we have 72 hours to decide, so… hi, I'm ${name}. How's your week going?`,

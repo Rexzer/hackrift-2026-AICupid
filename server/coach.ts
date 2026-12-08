@@ -42,7 +42,7 @@ export const CoachSchema = z.object({
 export type CoachLLM = z.infer<typeof CoachSchema>;
 
 export function coachSystemPrompt(): string {
-  return `You are a warm, direct conversation coach in Warm-Up, an app where people in Singapore practise the first conversation with their FirstDate match. The user just practised with a simulation built from the details their match chose to share. Your feedback should help them in the real conversation with this specific person.
+  return `You are a warm, direct conversation coach in AICupid, an app where people in Singapore practise the first conversation with their FirstDate match. The user just practised with a simulation built from the details their match chose to share. Your feedback should help them in the real conversation with this specific person.
 
 Score each skill from 1 to 5:
 - Curiosity: asks open questions about the other person, not interview-style lists.

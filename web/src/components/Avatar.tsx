@@ -1,78 +1,85 @@
-// The practice partner on a "date" stage. It is never the match's face: FirstDate matches are
-// faceless, and the simulation must never pass as the real person. Always labelled.
+// The Afterglow portrait: a faceless lit silhouette (head and shoulders), used on the live stage when
+// there is no stand-in face or its clip fails. It is never a photo or a drawn face of the match, and the
+// simulation must never pass as the real person: no eyes, no mouth, no initial. Always labelled by the stage.
+import { useEffect, useState } from "react";
 import type { Profile } from "../../../shared/types";
 
-interface Props {
-  profile: Profile;
-  speaking: boolean;
-  thinking: boolean;
-  /** Increments on every spoken word. */
-  wordTick: number;
-  caption: string;
+/** True on laptop and projector widths, where the stage is wide and the whole figure should fit. */
+function useWide() {
+  const query = "(min-width: 1024px)";
+  const [wide, setWide] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const on = () => setWide(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return wide;
 }
 
-/** A neutral illustrated partner with a mouth that moves on each word. */
-function PartnerFigure({ initial, mouthOpen }: { initial: string; mouthOpen: boolean }) {
+/**
+ * Head and shoulders in dark gradients with a lilac rim light, a soft glow ring behind the head that
+ * pulses while she talks, and a slow breathing motion. Colours are the Afterglow tokens.
+ */
+function Silhouette({ speaking }: { speaking: boolean }) {
+  const wide = useWide();
   return (
-    <svg viewBox="0 0 300 340" className="h-full w-full" role="img" aria-label="Simulated practice partner">
-      <rect width="300" height="340" fill="#2b2833" />
-      <path d="M40 340c4-74 50-112 110-112s106 38 110 112z" fill="#4a4554" />
-      <ellipse cx="150" cy="148" rx="70" ry="82" fill="#6d6678" />
-      <ellipse cx="124" cy="140" rx="6" ry="8" fill="#16151b" />
-      <ellipse cx="176" cy="140" rx="6" ry="8" fill="#16151b" />
-      {mouthOpen ? (
-        <ellipse cx="150" cy="184" rx="14" ry="9" fill="#16151b" />
-      ) : (
-        <path d="M134 182q16 10 32 0" stroke="#16151b" strokeWidth="6" fill="none" strokeLinecap="round" />
-      )}
-      <text x="150" y="300" textAnchor="middle" fontSize="40" fontFamily="Fraunces Variable, serif" fill="#e9e1d6">
-        {initial}
-      </text>
+    <svg
+      viewBox="0 0 400 600"
+      preserveAspectRatio={wide ? "xMidYMax meet" : "xMidYMid slice"}
+      className="h-full w-full"
+      role="img"
+      aria-label="Simulated practice partner, shown as a silhouette"
+    >
+      <defs>
+        <radialGradient id="ag-sil-bg" gradientUnits="userSpaceOnUse" cx="200" cy="230" r="560">
+          <stop offset="0%" style={{ stopColor: "var(--color-fill)" }} />
+          <stop offset="55%" style={{ stopColor: "var(--color-card)" }} />
+          <stop offset="100%" style={{ stopColor: "var(--color-bg)" }} />
+        </radialGradient>
+        <linearGradient id="ag-sil-body" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" style={{ stopColor: "var(--color-hairline)" }} />
+          <stop offset="45%" style={{ stopColor: "var(--color-fill)" }} />
+          <stop offset="100%" style={{ stopColor: "var(--color-bg)" }} />
+        </linearGradient>
+        <linearGradient id="ag-sil-rim" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" style={{ stopColor: "var(--color-lilac)", stopOpacity: 0.9 }} />
+          <stop offset="55%" style={{ stopColor: "var(--color-lilac)", stopOpacity: 0.15 }} />
+          <stop offset="100%" style={{ stopColor: "var(--color-lilac)", stopOpacity: 0 }} />
+        </linearGradient>
+        <radialGradient id="ag-sil-halo" cx="50%" cy="50%" r="50%">
+          <stop offset="55%" style={{ stopColor: "var(--color-lilac)", stopOpacity: 0 }} />
+          <stop offset="80%" style={{ stopColor: "var(--color-lilac)", stopOpacity: 0.35 }} />
+          <stop offset="100%" style={{ stopColor: "var(--color-lilac)", stopOpacity: 0 }} />
+        </radialGradient>
+        <filter id="ag-sil-soft" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="3" />
+        </filter>
+      </defs>
+
+      <rect x="-1600" y="-200" width="3600" height="900" fill="url(#ag-sil-bg)" />
+
+      {/* Glow ring behind the head: steady and faint, pulsing while she talks. */}
+      <circle cx="200" cy="225" r="150" fill="url(#ag-sil-halo)" className={speaking ? "ag-halo-talk" : "ag-halo-idle"} />
+
+      <g className="ag-breathe">
+        {/* Neck tapering into the shoulders. */}
+        <path d="M176 310C176 338 170 348 150 356C90 372 50 408 40 455L36 600L364 600L360 455C350 408 310 372 250 356C230 348 224 338 224 310Z" fill="url(#ag-sil-body)" />
+        {/* Head. */}
+        <ellipse cx="200" cy="225" rx="76" ry="94" fill="url(#ag-sil-body)" />
+        {/* Lilac rim light on the lit (left) edge of head and shoulder. */}
+        <path d="M124 225c0-52 34-94 76-94" fill="none" stroke="url(#ag-sil-rim)" strokeWidth="5" strokeLinecap="round" filter="url(#ag-sil-soft)" />
+        <path d="M150 356C90 372 50 408 40 455" fill="none" stroke="url(#ag-sil-rim)" strokeWidth="4" strokeLinecap="round" filter="url(#ag-sil-soft)" />
+      </g>
     </svg>
   );
 }
 
-export default function Avatar({ profile, speaking, thinking, wordTick, caption }: Props) {
-  const name = profile.practicePass ? profile.firstName : "Practice partner";
+/** Full-bleed portrait for the live stage. Fills its (absolutely positioned) parent on every screen size. */
+export function AvatarFill({ speaking = false }: { profile?: Profile; speaking?: boolean; wordTick?: number }) {
   return (
-    <div className="relative flex flex-col items-center justify-center overflow-hidden rounded-[28px] bg-night pb-4 pt-14 md:h-full md:min-h-[420px] md:py-0">
-      {/* A dim café: warm light from the table, dark room behind. */}
-      <div
-        className="absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(120% 70% at 50% 110%, rgba(240,180,94,0.35), transparent 60%), linear-gradient(180deg, #1b1a21 0%, #16151b 100%)",
-        }}
-      />
-      <div className="absolute left-4 top-4 z-10 rounded-full border border-candle/60 px-3 py-1 text-sm font-semibold text-candle">
-        Simulation, not your match
-      </div>
-
-      <div className="relative z-10 flex flex-col items-center gap-4 px-6 md:gap-5">
-        <div className="relative">
-          {speaking && (
-            <div key={wordTick} className="word-ripple pointer-events-none absolute -inset-3 rounded-[34px] border-2 border-candle" />
-          )}
-          <div className="relative aspect-[30/34] w-[min(24vw,260px)] md:w-[min(50vw,260px)] overflow-hidden rounded-[28px] border border-white/15 shadow-2xl">
-            <PartnerFigure initial={name.charAt(0)} mouthOpen={speaking && wordTick % 2 === 1} />
-          </div>
-          <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-paper px-4 py-1.5 text-sm font-semibold text-ink shadow">
-            {profile.practicePass ? `Practising with ${name}` : "Generic practice partner"}
-          </div>
-        </div>
-
-        <div className="min-h-9 max-w-xl text-center md:min-h-[4.5rem]" aria-live="polite">
-          {thinking ? (
-            <span className="text-3xl tracking-widest text-candle">
-              <span className="thinking-dot">•</span>
-              <span className="thinking-dot">•</span>
-              <span className="thinking-dot">•</span>
-            </span>
-          ) : (
-            <p className="hidden font-display text-2xl leading-snug text-paper md:block md:text-[1.7rem]">{caption}</p>
-          )}
-        </div>
-      </div>
+    <div className="absolute inset-0 overflow-hidden bg-bg">
+      <Silhouette speaking={speaking} />
     </div>
   );
 }

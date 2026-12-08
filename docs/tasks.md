@@ -7,7 +7,7 @@ Owners = role numbers in `team-roles.md`. P0 = needed for the demo · P1 = clear
 | Milestone | When (SGT) |
 |---|---|
 | Kill Test | Mon 7 Dec, 18:00 |
-| Feature Zero slice | Tue 8 Dec, 06:00 (done: the prototype runs end to end) |
+| Feature Zero slice | Tue 8 Dec, 06:00 (done: the first build runs end to end) |
 | User interviews | Tue 8 Dec, 10:00–18:00 |
 | **Hero working** (halfway to the deadline) | **Wed 9 Dec, 01:30** |
 | Confidence test | Wed 9 Dec, 10:00–17:00 |
@@ -16,7 +16,7 @@ Owners = role numbers in `team-roles.md`. P0 = needed for the demo · P1 = clear
 | Code freeze | Thu 10 Dec, 07:40 |
 | **Submit** | **Thu 10 Dec, 11:00** (or 09:00: confirm) |
 
-## Done in the prototype (Mon 7 Dec)
+## Done in the first build (Mon 7 Dec)
 - [x] Match card with alias, Singpass badge, 72-hour countdown, shared-detail count and sessions used [R1]
 - [x] Consent from both sides, including topics to avoid and dietary or cultural needs. The server strips unshared details. A generic partner when the match hasn't opted in [R2.1–R2.3]
 - [x] Deletion: the end of the window wipes the match's details, the transcript and the session count, and shows what was deleted. The server answers 410 for chat, coach and brief. Demo control: "skip to the end of the 72-hour window" [R2.4]

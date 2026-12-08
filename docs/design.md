@@ -1,4 +1,4 @@
-# Design: Warm-Up
+# Design: AICupid
 
 Implements `requirements.md`. IDs in brackets.
 

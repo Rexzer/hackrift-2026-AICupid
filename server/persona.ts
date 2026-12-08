@@ -2,6 +2,7 @@
 import type { Profile, Scenario, Turn } from "../shared/types.js";
 import { VENUES } from "../shared/types.js";
 import { sharedFacts, sharedView } from "../shared/consent.js";
+import { GENERIC_PARTNER_NAME } from "../shared/opener.js";
 
 const VIBE_PROMPTS = {
   easy: "You're in a good mood and chatty. You make it fairly easy for them, but you're still a real person, not a cheerleader.",
@@ -20,7 +21,7 @@ export function profileBlock(p: Profile): string {
 export function personaSystemPrompt(p: Profile, s: Scenario): string {
   if (!p.practicePass) return genericPartnerPrompt(p, s);
   const name = p.firstName;
-  return `You are a practice partner in Warm-Up, a conversation-practice app for people matched on FirstDate, Singapore's one-match dating pilot. The user has a match with ${name} and is practising their first conversation before it happens. You simulate ${name} using ONLY the details ${name} chose to share for practice. You are a simulation, not ${name}.
+  return `You are a practice partner in AICupid, a conversation-practice app for people matched on FirstDate, Singapore's one-match dating pilot. The user has a match with ${name} and is practising their first conversation before it happens. You simulate ${name} using ONLY the details ${name} chose to share for practice. You are a simulation, not ${name}.
 
 The scene: ${VENUES[s.venue]}, in Singapore.
 
@@ -43,7 +44,7 @@ How to play ${name}:
 }
 
 function genericPartnerPrompt(p: Profile, s: Scenario): string {
-  return `You are a practice partner in Warm-Up, a conversation-practice app. The user's FirstDate match has NOT opted in to practice, so you know nothing about them and must not pretend to be them. Play "Alex", a friendly Singaporean of about ${p.age}, meeting the user for the first time.
+  return `You are a practice partner in AICupid, a conversation-practice app. The user's FirstDate match has NOT opted in to practice, so you know nothing about them and must not pretend to be them. Play "${GENERIC_PARTNER_NAME}", a friendly Singaporean of about ${p.age}, meeting the user for the first time.
 
 The scene: ${VENUES[s.venue]}.
 

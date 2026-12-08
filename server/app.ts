@@ -18,7 +18,7 @@ import { briefNotes, candidateSpots, demoBrief } from "./brief.js";
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 // ---------- input validation (keeps cost and abuse bounded) ----------
-const SHARE_KEYS = ["occupation", "area", "bio", "prompts", "personality", "interests", "values", "conversation", "dietary", "dateStyle", "budget", "languages", "lookingFor"] as const;
+const SHARE_KEYS = ["occupation", "area", "bio", "prompts", "personality", "interests", "values", "conversation", "dietary", "dateStyle", "budget", "languages", "lookingFor", "standIn"] as const;
 const str = (n: number) => z.string().max(n);
 const list = (n: number, len = 60) => z.array(str(len)).max(n);
 const QA = z.object({ q: str(200), a: str(600) });
@@ -48,11 +48,18 @@ const ProfileIn = z.object({
   hoursSinceMatch: z.number().min(0).max(1000).optional(),
   expiresAt: z.number().optional(),
   source: z.enum(["sample", "private"]).optional(),
+  standIn: z.object({ faceId: z.string().max(40), voice: z.enum(["warm", "bright", "calm"]) }).optional(),
   voice: z.object({ gender: z.enum(["female", "male"]).optional(), pitch: z.number().optional(), rate: z.number().optional() }).optional(),
 });
 const ScenarioIn = z.object({ venue: z.enum(["chat", "cafe", "hawker", "walk"]), vibe: z.enum(["easy", "shy", "hard"]) });
 const TurnIn = z.object({ who: z.enum(["user", "match"]), text: str(1500), t: z.number().min(0) });
-const ChatIn = z.object({ profile: ProfileIn, scenario: ScenarioIn, turns: z.array(TurnIn).min(1).max(120) });
+const ChatIn = z.object({
+  profile: ProfileIn,
+  scenario: ScenarioIn,
+  turns: z.array(TurnIn).min(1).max(120),
+  /** Set by the app after the AI was too slow: answer with a scripted reply at once. */
+  forceDemo: z.boolean().optional(),
+});
 const CoachIn = ChatIn.extend({ fidelity: z.array(z.number().int().min(1).max(5)).max(120).optional() });
 const BriefIn = z.object({ me: ProfileIn, match: ProfileIn, turns: z.array(TurnIn).max(120) });
 
@@ -129,8 +136,8 @@ app.post("/api/chat", rateLimit, async (req, res) => {
   // Consent is enforced here: only shared details go any further.
   const profile = sharedView(body.data.profile);
   const started = Date.now();
-  if (aiMode() === "demo") {
-    return res.json({ reply: demoReply(profile, scenario, turns), source: "demo", ms: Date.now() - started });
+  if (aiMode() === "demo" || body.data.forceDemo) {
+    return res.json({ reply: demoReply(profile, scenario, turns), source: body.data.forceDemo ? "demo-fallback" : "demo", ms: Date.now() - started });
   }
   try {
     const reply = await personaReply(profile, scenario, turns);

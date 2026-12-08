@@ -6,7 +6,7 @@
   "pronouns": "she/her",
   "verified": { "singpass": true },
   "practicePass": true,
-  "shared": ["occupation", "bio", "prompts", "personality", "interests", "values", "conversation", "dietary", "dateStyle", "budget", "languages", "lookingFor"],
+  "shared": ["occupation", "bio", "prompts", "personality", "interests", "values", "conversation", "dietary", "dateStyle", "budget", "languages", "lookingFor", "standIn"],
   "occupation": "UX designer at a fintech startup",
   "area": "Tiong Bahru",
   "bio": "Designer by day, amateur film photographer on weekends. Will judge a café by its kaya toast.",
@@ -33,6 +33,7 @@
   "languages": ["English", "Mandarin"],
   "lookingFor": "Something steady, with someone curious and kind.",
   "culturePass": true,
+  "standIn": { "faceId": "face-b", "voice": "warm" },
   "hoursSinceMatch": 21,
   "voice": { "gender": "female", "pitch": 1.1, "rate": 1.02 }
 }

@@ -94,7 +94,7 @@ export function briefNotes(me: Profile, match: Profile, picked: Spot[]): string[
   if (picked.some((s) => s.kind === "public")) {
     notes.push("Hawker centres and heritage sites come from data.gov.sg (NEA, NHB) under the Singapore Open Data Licence.");
   }
-  if (picked.some((s) => !s.verified)) notes.push("Some spots are sample placeholders in this prototype and still need verifying.");
+  if (picked.some((s) => !s.verified)) notes.push("Some spots are sample placeholders and still need verifying.");
   if (!B.practicePass) notes.push(`${match.firstName} hasn't shared details, so this brief is based on your side only.`);
   return notes;
 }
