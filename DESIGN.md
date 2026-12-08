@@ -186,7 +186,7 @@ Earlier partner replies, nudges and coach excerpts can contain B's details. So r
 |---|---|
 | Explicit opt-in | Live calls happen only when `AI_MODE=live`. A key alone doesn't switch it on. Dev and tests run in `demo`. |
 | Providers | `anthropic`, `scripted` (demo replies) and `fake` (tests: scripted outputs, records every prompt, **can be paused** mid-call) |
-| Budget guard | `AI_MAX_CALLS` per process (a call count; a token ceiling is not built). When exceeded, replies are scripted and the health check shows it. |
+| Budget guard | `AI_MAX_CALLS` per Singapore day and `AI_MAX_CALLS_PER_PAIR` over a pair's life (call counts kept in SQLite since 9 Dec, J5, so a restart doesn't reset them; a token ceiling is not built). When exceeded, replies are scripted and the health check shows it. On a public live link, `PAIR_CREATE_KEY` limits who can create pairs. |
 | Caps | 3 sessions per person per pair, 40 turns per session, on the server |
 | Free guardrails first | The nudge, claim rules, leak scan and coach metrics are code |
 | Models | Set per role in env. Since 9 Dec the partner is `claude-sonnet-5-5` at effort medium (`PERSONA_MODEL`, `PERSONA_EFFORT`; before: Opus at effort low, about 2.3 s) and the coach is `claude-sonnet-5-5` at effort medium (about 12.5 s; lowering effort didn't help) |
@@ -331,11 +331,11 @@ Each step ends with its tests green and no API calls. **Current focus (8 Dec): p
 | B3 | Shadow model checker, eval harness and recordings; one live run of version 1 and version 2 | Results table and latency numbers; decide whether the model checker goes on the critical path |
 | *On hold* | *Real-profile gate: no real teammate or pilot profiles until A1–A7 and B1–B2 are green and deletion has run end to end on the pilot server* | *Resume when the team decides* |
 
-A1–A4 and B1 are the "never cut" core. If time runs short, cut in the brief's order: the trend chart, then the brief (reduced to a static list), then any live eval button.
+A1–A4 and B1 are the "never cut" core. B1 and B2 are built (9 Dec); if a demo needs trimming, hide in the brief's order: the practice comparison, then the talking points, then any live eval button.
 
 ## 14. Open items
 
-1. **Hosting.** The design assumes **one long-running Node process with persistent disk**: the sweep timer, the in-memory budget and SQLite. The current Vercel Functions deploy would need a shared database instead. Recommended: the demo laptop with a Cloudflare tunnel (HTTPS for the mic), with Vercel kept as the public demo-mode link. Decide before the pilot.
+1. **Hosting.** The design assumes **one long-running Node process with persistent disk**: the sweep timer and SQLite (which also holds the call budget since 9 Dec). The current Vercel Functions deploy would need a shared database instead. Recommended: the demo laptop with a Cloudflare tunnel (HTTPS for the mic), with Vercel kept as the public demo-mode link. Decide before the pilot.
 2. **Branch base. Resolved:** `live-date` was merged into `main` (PR #1, `2a85e66`), so `backend-v2` branches from `main`.
 3. **Persona framing** ("simulate Mei Lin" against "practice partner shaped by what they shared"). Held open. This design is neutral: it's one prompt template.
 4. **`requirements.md`** R2.4 and line 157 need the retention wording from §7.

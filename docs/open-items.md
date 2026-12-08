@@ -1,6 +1,6 @@
 # AICupid: open items and decisions
 
-Last updated **Wed 9 Dec 2026**. This is the one place to see what's decided, what's on hold, what's still open and what's broken. Change a line when its status changes, and add the date.
+Last updated **Wed 9 Dec 2026, 02:20 SGT**. This is the one place to see what's decided, what's on hold, what's still open and what's broken. Change a line when its status changes, and add the date.
 
 The backend design is in [`DESIGN.md`](../DESIGN.md). The product brief is the v2 Idea Brief (Warm-Up v2.1); where it conflicts with this file, this file wins.
 
@@ -8,7 +8,7 @@ The backend design is in [`DESIGN.md`](../DESIGN.md). The product brief is the v
 
 The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests passing and no API calls. Use invented sample profiles only.
 
-**Where we are (Wed 9 Dec, 01:15):**
+**Where we are (Wed 9 Dec, 02:20):**
 - `backend-v2` is pushed, at `78aa6db`. It has guardrail tiers 1–3 (PR #2) and Xavier's UAT fixes (`eaae1a7`).
 - Branch `open-items-finish` (pushed, waiting for review) adds the code items from the judges' review and the rest of phase B: J5 (live mode locked down), J9 (scenario check), progress between practices, name correction, no live tip in "Respecting boundaries", the five v2 coach skills scored by rules, the brief as talking points, tombstones, and bugs #2 and #4–#7. The README is up to date. 157 tests pass with no API calls.
 - **Not yet tried live:** the coach prompt now gives the AI the rules' scores to explain. Tests cover it, but no live call has been made: watch the first live report (J2).
@@ -19,7 +19,7 @@ The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests
 |---|---|---|
 | **A** | The chatbot and its guardrails | **Done**, apart from the real two-phone run (F6) |
 | **F** | The voice UI moves from the old routes to `/api/v2` | **Mostly done.** F1–F5 done 9 Dec; F6 needs hosting. |
-| **B** | Expiry and deletion, coach v2, evaluation | **Partly done.** B1 is done. B2: the scenario check, progress between practices, the next scenario, the five v2 skills and the brief (talking points, no venues) are done. B3: the safety eval is done; the live parts are not. |
+| **B** | Expiry and deletion, coach v2, evaluation | **Mostly done.** B1 and B2 are done (venues stay on hold). B3: the safety eval is done; the live parts are not. |
 | **Hold** | Real-profile gate | On hold (§3) |
 
 ### Phase A: the chatbot and its guardrails
@@ -85,7 +85,7 @@ The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests
 - **Limit:** only clear cases are caught. A veiled innuendo reaches the model, whose own instructions and the reply check are the backstop.
 
 **Phase A in practice (8–9 Dec):**
-- `npm test`: 84 tests pass with no API calls.
+- `npm test`: 84 tests passed with no API calls at the end of phase A (157 on `open-items-finish`).
 - The curl consent proof passes.
 - One live check (2 calls): replies in 1.2–2.3 s, citations and nudge correct.
 - Two Codex reviews (13 + 11 points) are fixed, each with a regression test (`tests/v2/review-fixes*.test.ts`).
@@ -125,7 +125,7 @@ Notes:
 - The app says "the pair closes" rather than "is deleted". The B1 sweep now deletes the data within a minute of expiry, not at the exact moment.
 
 **Changed for the team:**
-- The app opens on "Start a practice pair / I have an invite". The match list, brief and venue map are still in the code but no longer reachable (venues are on hold).
+- The app opens on "Start a practice pair / I have an invite". The match list and the v1 date brief with its venue map are still in the code but no longer reachable (venues are on hold). The v2 brief is the "Talking points you share" card on the pair page (B2).
 - A date where you say nothing is not counted against the 3 sessions.
 - Avatars (§2) are still to do: the live date shows the Afterglow portrait until they land.
 
@@ -134,10 +134,10 @@ Notes:
 | Step | What | Status |
 |---|---|---|
 | B1 | Expiry: the `min(created + 72 h, date + 24 h)` rule, a sweep that deletes expired pairs, tombstones, the transcript buffer, `db:inspect` and `stats` | **Done** 9 Dec. Tombstones too (on `open-items-finish`): for 7 days after deletion, the pair's login tokens and unused invite get `410` and the app says the pair has ended; only hashes are kept (`tests/v2/tombstones.test.ts`). A sweep deletes expired pairs and everything in them, including their audit lines, when the server starts and then every 60 seconds; one line saying how many pairs were deleted stays, naming none. Transcripts are cleared once coached, or 30 minutes after the last line (the session ends as idle). Deleted rows are overwritten (`secure_delete`). `npm run db:inspect` proves it, down to a search of the raw file; `npm run stats` gives cost per session from anonymous token counters (partner and coach, cache reads apart). In the browser, the screen clears on expiry, and the wrap-up and report clear if the other person withdraws. |
-| B2 | Coach v2 for the five skills, behind the same consent checkpoints; next scenario; 3-session trend; brief behind the checkpoints (venues stay on hold) | **Partly done** 9 Dec. The server coaches from its own transcript behind the consent check. Done on `open-items-finish`: the scenario check as the headline (J9, `ef65a98`), and "Your practices": this score next to the last two, numbers only, plus what to practise next, which the button then preselects (`37868ac`). The five v2 skills: "Recovery from silence" replaces "Using what they shared" (which the alignment card and openers already cover, and which marked every generic practice down), and the rules set all scores and the overall, with the AI coach only explaining them, so live and rule-based reports and earlier practices compare like with like (`tests/v2/coach-skills.test.ts`). The brief (talking points): an interest or enjoys detail can be marked as a talking point; matching ones show on both pair pages while both have sharing on. Rules only, nothing stored, venues stay on hold (`tests/v2/brief.test.ts`). |
+| B2 | Coach v2 for the five skills, behind the same consent checkpoints; next scenario; 3-session trend; brief behind the checkpoints (venues stay on hold) | **Done** 9 Dec (on `open-items-finish`; venues stay on hold). The server coaches from its own transcript behind the consent check. Added: the scenario check as the headline (J9, `ef65a98`), and "Your practices": this score next to the last two, numbers only, plus what to practise next, which the button then preselects (`37868ac`). The five v2 skills: "Recovery from silence" replaces "Using what they shared" (which the alignment card and openers already cover, and which marked every generic practice down), and the rules set all scores and the overall, with the AI coach only explaining them, so live and rule-based reports and earlier practices compare like with like (`tests/v2/coach-skills.test.ts`). The brief (talking points): an interest or enjoys detail can be marked as a talking point; matching ones show on both pair pages while both have sharing on. Rules only, nothing stored, venues stay on hold (`tests/v2/brief.test.ts`). |
 | B3 | Shadow model checker, eval harness, recordings; one live run comparing claim rules v1 and v2 | **Safety eval done** 9 Dec (`npm run eval:safety`, no AI). The shadow model checker and the live claim-rules comparison haven't started; they need live calls, so run them on purpose. The legacy `npm run eval` now uses sample profiles only, unless `--private` is passed. |
 
-If time runs short, cut in this order: the trend chart, then the brief (reduced to a static list), then any live eval button. A1–A4 and B1 are never cut.
+B1 and B2 are built. If the demo needs trimming, hide in this order: the "Your practices" card, then the talking points, then any live eval button. A1–A4 and B1 are never cut.
 
 ### Next steps, in order
 
@@ -189,7 +189,7 @@ Seven judge personas scored the build at **3.33 / 5** (Problem & Impact 2.7, Pro
 | 8 Dec | Backend first: server-side consent, guardrails, tests | Design in `DESIGN.md` |
 | 8 Dec | The coach model is `claude-sonnet-5-5`, effort medium | 12.5 s against 21.5 s on Opus. Low effort gave no speed-up. Set `COACH_MODEL=claude-sonnet-5-5` in **every** demo machine's `.env`. |
 | 9 Dec | The practice partner model is `claude-sonnet-5-5`, effort medium (was Opus at effort low) | Now the default in the code. Speed not measured yet: check the reply time in the first live run. |
-| 8 Dec | **Retention:** data expires at `min(created + 72 h, date + 24 h)`; transcripts kept only until coaching | `requirements.md` needs updating to match (§4) |
+| 8 Dec | **Retention:** data expires at `min(created + 72 h, date + 24 h)`; transcripts kept only until coaching | `requirements.md` matches since 9 Dec (§4 #3) |
 | 8 Dec | **Gemini is out of the pilot and demo.** Anthropic only. | Google's free-tier terms say not to send personal information |
 | 9 Dec | **The safety classifier never uses AI.** Rules only, for what is said, shown and written in profiles. | Codex suggested a model classifier; the user ruled it out. It saves API calls and adds no delay. The trade-off: subtle cases and other languages reach the model. To improve it, widen the rules and rerun `npm run eval:safety`. |
 | 8 Dec | Use the API key sparingly | Dev and tests run with no API calls. Live calls only with `AI_MODE=live`. |
@@ -209,7 +209,7 @@ These aren't dropped. Don't build or change them until the team picks them up ag
 
 | # | Decision | Needed by | Recommendation |
 |---|---|---|---|
-| 1 | **Hosting.** The new backend needs one long-running server with a disk, and the phones need HTTPS for the mic. | Before the pilot, Tue 18:00 | The demo laptop with a Cloudflare tunnel (`cloudflared tunnel --url http://localhost:8787`) for live sessions, with `PAIR_CREATE_KEY` set (J5). Keep Vercel as the public link, in demo mode with no key. |
+| 1 | **Hosting.** The new backend needs one long-running server with a disk, and the phones need HTTPS for the mic. | ASAP: before the two-phone run (J2). The original target, Tue 18:00, has passed | The demo laptop with a Cloudflare tunnel (`cloudflared tunnel --url http://localhost:8787`) for live sessions, with `PAIR_CREATE_KEY` set (J5). Keep Vercel as the public link, in demo mode with no key. |
 | 2 | **Persona framing** (see §3) | Before the pitch is written | Team call |
 | 3 | ~~**`requirements.md` wording.**~~ R2.4 and the out-of-scope line now match DESIGN.md §7. | Done 9 Dec | |
 | 4 | **Submission deadline:** 09:00 or 11:00 on Thu 10 Dec? | ASAP | Ask the organisers. Treat 09:00 as the hard stop until confirmed. |
@@ -237,6 +237,8 @@ Found in testing on 8 Dec, on the `live-date` code that's now in `main`. All run
 - **The partner staying in character over 10 turns** with live AI (the Kill Test partner half)
 - **`npm run eval`** (needs live calls)
 - **The pair key on the real host:** tested in a desktop browser and in tests, not yet over the tunnel on a phone.
+- **The coach with rule-set scores (B2) in a live call:** the prompt now hands the AI the rules' scores to explain. Covered by tests with no AI; check the first live report.
+- **Talking points and name correction on two real phones:** checked in two desktop browser windows only.
 
 ## 7. Risks to keep in mind
 
