@@ -12,7 +12,7 @@ import { demoCoach } from "../demo.js";
 import { normaliseReport } from "../coach.js";
 import { GENERIC_NAME, groundingText, legacyScenario, opener, partnerProfile, retryNote, scriptedReply, systemPrompt, toMessages, type HistoryTurn, type PartnerContext } from "./partner.js";
 import { BudgetExceededError, type Budget, type CoachProvider, type LlmProvider } from "./providers.js";
-import { conductStep, reportedThreat, screenReport, STOP_REPLY, STRIKE_CODES, unsafeReply, type SafetyCode } from "./safety.js";
+import { conductStep, distressSignal, redactContact, reportedThreat, screenReport, STOP_REPLY, STRIKE_CODES, SUPPORT_REPLY, unsafeReply, type SafetyCode } from "./safety.js";
 
 export interface ServiceConfig {
   store: Store;
@@ -44,7 +44,11 @@ export class HttpError extends Error {
 
 const consentError = () => new HttpError(403, "consent_unavailable", { fallback: "generic" });
 /** 409 for a closed session. When the safety policy closed it, it says so, so the app can show why. */
-const sessionEnded = (s: SessionRow) => new HttpError(409, "session_ended", s.ended_reason === "conduct" ? { reason: "conduct" } : {});
+const sessionEnded = (s: SessionRow) =>
+  new HttpError(409, "session_ended", s.ended_reason === "conduct" || s.ended_reason === "support" ? { reason: s.ended_reason } : {});
+
+/** Stands in for a line where the user said they want to hurt themselves: those words are never kept. */
+export const SUPPORT_PLACEHOLDER = "(I shared something personal.)";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -296,9 +300,10 @@ export class PracticeService {
 
   private toResponse(t: TurnRow, mode: SessionMode): TurnResponse {
     const verdict = t.rule_verdict ? (JSON.parse(t.rule_verdict) as { builtFrom?: number; guard?: SafetyCode; conduct?: string }) : {};
-    const conduct = verdict.conduct === "warning" || verdict.conduct === "stopped" ? verdict.conduct : null;
+    const conduct = verdict.conduct === "warning" || verdict.conduct === "stopped" || verdict.conduct === "support" ? verdict.conduct : null;
     // A stopped session's words are cleared at once; a resend of its last line still gets the stop line.
-    const stopLine = conduct === "stopped" ? STOP_REPLY[verdict.guard === "threat" ? "threat" : "repeated"] : "";
+    const stopLine =
+      conduct === "support" ? SUPPORT_REPLY : conduct === "stopped" ? STOP_REPLY[verdict.guard === "threat" ? "threat" : "repeated"] : "";
     return {
       turnId: t.id,
       utteranceId: t.utterance_id,
@@ -373,6 +378,20 @@ export class PracticeService {
   }
 
   async turn(p: ParticipantRow, sessionId: string, body: { utteranceId: string; text: string; fallback?: boolean }): Promise<TurnResponse> {
+    // Contact and ID details the user says are removed before the line is stored or sent anywhere
+    // (data minimisation). The rules below still read the line as said.
+    const said = redactContact(body.text);
+    const out = await this.turnOnce(p, sessionId, body, said.text, said.removed);
+    return said.removed.length ? { ...out, redacted: said.removed } : out;
+  }
+
+  private async turnOnce(
+    p: ParticipantRow,
+    sessionId: string,
+    body: { utteranceId: string; text: string; fallback?: boolean },
+    spoken: string,
+    redacted: string[],
+  ): Promise<TurnResponse> {
     const s = this.store.ownSession(sessionId, p.id);
     if (!s) throw new HttpError(404, "not_found");
     if (this.isExpired(p.pair_id)) throw new HttpError(410, "expired");
@@ -417,18 +436,45 @@ export class PracticeService {
     // Safety rules first (safety.ts): a rejected line is never stored and never reaches a model.
     // Only the placeholder and the reason code are kept.
     const guard = inputGuard(body.text);
-    const nudge = !guard && ctx.mode === "personalised" ? liveNudge(body.text, ctx.fields) : null;
+    const distress = distressSignal(body.text);
+    const nudge = !guard && !distress && ctx.mode === "personalised" ? liveNudge(spoken, ctx.fields) : null;
     const turn = this.store.createPendingTurn({
       sessionId: s.id,
       utteranceId: body.utteranceId,
-      text: guard ? GUARDED_PLACEHOLDER : body.text,
+      text: distress ? SUPPORT_PLACEHOLDER : guard ? GUARDED_PLACEHOLDER : spoken,
       consentVersion: s.consent_version,
       nudge,
       now: this.now(),
     });
+    if (redacted.length && !guard && !distress) this.store.audit(p.pair_id, this.now(), "contact_redacted", { kinds: redacted });
     // The pending turn isn't committed, so it isn't part of the history.
     const priorHistory = this.history(s.id);
     const base = { nudge, startedMs, cited: [] as CitedField[] };
+
+    // Distress comes before every other rule, and is never a strike: one caring line, then the practice
+    // pauses for good, nothing said is kept, no coaching, and the app shows where to get help.
+    if (distress) {
+      const heldAgainst = guard !== null && (guard.code === "threat" || STRIKE_CODES.has(guard.code));
+      this.enforce(p, s.id, "commit", turn.id);
+      const row = this.store.tx(() => {
+        const r = this.commit(p, s, turn, {
+          ...base,
+          reply: SUPPORT_REPLY,
+          source: "guard",
+          // No `guard` key: this line never counts as a strike.
+          verdict: { codes: [], conduct: "support", attempts: 0, builtFrom: ctx.fields.length, ...(guard ? { alsoGuard: guard.code } : {}) },
+          tokensIn: 0,
+          tokensOut: 0,
+        });
+        this.store.endSession(s.id, this.now(), "support");
+        this.store.clearTranscript(s.id);
+        this.store.audit(p.pair_id, this.now(), "support_offered", guard ? { alsoGuard: guard.code } : {});
+        return r;
+      });
+      // Saying it is not held against them: the session is given back, unless the same line broke a rule.
+      if (!heldAgainst) this.store.refundSession(s.id, p.id);
+      return this.toResponse(row, s.mode);
+    }
 
     // Input guard: scripted steer-back, no model call. Repeated abuse is warned, then stopped (safety.ts).
     if (guard) {
@@ -462,7 +508,7 @@ export class PracticeService {
     const scripted = (source: TurnSource, reason: string) =>
       this.commit(p, s, turn, {
         ...base,
-        reply: scriptedReply(ctx, priorHistory, body.text),
+        reply: scriptedReply(ctx, priorHistory, spoken),
         source,
         verdict: { codes: [], attempts: 0, builtFrom: ctx.fields.length, reason },
         tokensIn: 0,
@@ -475,7 +521,7 @@ export class PracticeService {
 
     // Live generation, raced against the server deadline.
     const abort = new AbortController();
-    const work = this.generate(p, s, turn, ctx, priorHistory, body.text, base, abort.signal);
+    const work = this.generate(p, s, turn, ctx, priorHistory, spoken, base, abort.signal);
     work.catch(() => {}); // after the deadline its late result (or error) is thrown away; the race still sees it before
     let timer: ReturnType<typeof setTimeout> | undefined;
     const deadline = new Promise<"deadline">((r) => (timer = setTimeout(() => r("deadline"), this.cfg.deadlineMs)));

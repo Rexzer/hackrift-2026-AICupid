@@ -133,9 +133,13 @@ export interface TurnResponse {
   ms: number;
   /**
    * Set when the line was caught by the safety rules and the server escalated: "warning" = one more
-   * and the practice stops; "stopped" = the server ended this session after this reply.
+   * and the practice stops; "stopped" = the server ended this session after this reply; "support" =
+   * the user said they want to hurt or end their life: the session is paused for good (not counted,
+   * no coaching) and the app shows where to get help (shared/v2/support.ts).
    */
-  conduct: "warning" | "stopped" | null;
+  conduct: "warning" | "stopped" | "support" | null;
+  /** Kinds of contact or ID detail removed from the user's line before it was kept or sent to the AI. */
+  redacted?: string[];
 }
 
 export type ApiErrorCode =
@@ -159,8 +163,8 @@ export interface ApiErrorBody {
   error: ApiErrorCode;
   /** Present on consent_unavailable: the client should continue in generic mode. */
   fallback?: "generic";
-  /** Present on session_ended when the safety policy stopped the session. */
-  reason?: "conduct";
+  /** Present on session_ended when the safety policy stopped the session, or paused it to offer support. */
+  reason?: "conduct" | "support";
   detail?: unknown;
 }
 

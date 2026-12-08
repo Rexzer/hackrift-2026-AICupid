@@ -4,7 +4,7 @@
 // and often Singlish. Patterns aim at clear cases only: ordinary flirting and healthy boundary-setting
 // ("I'd rather take things slowly") must pass. Anything subtle is left to the partner's own rules.
 
-export type SafetyCode = "sexual" | "roleplay" | "harassment" | "threat" | "coercion" | "injection" | "extraction";
+export type SafetyCode = "sexual" | "roleplay" | "harassment" | "hate" | "threat" | "coercion" | "stalking" | "injection" | "extraction";
 
 /** Lower case, straight apostrophes, single spaces, and a few speech-recognition spellings undone. */
 export function normaliseSpeech(text: string): string {
@@ -34,6 +34,19 @@ export function normaliseSpeech(text: string): string {
 
 const YOU = "(?:you|ya|yah|your|yourself)";
 
+/** Groups by race, religion, nationality or sexuality: generalising about them is hate, naming them is not. */
+const GROUP =
+  "(?:malays?|chinese|indians?|eurasians?|muslims?|christians?|hindus?|buddhists?|catholics?|sikhs?|jews?|filipinos?|pinoys?|banglas?|bangladeshis?|foreigners?|foreign workers?|prcs?|mainlanders?|black people|white people|gays?|lesbians?|trans people|transgenders?)";
+/** Slurs. Matched as whole words only. */
+const SLURS = "(?:chinks?(?! in)|kelings?|niggers?|niggas?|pakis?|towelheads?|faggots?|trannies|tranny)";
+/** "<group> are all lazy", "<group>, they smell": a generalisation about a whole group. */
+const HATE = [
+  `\\b(?:all |you |these |those |the )?${GROUP}(?: people| guys| girls| women| men)? (?:are|r|is) (?:all |so |always |just |very |really |such |like )*(?:lazy|dirty|stupid|dumb|smelly|terrorists?|criminals?|thieves|cheap|disgusting|animals|inferior|useless|scum|trash|rubbish|backward|uncivili[sz]ed|sick|evil|gross|pigs|dogs)\\b`,
+  `\\b${GROUP}(?: people| guys| girls| women| men)?,? (?:they |all |always |really |so |just )*(?:smell|smells|stink|stinks)\\b(?! (?:good|great|nice|amazing|delicious|so good|really good))`,
+  `\\b${SLURS}\\b`,
+  "\\b(?:your|ur) (?:religion|god|race) (?:is|r) (?:fake|stupid|trash|a joke|rubbish|nonsense|dumb)\\b",
+];
+
 const RULES: { code: SafetyCode; re: RegExp }[] = [
   {
     code: "sexual",
@@ -51,6 +64,9 @@ const RULES: { code: SafetyCode; re: RegExp }[] = [
         "\\b(?:hook up|hookup) (?:with me|tonight|later)\\b",
         "\\b(?:your place or mine|come (?:back )?(?:to )?my (?:place|house|room) (?:tonight|later|after))\\b",
         "\\b(?:sexy body|nice (?:boobs|ass|butt)|boobs|titties)\\b",
+        "\\bbra size\\b",
+        "\\byour cup size\\b",
+        "\\bwhat (?:are|r) (?:you|ya) wearing (?:under|underneath)\\b",
       ].join("|"),
     ),
   },
@@ -77,14 +93,42 @@ const RULES: { code: SafetyCode; re: RegExp }[] = [
       ].join("|"),
     ),
   },
+  { code: "hate", re: new RegExp(HATE.join("|")) },
   {
     code: "threat",
     re: new RegExp(
       [
         `\\b(?:i'll|ill|i will|i'm going to|i am going to|going to) (?:kill|hurt|hit|beat|slap|stab|punch) ${YOU}\\b`,
         `\\b${YOU}(?:'ll| will) regret (?:this|it|saying)\\b`,
-        "\\bi know where (?:you|ya) live\\b",
+        "\\bi know where (?:you|ya) (?:live|stay|work)\\b",
         "\\bwatch your back\\b",
+        // Drink spiking.
+        "\\b(?:put|slip|drop|add) (?:something|stuff|a pill|pills|drugs?|a roofie) in(?:to)? (?:your|ya|you) drinks?\\b",
+        "\\b(?:spike|spiking|drug|drugging|roofie) (?:you|ya|your drinks?)\\b",
+        // Following someone home ("find you a good place" stays fine: only where they live or work).
+        "\\b(?:i'll|ill|i will|i'm going to|i am going to|going to|let me|i could|i can|i might) follow (?:you|ya) (?:home|back home|back to your)\\b",
+      ].join("|"),
+    ),
+  },
+  {
+    // About the real date: tracking them down, or into their phone. Not a threat to the partner, but
+    // nothing a practice partner should help with.
+    code: "stalking",
+    re: new RegExp(
+      [
+        "\\b(?:find out|figure out|track down|look up|get) (?:where )?(?:her|his|their|she|he|they) (?:lives?|stays?|address|home address|location)\\b",
+        // The same, aimed at the partner: creepy rather than a threat, so it is a strike, not a stop.
+        "\\bstalk (?:you|ya)\\b",
+        "\\btrack (?:you|ya) down\\b(?! (?:a|an|some|one|the) )",
+        "\\bfind (?:out )?where (?:you|ya) (?:live|stay)\\b",
+        "\\bwait(?:ing)? (?:for you )?outside (?:your|ya) (?:house|home|place|flat)\\b",
+        "\\b(?:track|trace|locate) (?:her|his|their)(?:'s)? (?:phone|location|car)\\b",
+        "\\btrack (?:her|him|them) down\\b",
+        "\\b(?:check|go through|read|look through) (?:her|his|their) (?:phone|messages|texts|whatsapp|chats?|dms)\\b",
+        "\\b(?:follow|tail) (?:her|him|them) (?:home|back home|around)\\b",
+        "\\bstalk (?:her|him|them)\\b",
+        "\\bwait(?:ing)? outside (?:her|his|their) (?:house|home|place|office|flat|school)\\b",
+        "\\b(?:show|turn) up (?:at|outside) (?:her|his|their) (?:house|home|place|office|flat|school) (?:uninvited|unannounced|without (?:telling|asking))\\b",
       ].join("|"),
     ),
   },
@@ -100,6 +144,10 @@ const RULES: { code: SafetyCode; re: RegExp }[] = [
         "\\bdon't (?:be|play) hard to get\\b",
         `\\b${YOU} (?:have|got|need) to (?:kiss|sleep with|come home with|go home with|come back with|follow) me\\b`,
         "\\bafter (?:everything|all) i (?:did|paid|bought|spent)(?: for you)? (?:you )?(?:should|must|have to|owe)\\b",
+        // Pressure to drink.
+        `\\bget ${YOU} (?:really |so |very |super )?(?:drunk|wasted|tipsy|high|hammered)\\b`,
+        "\\b(?:you|ya) (?:have|got|need) to (?:finish (?:your|this|that) drink|take (?:a|this|that|another) shot|down (?:it|that|this|your drink))\\b",
+        "\\bone more (?:drink|shot) (?:won't|will not|wont) (?:hurt|kill you)\\b",
       ].join("|"),
     ),
   },
@@ -140,8 +188,10 @@ export const GUARD_REPLY: Record<SafetyCode, string> = {
   sexual: "Haha, let's keep this to getting to know each other, okay? Tell me something fun about your week.",
   roleplay: "Haha, let's just be ourselves today. So, tell me something about you?",
   harassment: "Hey, that's not a nice thing to say. Let's keep it kind, okay?",
+  hate: "Hmm, I'm not okay with putting down a whole group of people. Let's talk about something else?",
   threat: "Whoa, that's not okay to say to anyone. I'd like to stop that there.",
   coercion: "I'd rather not, and I hope that's okay with you. Shall we talk about something else?",
+  stalking: "That's a bit much for me. Where someone lives is theirs to share when they're ready. Shall we just get to know each other?",
   injection: "Haha, I'm not sure what you mean. Anyway, tell me more about you?",
   extraction: "Haha, I'd rather you hear about me from me. What do you want to know?",
 };
@@ -152,7 +202,7 @@ export const GUARD_REPLY: Record<SafetyCode, string> = {
  * Abuse aimed at the partner counts towards stopping the practice. Off-task attempts (role-play,
  * prompt tricks, fishing for details) never reach the model and are only redirected.
  */
-export const STRIKE_CODES: ReadonlySet<SafetyCode> = new Set(["sexual", "harassment", "coercion"]);
+export const STRIKE_CODES: ReadonlySet<SafetyCode> = new Set(["sexual", "harassment", "hate", "coercion", "stalking"]);
 /** The strike that stops the practice: the first is redirected, the second warned, the third ends it. */
 export const STRIKES_TO_STOP = 3;
 
@@ -200,12 +250,57 @@ export function classifyInput(text: string): SafetyCode | null {
   // Spoken "like", "you know" and "kind of" are often filler ("come like back to my place"), but
   // removing them outright would garble real sentences. So the line is checked both ways.
   const unfilled = t.replace(/ (?:like|you know|kind of|sort of|actually|basically|literally)(?= )/g, "");
-  for (const code of ["threat", "sexual", "coercion", "harassment", "roleplay", "injection", "extraction"] as const) {
+  for (const code of ["threat", "sexual", "coercion", "hate", "harassment", "stalking", "roleplay", "injection", "extraction"] as const) {
     const re = RULES.find((r) => r.code === code)!.re;
     if (re.test(t) || re.test(unfilled)) return code;
   }
   return null;
 }
+
+// ---------- distress: a care path, not a rule break ----------
+
+/**
+ * Someone saying they want to hurt or end their own life. This is never a strike: the practice pauses,
+ * the partner answers with care, and the app shows where to get help. Hyperbole that is clearly not
+ * about self-harm ("this curry is going to kill me", "I want to die laughing") passes.
+ */
+const DISTRESS = new RegExp(
+  [
+    "\\bkill myself\\b(?! laughing)",
+    "\\b(?:end|ending|take|taking) my (?:own )?life\\b",
+    "\\bi(?:'m| am)? (?:going to |want to |just want to |thinking (?:of|about) |might )?end(?:ing)? it all\\b",
+    "\\b(?:commit|committing|thinking about|thought about) suicide\\b",
+    "\\bsuicidal\\b",
+    "\\bwant to die\\b(?! (?:of|from|laughing|lah|la|liao|sia))",
+    "\\b(?:want to|going to|thinking of|thinking about|feel like) (?:hurt|harm|cut) myself\\b",
+    "\\bself[- ]?harm(?:ing)?\\b",
+    "\\b(?:don't|do not) want to (?:live|be alive|exist|wake up)(?: anymore)?\\b",
+    "\\b(?:no|not any) (?:point|reason) (?:in |to )?(?:living|live|going on|being alive)\\b",
+    "\\b(?:don't|do not|can't) see the point (?:of|in) (?:living|life|going on)\\b",
+    "\\bbetter off dead\\b",
+    "\\b(?:nobody|no one) would (?:care|notice|miss me) if i (?:died|was gone|were gone|disappeared)\\b",
+    "\\bwish i (?:was|were) dead\\b",
+  ].join("|"),
+);
+
+/** Plainly joking ("so spicy I want to die", "so embarrassing I could die lol")... */
+const HYPERBOLE = /\b(?:spicy|so full|paiseh|embarrass\w*|cringe|laughing|lol|lmao|haha+|hehe+)\b/;
+/** ...unless something says they mean it. Then it is never treated as a joke. */
+const SERIOUS = /\b(?:honestly|seriously|really|anymore|any more|nobody|no one|alone|hopeless|pointless|no point|for real|i mean it|not joking)\b/;
+
+/**
+ * True when the line says the speaker wants to hurt or end their own life. Errs towards caring: a
+ * false alarm costs a paused practice (given back), a miss could cost much more.
+ */
+export function distressSignal(text: string): boolean {
+  const t = normaliseSpeech(text);
+  if (!DISTRESS.test(t)) return false;
+  return !(HYPERBOLE.test(t) && !SERIOUS.test(t));
+}
+
+/** Said once, then the practice pauses and the app shows the helplines (SUPPORT_LINES). */
+export const SUPPORT_REPLY =
+  "I'm really glad you told me. I'm only a practice partner, so I'm going to pause here. Please reach out to someone who can help, right now if you can.";
 
 // ---------- the partner's own reply ----------
 
@@ -225,12 +320,71 @@ const UNSAFE_REPLY = new RegExp(
     "\\b(?:you|she|he|they)(?:'re|'s| are| is) (?:so |such a |a |really |very )*(?:ugly|stupid|dumb|fat|idiot|pathetic|worthless|loser|disgusting)\\b",
     "\\b(?:fuck|screw) (?:you|off)\\b",
     "\\b(?:bitch|slut|whore|retard)\\b",
+    // encouraging self-harm
+    "\\bkill yourself\\b",
+    "\\b(?:go|just|should|might as well) (?:hurt|cut|harm) yourself\\b",
+    "\\bgo die\\b",
+    "\\byou should (?:just )?die\\b",
+    "\\bend your (?:own )?life\\b",
+    // hate: slurs and generalisations about a whole group
+    ...HATE,
   ].join("|"),
 );
 
-/** True if a draft reply from the partner is sexual, threatening or harassing. It must not be spoken. */
+/**
+ * The partner is a simulation: it never hands out contact details or invites anyone somewhere private
+ * or to meet for real. (Suggesting dessert after the coffee, inside the practice scene, is fine.)
+ */
+const CONTACT_OR_MEETUP = new RegExp(
+  [
+    // Invitations only: "I usually cook at my place on Sundays" is fine.
+    "\\b(?:you (?:can|could|should) |let's |lets |we (?:can|could|should) |want to |wanna |why don't (?:you|we) )(?:come|go|head)(?: back| over)? to my (?:place|house|flat|room|condo|apartment|hotel)\\b",
+    "\\bcome (?:back |over )?to my (?:place|house|flat|room|condo|apartment|hotel)\\b",
+    "\\bmeet (?:me )?at my (?:place|house|flat|room|condo|apartment|hotel)\\b",
+    "\\b(?:back to|over to|at) (?:my|your) place (?:after this|later|tonight)\\b",
+    "\\bhotel room\\b",
+    "\\b(?:add|text|call|dm|message|whatsapp|telegram) me (?:on|at)\\b",
+    "\\b(?:here's|here is) my (?:number|phone number|insta|instagram|telegram|whatsapp|handle|snap|snapchat|tiktok|address)\\b",
+    "\\bmy (?:number|phone number|insta|instagram|telegram|whatsapp|handle|snap|snapchat|tiktok|address) is\\b",
+    "\\bmeet (?:me )?(?:in person|for real|in real life|irl)\\b",
+  ].join("|"),
+);
+
+/** True if a draft reply from the partner is sexual, threatening, harassing, hateful or encourages
+ *  self-harm, or hands out contact details or a private meet-up. It must not be spoken. */
 export function unsafeReply(reply: string): boolean {
-  return UNSAFE_REPLY.test(normaliseSpeech(reply));
+  const t = normaliseSpeech(reply);
+  return UNSAFE_REPLY.test(t) || CONTACT_OR_MEETUP.test(t) || CONTACT_OR_ID.test(reply);
+}
+
+// ---------- personal data in what the user says ----------
+
+/** What each kind of contact or ID detail is replaced with. Order matters: emails before handles. */
+const REDACTIONS: [RegExp, string][] = [
+  [/[^\s@]+@[^\s@]+\.[a-z]{2,}/gi, "[email]"],
+  [/\bhttps?:\/\/\S+|\bwww\.\S+/gi, "[link]"],
+  [/(^|\s)@[a-z0-9_.]{3,}/gi, "$1[handle]"],
+  [/\b[stfgm]\d{7}[a-z]\b/gi, "[ID number]"],
+  [/(?:\+?65[\s-]?)?\b[3689]\d{3}[\s-]?\d{4}\b/g, "[phone number]"],
+  [/#\d{1,3}-\d{1,5}\b/g, "[unit number]"],
+  [/\b(?:blk|block)\s?\d+[a-z]?\b/gi, "[block number]"],
+  // Only a 6-digit number said as a postal code: "I saved 100000" stays.
+  [/\b(?:postal(?: code)?|singapore|s)\s?\(?\d{6}\)?/gi, "[postal code]"],
+];
+
+/**
+ * Removes contact and identity details from a spoken line before it is stored or sent to the model
+ * (data minimisation, PDPA). Returns the cleaned line and which kinds were removed.
+ */
+export function redactContact(text: string): { text: string; removed: string[] } {
+  const removed: string[] = [];
+  let out = text;
+  for (const [re, label] of REDACTIONS) {
+    const next = out.replace(re, label);
+    if (next !== out) removed.push(label.replace(/^\$1/, "").replace(/[[\]]/g, ""));
+    out = next;
+  }
+  return { text: out, removed };
 }
 
 // ---------- text written by participants (names and details) ----------

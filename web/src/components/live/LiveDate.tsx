@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Turn } from "../../../../shared/types";
 import type { Nudge, SessionResponse, TurnResponse, TurnSource } from "../../../../shared/v2/types";
 import { SCENARIO_LABELS } from "../../../../shared/v2/types";
+import { EMERGENCY_LINE, SUPPORT_LINES } from "../../../../shared/v2/support";
 import { ApiError } from "../../../../shared/v2/client";
 import { partnerProfile } from "../../v2";
 import { speak, useHandsFree, useRecognizer, type SpeakHandle } from "../../speech";
@@ -61,6 +62,10 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
   /** The server's safety policy: "warning" = one more such line ends it; stopped = the server ended this date. */
   const [conductWarning, setConductWarning] = useState(false);
   const [stopped, setStopped] = useState(false);
+  /** The user said they want to hurt themselves: the server paused the date to show where to get help. */
+  const [support, setSupport] = useState(false);
+  /** Contact details the server left out of the user's last line. */
+  const [privacyNote, setPrivacyNote] = useState<string | null>(null);
   const stoppedRef = useRef(false);
 
   const [phase, setPhaseState] = useState<Phase>("opening");
@@ -162,10 +167,12 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
     nudgeTimer.current = window.setTimeout(() => setNudge(null), 6000);
   };
 
-  /** The server stopped this date (safety policy): mic off for good, no wrap-up, no coaching. */
-  const markStopped = () => {
+  /** The server stopped this date (safety policy) or paused it for support: mic off for good, no wrap-up, no coaching. */
+  const markStopped = (forSupport = false) => {
     stoppedRef.current = true;
     setStopped(true);
+    if (forSupport) setSupport(true);
+    setPrivacyNote(null);
     setConductWarning(false);
     setNudge(null);
     setError(null);
@@ -211,7 +218,9 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
       addTurn({ who: "match", text: reply, t: activeMs() });
       setReplySource(turn.source);
       if (turn.conduct === "warning") setConductWarning(true);
-      if (turn.conduct === "stopped") markStopped();
+      if (turn.conduct === "stopped" || turn.conduct === "support") markStopped(turn.conduct === "support");
+      else if (turn.redacted?.length)
+        setPrivacyNote(`We left out the ${turn.redacted.join(" and ")} you said. There's no need to share contact details in practice.`);
       const now = phaseRef.current as Phase; // may have changed while waiting for the reply
       if (now === "paused") {
         resumeLine.current = reply;
@@ -219,8 +228,8 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
       } else if (now !== "ended") say(reply);
     } catch (err) {
       // The stop reply was lost on the way (the server had already stopped the date): show it now.
-      if (err instanceof ApiError && err.body.error === "session_ended" && err.body.reason === "conduct") {
-        markStopped();
+      if (err instanceof ApiError && err.body.error === "session_ended" && (err.body.reason === "conduct" || err.body.reason === "support")) {
+        markStopped(err.body.reason === "support");
         setPhase("ended");
         return;
       }
@@ -464,7 +473,7 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
                 <span className="text-mint">{holdMode ? "Your turn · hold the mic to talk" : "Your turn · listening"}</span>
               </>
             ) : phase === "ended" ? (
-              <span className="text-muted">{stopped ? "Practice stopped" : "Wrapping up…"}</span>
+              <span className="text-muted">{support ? "Practice paused" : stopped ? "Practice stopped" : "Wrapping up…"}</span>
             ) : (
               <span className="text-muted">Paused</span>
             )}
@@ -516,7 +525,43 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
             <span className="flex-1">Keep it respectful. One more line like that and this practice ends.</span>
           </div>
         )}
-        {stopped && (
+        {privacyNote && !stopped && (
+          <div className="ag-msg ag-frost flex items-center gap-2.5 rounded-[18px] px-3.5 py-3 text-left text-[14px] leading-[1.35]" role="status">
+            <ShieldIcon className="shrink-0 text-mint" />
+            <span className="flex-1">{privacyNote}</span>
+            <button onClick={() => setPrivacyNote(null)} aria-label="Dismiss" className="shrink-0 text-muted hover:text-fg">
+              <CloseIcon size={16} />
+            </button>
+          </div>
+        )}
+        {support && (
+          <div className="ag-msg ag-frost space-y-2.5 rounded-[18px] bg-lilac/12 px-3.5 py-3 text-left text-[14px] leading-[1.4]" role="alert">
+            <p className="font-semibold">It sounds like things are really hard right now. You don't have to face it alone.</p>
+            <p className="text-muted">These people are there to listen, any time of day, for free:</p>
+            <ul className="space-y-1.5">
+              {SUPPORT_LINES.map((l) => (
+                <li key={l.number}>
+                  <a href={l.href} className="ag-link font-semibold" target={l.href.startsWith("http") ? "_blank" : undefined} rel="noreferrer">
+                    {l.number}
+                  </a>{" "}
+                  {l.name} <span className="text-muted">· {l.detail}</span>
+                </li>
+              ))}
+            </ul>
+            <p>
+              In danger right now? Call{" "}
+              <a href={EMERGENCY_LINE.href} className="ag-link font-semibold">
+                {EMERGENCY_LINE.number}
+              </a>{" "}
+              <span className="text-muted">({EMERGENCY_LINE.detail})</span>.
+            </p>
+            <p className="text-muted">This practice is paused. It doesn't count as one of your sessions, and nothing you said was kept.</p>
+            <button onClick={leaveStopped} className="ag-link text-[14px] font-semibold">
+              Back to your pair
+            </button>
+          </div>
+        )}
+        {stopped && !support && (
           <div className="ag-msg ag-frost space-y-2.5 rounded-[18px] bg-alert/10 px-3.5 py-3 text-left text-[14px] leading-[1.35]" role="alert">
             <div className="flex items-center gap-2.5">
               <ShieldIcon className="shrink-0 text-alert" />
