@@ -57,6 +57,15 @@ export interface FieldOut extends FieldInput {
 
 export type ConsentStatus = "pending" | "granted" | "declined" | "revoked";
 
+/** GET /pair/brief: talking points you both marked that match. Rules only: no AI, nothing stored. */
+export interface BriefResponse {
+  /** "ready": both people have sharing on. Otherwise no talking points are shown, yours or theirs. */
+  status: "ready" | "needs_both";
+  topics: { mine: string; theirs: string }[];
+  /** How many talking points you marked yourself. */
+  marked: number;
+}
+
 export interface ConsentReceipt {
   status: ConsentStatus;
   version: number;

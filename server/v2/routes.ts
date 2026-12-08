@@ -236,6 +236,9 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[];
     res.json(service.endSession(who(req), String(req.params.id)));
   });
 
+  // The brief: talking points you both marked that match (DESIGN.md §12). Rules only.
+  router.get("/pair/brief", auth, (req, res) => res.json(service.brief(who(req))));
+
   // Bug #2: the rules-only scenario check at once, for the wait while the coach writes. Reads only.
   router.get("/sessions/:id/check", auth, (req, res) => {
     limit(`check:${who(req).id}`, 20);

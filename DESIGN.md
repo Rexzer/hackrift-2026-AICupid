@@ -270,7 +270,7 @@ turns        (id, session_id, utterance_id UNIQUE per session, state 'pending'|'
               consent_version, user_text, reply, source, cited_fields JSON, nudge JSON,
               rule_verdict JSON, ms, tokens_in, tokens_out, t_ms)  -- deleted after coaching
 coach_results(session_id, skills JSON, excerpts JSON, next_scenario, source)
-briefs       (pair_id, topics JSON, created_at)
+briefs       (not built: the brief is worked out on each request and never stored)
 audit        (id, pair_id, at, event, detail)                      -- ids and codes only
 tombstones   (token_hash, expired_at)                              -- no personal data, removed after 7 days
 stats        (day, pairs_created, pairs_expired, sessions, turns, fallbacks, tokens_in, tokens_out)
@@ -296,7 +296,7 @@ stats        (day, pairs_created, pairs_expired, sessions, turns, fallbacks, tok
 | `POST /api/sessions/:id/coach` | owner | *As built (9 Dec):* coach report from the server's own transcript, behind the consent check; ends the session if still open. `end` only ends it, and gives the session back if nothing was said. The transcript is not deleted yet (B1). |
 | `GET /api/samples` | anyone | *As built (9 Dec):* the invented sample people, for "fill with sample details" |
 | `GET /api/me/progress` | owner | Last 3 sessions' scores (the trend) |
-| `GET /api/pair/brief` | either | Mutual talking points |
+| `GET /api/pair/brief` | either | Mutual talking points (built 9 Dec as `/api/v2/pair/brief`): interests and enjoys both people marked as talking points that match, only while both have sharing on. Rules only, no AI, nothing stored. |
 | `GET /api/health` | anyone | Mode, provider, models, budget left |
 | `POST /api/_test/*` | test only | Clock and sweep (§7) |
 

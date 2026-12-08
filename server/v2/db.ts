@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { ConsentStatus, FieldInput, FieldKind, SessionMode, ScenarioId, SceneId, TurnSource } from "../../shared/v2/types.js";
 import type { BudgetLedger, Usage } from "./providers.js";
+import { BRIEF_KINDS } from "../../shared/v2/brief.js";
 
 const SCHEMA = `
 PRAGMA foreign_keys = ON;
@@ -367,6 +368,15 @@ export class Store implements BudgetLedger {
   /** A participant's own fields, all scopes. Only ever returned to that participant. */
   ownFields(participantId: string): FieldRow[] {
     return this.all<FieldRow>("SELECT * FROM fields WHERE participant_id = ? ORDER BY pos", participantId);
+  }
+
+  /** Talking points (the brief): mutual_brief rows of the kinds a talking point can be, filtered in SQL. */
+  briefFields(participantId: string): FieldRow[] {
+    return this.all<FieldRow>(
+      `SELECT * FROM fields WHERE participant_id = ? AND mutual_brief = 1 AND kind IN (${BRIEF_KINDS.map(() => "?").join(",")}) ORDER BY pos`,
+      participantId,
+      ...BRIEF_KINDS,
+    );
   }
 
   /** The only way to read another person's details for practice: partner_practice rows, filtered in SQL. */

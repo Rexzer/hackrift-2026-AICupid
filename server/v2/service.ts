@@ -1,6 +1,6 @@
 // The v2 practice service: sessions and the turn pipeline (DESIGN.md §5, §6).
 // Every point where the other person's details could move re-checks consent (§5.2).
-import type { CitedField, ScenarioId, SceneId, SessionMode, SessionResponse, TurnResponse, TurnSource } from "../../shared/v2/types.js";
+import type { BriefResponse, CitedField, ScenarioId, SceneId, SessionMode, SessionResponse, TurnResponse, TurnSource } from "../../shared/v2/types.js";
 import { FIELD_KIND_LABELS } from "../../shared/v2/types.js";
 import type { Clock } from "./clock.js";
 import type { ParticipantRow, SessionRow, Store, TurnRow } from "./db.js";
@@ -32,6 +32,7 @@ import {
 } from "./safety.js";
 import { scenarioCheck } from "./scenario-check.js";
 import { progress, summarise } from "./progress.js";
+import { matchTalkingPoints } from "../../shared/v2/brief.js";
 
 export interface ServiceConfig {
   store: Store;
@@ -301,6 +302,20 @@ export class PracticeService {
     const turns = this.transcript(s);
     if (!turns.some((t) => t.who === "user")) throw new HttpError(409, "nothing_to_coach");
     return scenarioCheck(s.scenario, turns, GUARDED_PLACEHOLDER);
+  }
+
+  /**
+   * The brief (DESIGN.md §5.1): talking points both people marked, only where they match, and only
+   * while both have sharing on (the §5.2 checkpoint before a brief build). Rules only, nothing stored.
+   */
+  brief(p: ParticipantRow): BriefResponse {
+    const other = this.store.other(p);
+    const mine = this.store.briefFields(p.id).map((f) => f.value);
+    const joined = other.role === "A" || other.invite_claimed_at !== null;
+    const ready = joined && this.store.consent(p.id).status === "granted" && this.store.consent(other.id).status === "granted";
+    if (!ready) return { status: "needs_both", topics: [], marked: mine.length };
+    const theirs = this.store.briefFields(other.id).map((f) => f.value);
+    return { status: "ready", topics: matchTalkingPoints(mine, theirs), marked: mine.length };
   }
 
   /** A personalised session is coached only while consent is still granted at the version it started under. */

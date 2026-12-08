@@ -5,6 +5,7 @@
 //   const t = await api.say(s.sessionId, "Hi! How was your week?");
 import type {
   ApiErrorBody,
+  BriefResponse,
   ClaimResponse,
   ConsentReceipt,
   CreatePairResponse,
@@ -102,6 +103,10 @@ export class AICupidClient {
     return this.req<{ ended: boolean; refunded: boolean }>("POST", `/sessions/${sessionId}/end`);
   }
   /** Coaching on a finished session, from the server's own transcript. Ends the session if still open. */
+  /** Talking points you and your date both marked that match. */
+  brief() {
+    return this.req<BriefResponse>("GET", "/pair/brief");
+  }
   /** The rules-only scenario check, at once, while the coach writes the report. */
   quickCheck(sessionId: string) {
     return this.req<ScenarioCheck>("GET", `/sessions/${sessionId}/check`);

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { FieldInput, FieldKind } from "../../../../shared/v2/types";
 import { FIELD_KINDS, FIELD_KIND_LABELS } from "../../../../shared/v2/types";
+import { BRIEF_KINDS } from "../../../../shared/v2/brief";
 import type { SamplePerson } from "../../../../shared/v2/samples";
 import { ApiError } from "../../../../shared/v2/client";
 import { api, errorText } from "../../v2";
@@ -77,7 +78,8 @@ export default function MyDetails({ partnerName, onDone }: Props) {
     try {
       const fields = rows
         .filter((r) => r.value.trim())
-        .map(({ kind, value, partnerPractice, mutualBrief }) => ({ kind, value: value.trim().slice(0, 200), partnerPractice, mutualBrief }));
+        // A talking point can only be an interest or something they enjoy talking about.
+        .map(({ kind, value, partnerPractice, mutualBrief }) => ({ kind, value: value.trim().slice(0, 200), partnerPractice, mutualBrief: mutualBrief && BRIEF_KINDS.includes(kind) }));
       try {
         await api.setFields(fields);
       } catch (err) {
@@ -133,6 +135,10 @@ export default function MyDetails({ partnerName, onDone }: Props) {
         <p className="mt-2 text-[15px] leading-[1.4] text-muted">
           Switch a detail on to let {partnerName}'s practice partner use it. Everything switched off stays private: it never leaves the server.
           Details switched on are sent to Anthropic's Claude AI (a US company) to shape the practice replies.
+        </p>
+        <p className="mt-2 text-[15px] leading-[1.4] text-muted">
+          An interest can also be a talking point. When you and {partnerName} both mark matching ones, they show on both your pair pages. No AI is
+          involved, and nothing that doesn't match is shown.
         </p>
       </header>
 
@@ -236,6 +242,21 @@ export default function MyDetails({ partnerName, onDone }: Props) {
                   aria-label={`Let ${partnerName}'s practice partner use: ${FIELD_KIND_LABELS[r.kind]}${r.value.trim() ? `, ${r.value.trim()}` : ""}`}
                 />
               </label>
+              {BRIEF_KINDS.includes(r.kind) && (
+                <label className="flex items-center justify-between gap-3 text-[14px]">
+                  <span className={r.mutualBrief ? "text-lilac" : "text-muted"}>
+                    {r.mutualBrief ? `Talking point, if ${partnerName} marks a matching one` : "Not a talking point"}
+                  </span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    className="ag-switch"
+                    checked={r.mutualBrief}
+                    onChange={(e) => update(r.key, { mutualBrief: e.target.checked })}
+                    aria-label={`Talking point for both of you: ${FIELD_KIND_LABELS[r.kind]}${r.value.trim() ? `, ${r.value.trim()}` : ""}`}
+                  />
+                </label>
+              )}
             </li>
           ))}
           {rows.length < MAX_ROWS && (
