@@ -4,9 +4,20 @@ Last updated **Tue 8 Dec 2026**. This is the one place to see what's decided, wh
 
 The backend design is in [`DESIGN.md`](../DESIGN.md). The product brief is the v2 Idea Brief (Warm-Up v2.1); where it conflicts with this file, this file wins.
 
-## 1. Current focus
+## 1. Build status: all phases
 
-**Phase A of the backend: the chatbot and its guardrails** (`DESIGN.md` §13). Use invented sample profiles only.
+The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests passing and no API calls. Use invented sample profiles only.
+
+**Where we are (8 Dec):** phase A is done and committed on `backend-v2` (`7fda94a`), apart from step A7. Phase B and the frontend move have not started.
+
+| Phase | What it covers | Status |
+|---|---|---|
+| **A** | The chatbot and its guardrails | **Mostly done.** A1–A6 are done; A7 is partly done. |
+| **F** | The voice UI moves from the old routes to `/api/v2` | **Next.** Not started. Blocks the two-phone run and turning the old routes off. |
+| **B** | Expiry and deletion, coach v2, evaluation | Not started |
+| **Hold** | Real-profile gate | On hold (§3) |
+
+### Phase A: the chatbot and its guardrails
 
 | Step | What | Status |
 |---|---|---|
@@ -16,7 +27,7 @@ The backend design is in [`DESIGN.md`](../DESIGN.md). The product brief is the v
 | A4 | Guardrail: consent re-checked during each reply, revoke mid-reply, clean-up after revoke | **Done** 8 Dec |
 | A5 | Guardrail: input guard and live nudge | **Done** 8 Dec |
 | A6 | Guardrail: claim rules (reply length, leak scan, invented-detail scan, safe fallback) | **Done** 8 Dec |
-| A7 | Demo seed data, curl scripts, client for the voice UI, old routes off | **Partly done:** seed, curl proof and typed client are done. The old routes stay **on** until the voice UI moves to `/api/v2` (`LEGACY_API=0` switches them off). The two-phone run is still to do. |
+| A7 | Demo seed data, curl scripts, client for the voice UI, old routes off | **Partly done.** The seed, curl proof and typed client are done. Two parts are left: the old routes stay **on** until phase F (`LEGACY_API=0` switches them off), and the two-phone live run needs phase F. |
 
 **Phase A in practice (8 Dec):**
 - `npm test`: 51 tests pass with no API calls.
@@ -35,7 +46,38 @@ Notes:
 - **v2 is off on Vercel** (returns 503), because each serverless instance has its own empty memory. It runs only on the long-running host.
 - Node 22.13 or newer is required.
 
-**Next:** the voice UI moves from `/api/chat` to `/api/v2` using `shared/v2/client.ts` (frontend). Then phase B.
+### Phase F: the voice UI on `/api/v2` (frontend)
+
+| Step | What | Status |
+|---|---|---|
+| F1 | Pair setup screens: A creates the pair and gets an invite link or QR; B claims it | Not started |
+| F2 | Details screen: each detail has a "practice partner can use this" switch and a "mutual brief" switch, saved with `PUT /me/fields` | Not started |
+| F3 | Consent screen: the receipt ("your partner's practice is built from N details"), plus grant, revoke and decline | Not started |
+| F4 | The live date calls `say()` from `shared/v2/client.ts` in place of `/api/chat`. Show the nudge, the "built from N" count and the generic switch on `consent_unavailable`. | Not started |
+| F5 | Turn the old routes off by default (`LEGACY_API=0`), and keep `/api/coach` until B2 replaces it | Not started |
+| F6 | The two-phone live run over HTTPS (this finishes A7) | Not started; needs hosting (§4, #1) |
+
+Avatars (§2) are separate frontend work, and can run alongside F.
+
+### Phase B: after phase A
+
+| Step | What | Status |
+|---|---|---|
+| B1 | Expiry: the `min(created + 72 h, date + 24 h)` rule, a sweep that deletes expired pairs, tombstones, the transcript buffer, `db:inspect` and `stats` | Not started. Part of the "never cut" core. Expiry is checked on every request today, but nothing is deleted yet. |
+| B2 | Coach v2 for the five skills, behind the same consent checkpoints; next scenario; 3-session trend; brief behind the checkpoints (venues stay on hold) | Not started |
+| B3 | Shadow model checker, eval harness, recordings; one live run comparing claim rules v1 and v2 | Not started. Needs live calls, so run it on purpose. |
+
+If time runs short, cut in this order: the trend chart, then the brief (reduced to a static list), then any live eval button. A1–A4 and B1 are never cut.
+
+### Next steps, in order
+
+1. **Push `backend-v2`** and have Codex review it again (`codex exec review --base main`).
+2. **Pick hosting** (§4, #1): the demo laptop with a Cloudflare tunnel is the recommendation. It's needed for F6.
+3. **Phase F** (frontend): F1–F4 first, so the demo runs on `/api/v2`. Then F5.
+4. **F6 / A7:** the two-phone live run. These are the first planned live calls.
+5. **B1:** expiry sweep and deletion (never cut).
+6. **B2:** coach v2 behind the checkpoints. It also fixes bugs #2 and #6 in §5.
+7. **B3:** the eval, if time allows before the feature freeze (Thu 01:00).
 
 ## 2. Decided
 
@@ -76,7 +118,7 @@ Found in testing on 8 Dec, on the `live-date` code that's now in `main`. All run
 
 | # | Issue | Severity | Fix |
 |---|---|---|---|
-| 1 | **Anyone can fake consent.** `curl` with `practicePass: true` is accepted, because the client sends the whole profile. | High (it's the USP) | Backend phase A replaces it |
+| 1 | **Anyone can fake consent.** `curl` with `practicePass: true` is accepted, because the client sends the whole profile. | High (it's the USP) | Fixed in `/api/v2` (phase A). Still open on the old routes until the voice UI moves (F4, F5). |
 | 2 | **The coach is slow:** 12.5 s live (Sonnet) | Medium (demo) | Show the instant rule-based part first (salary catch, talk balance) and fill in the AI wording after. Shorten the report. |
 | 3 | The deletion screen says "18 details" but the live screen says "Built from 12" | Low | Use one count everywhere |
 | 4 | "how much do you earn as a **designer**" counts as bringing up design | Low | Tighten the topic words in `shared/alignment.ts` |
