@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Turn } from "../../../../shared/types";
 import type { Nudge, SessionResponse, TurnResponse, TurnSource } from "../../../../shared/v2/types";
 import { SCENARIO_LABELS } from "../../../../shared/v2/types";
+import { EMERGENCY_LINE, SUPPORT_LINES } from "../../../../shared/v2/support";
 import { ApiError } from "../../../../shared/v2/client";
 import { partnerProfile } from "../../v2";
 import { speak, useHandsFree, useRecognizer, type SpeakHandle } from "../../speech";
@@ -59,8 +60,20 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
   const [builtFrom, setBuiltFrom] = useState(first.builtFrom);
   const [switchNotice, setSwitchNotice] = useState<string | null>(null);
   /** The server's safety policy: "warning" = one more such line ends it; stopped = the server ended this date. */
-  const [conductWarning, setConductWarning] = useState(false);
+  // "carried": the last practice was stopped, so this one starts a step closer to a stop (tier 3).
+  // "warned": the partner has given the warning in this practice, so the next strike ends it.
+  const [conductWarning, setConductWarning] = useState<"carried" | "warned" | null>(first.onWarning ? "carried" : null);
   const [stopped, setStopped] = useState(false);
+  /** The user said they want to hurt themselves: the server paused the date to show where to get help. */
+  const [support, setSupport] = useState(false);
+  /** The user said they are under 18: the server ended the date (AICupid is for adults). */
+  const [ageStop, setAgeStop] = useState(false);
+  /** This line also closed practices for this login (a second stop, or under 18). */
+  const [lockedNow, setLockedNow] = useState<"age" | "conduct" | null>(null);
+  /** For a support pause: whether the session was given back (not when the same line broke a rule). */
+  const [givenBack, setGivenBack] = useState(true);
+  /** Contact details the server left out of the user's last line. */
+  const [privacyNote, setPrivacyNote] = useState<string | null>(null);
   const stoppedRef = useRef(false);
 
   const [phase, setPhaseState] = useState<Phase>("opening");
@@ -162,11 +175,14 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
     nudgeTimer.current = window.setTimeout(() => setNudge(null), 6000);
   };
 
-  /** The server stopped this date (safety policy): mic off for good, no wrap-up, no coaching. */
-  const markStopped = () => {
+  /** The server stopped this date (safety policy) or paused it for support: mic off for good, no wrap-up, no coaching. */
+  const markStopped = (why: "conduct" | "support" | "age" = "conduct") => {
     stoppedRef.current = true;
     setStopped(true);
-    setConductWarning(false);
+    if (why === "support") setSupport(true);
+    if (why === "age") setAgeStop(true);
+    setPrivacyNote(null);
+    setConductWarning(null);
     setNudge(null);
     setError(null);
     hfRef.current.close();
@@ -197,8 +213,8 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
         setSwitchNotice(`${before}'s shared details are no longer available, so you're now practising with a generic partner.`);
       },
       adopt: (generic) => {
-        // Strikes count per session: the new one starts at zero, so the old warning no longer holds.
-        setConductWarning(false);
+        // Strikes count per session, plus one carried over after a practice stopped for conduct (tier 3).
+        setConductWarning(generic.onWarning ? "carried" : null);
         sessionRef.current = generic;
         setSession(generic);
       },
@@ -210,8 +226,13 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
       const reply = turn.reply;
       addTurn({ who: "match", text: reply, t: activeMs() });
       setReplySource(turn.source);
-      if (turn.conduct === "warning") setConductWarning(true);
-      if (turn.conduct === "stopped") markStopped();
+      if (turn.conduct === "warning") setConductWarning("warned");
+      if (turn.locked) setLockedNow(turn.locked);
+      if (turn.givenBack === false) setGivenBack(false);
+      if (turn.conduct === "stopped") markStopped("conduct");
+      else if (turn.conduct === "support" || turn.conduct === "age") markStopped(turn.conduct);
+      else if (turn.redacted?.length)
+        setPrivacyNote(`We left out the ${turn.redacted.join(" and ")} you said. There's no need to share contact details in practice.`);
       const now = phaseRef.current as Phase; // may have changed while waiting for the reply
       if (now === "paused") {
         resumeLine.current = reply;
@@ -219,8 +240,16 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
       } else if (now !== "ended") say(reply);
     } catch (err) {
       // The stop reply was lost on the way (the server had already stopped the date): show it now.
-      if (err instanceof ApiError && err.body.error === "session_ended" && err.body.reason === "conduct") {
-        markStopped();
+      if (err instanceof ApiError && err.body.error === "session_ended" && err.body.reason) {
+        markStopped(err.body.reason);
+        setPhase("ended");
+        return;
+      }
+      // Practices were closed for this login by a stop in another session.
+      if (err instanceof ApiError && (err.body.error === "practice_locked" || err.body.error === "age_restricted")) {
+        const why = err.body.error === "age_restricted" ? "age" : "conduct";
+        setLockedNow(why);
+        markStopped(why);
         setPhase("ended");
         return;
       }
@@ -250,8 +279,22 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
   }, [first.opener, say]);
 
   useEffect(() => {
-    const id = window.setInterval(() => setElapsed(Math.round(activeMs() / 1000)), 1000);
+    // The clock stops with the practice.
+    const id = window.setInterval(() => {
+      if (!stoppedRef.current) setElapsed(Math.round(activeMs() / 1000));
+    }, 1000);
     return () => window.clearInterval(id);
+  }, []);
+
+  // Reloading or leaving mid-practice loses it (and it still counts once a line was said): ask first.
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (stoppedRef.current || phaseRef.current === "ended" || !turnsRef.current.some((t) => t.who === "user")) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
   }, []);
 
   /** Tap the mic: interrupt her, or end your own turn now. */
@@ -464,7 +507,7 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
                 <span className="text-mint">{holdMode ? "Your turn · hold the mic to talk" : "Your turn · listening"}</span>
               </>
             ) : phase === "ended" ? (
-              <span className="text-muted">{stopped ? "Practice stopped" : "Wrapping up…"}</span>
+              <span className="text-muted">{support ? "Practice paused" : stopped ? "Practice stopped" : "Wrapping up…"}</span>
             ) : (
               <span className="text-muted">Paused</span>
             )}
@@ -513,15 +556,76 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
         {conductWarning && !stopped && (
           <div className="ag-msg ag-frost flex items-center gap-2.5 rounded-[18px] bg-alert/10 px-3.5 py-3 text-left text-[14px] leading-[1.35]" role="alert">
             <ShieldIcon className="shrink-0 text-alert" />
-            <span className="flex-1">Keep it respectful. One more line like that and this practice ends.</span>
+            <span className="flex-1">
+              {conductWarning === "carried"
+                ? "Your last practice was stopped because of what was said. Here, one line like that gets a warning, and a second ends this practice."
+                : "Keep it respectful. One more line like that and this practice ends."}
+            </span>
           </div>
         )}
-        {stopped && (
+        {privacyNote && !stopped && (
+          <div className="ag-msg ag-frost flex items-center gap-2.5 rounded-[18px] px-3.5 py-3 text-left text-[14px] leading-[1.35]" role="status">
+            <ShieldIcon className="shrink-0 text-mint" />
+            <span className="flex-1">{privacyNote}</span>
+            <button onClick={() => setPrivacyNote(null)} aria-label="Dismiss" className="shrink-0 text-muted hover:text-fg">
+              <CloseIcon size={16} />
+            </button>
+          </div>
+        )}
+        {support && (
+          <div className="ag-msg ag-frost space-y-2.5 rounded-[18px] bg-lilac/12 px-3.5 py-3 text-left text-[14px] leading-[1.4]" role="alert">
+            <p className="font-semibold">It sounds like things are really hard right now. You don't have to face it alone.</p>
+            <p className="text-muted">These people are there to listen, any time of day, for free:</p>
+            <ul className="space-y-1.5">
+              {SUPPORT_LINES.map((l) => (
+                <li key={l.number}>
+                  <a href={l.href} className="ag-link font-semibold" target={l.href.startsWith("http") ? "_blank" : undefined} rel="noreferrer">
+                    {l.number}
+                  </a>{" "}
+                  {l.name} <span className="text-muted">· {l.detail}</span>
+                </li>
+              ))}
+            </ul>
+            <p>
+              In danger right now? Call{" "}
+              <a href={EMERGENCY_LINE.href} className="ag-link font-semibold">
+                {EMERGENCY_LINE.number}
+              </a>{" "}
+              <span className="text-muted">({EMERGENCY_LINE.detail})</span>.
+            </p>
+            <p className="text-muted">
+              {givenBack
+                ? "This practice is paused. It doesn't count as one of your sessions, and nothing you said was kept."
+                : `This practice is paused and nothing you said was kept. Because of something else in what was said, it counts as one of your ${sessionCap} sessions.`}
+              {lockedNow === "age" && " AICupid is for adults 18 and over, so this login can't start another practice."}
+              {lockedNow === "conduct" && " Practices are now closed for this login."}
+            </p>
+            <button onClick={leaveStopped} className="ag-link text-[14px] font-semibold">
+              Back to your pair
+            </button>
+          </div>
+        )}
+        {ageStop && (
+          <div className="ag-msg ag-frost space-y-2.5 rounded-[18px] px-3.5 py-3 text-left text-[14px] leading-[1.35]" role="alert">
+            <div className="flex items-center gap-2.5">
+              <ShieldIcon className="shrink-0 text-mint" />
+              <span className="flex-1">
+                AICupid is for adults 18 and over, so this practice has ended and nothing said was kept. This login can't start another practice.
+              </span>
+            </div>
+            <button onClick={leaveStopped} className="ag-link text-[14px] font-semibold">
+              Back to your pair
+            </button>
+          </div>
+        )}
+        {stopped && !support && !ageStop && (
           <div className="ag-msg ag-frost space-y-2.5 rounded-[18px] bg-alert/10 px-3.5 py-3 text-left text-[14px] leading-[1.35]" role="alert">
             <div className="flex items-center gap-2.5">
               <ShieldIcon className="shrink-0 text-alert" />
               <span className="flex-1">
-                This practice was stopped because of what was said. It counts as one of your {sessionCap} sessions, and there is no feedback for it.
+                {lockedNow === "conduct"
+                  ? "This practice was stopped because of what was said. It was the second one stopped, so practices are now closed for this login. There is no feedback for it."
+                  : `This practice was stopped because of what was said. It counts as one of your ${sessionCap} sessions, and there is no feedback for it. Your next practice starts on a warning, and a second stop ends practices for this login.`}
               </span>
             </div>
             <button onClick={leaveStopped} className="ag-link text-[14px] font-semibold">

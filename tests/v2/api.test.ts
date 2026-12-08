@@ -98,7 +98,7 @@ test("2. invite is single-use and is not a session token", async () => {
   const h = await harness();
   try {
     const { invite } = await h.seed();
-    assert.equal((await h.call("POST", "/invites/claim", undefined, { invite })).status, 409);
+    assert.equal((await h.call("POST", "/invites/claim", undefined, { invite, adult: true })).status, 409);
     assert.equal((await h.call("GET", "/me", invite)).status, 401);
   } finally {
     await h.close();

@@ -114,7 +114,7 @@ export default function PairHome({ onEditDetails, onPractise, onLeave, onSignedO
         </p>
       </header>
 
-      {invite && (
+      {invite && !me.partner.joined && (
         <section className="ag-up ag-d1 relative space-y-3 rounded-[24px] bg-lilac/12 p-5">
           <div className="text-[17px] font-semibold">Invite {partner}</div>
           <p className="text-[15px] text-muted">Send this link to {partner}. It works once, for one phone.</p>
@@ -124,7 +124,7 @@ export default function PairHome({ onEditDetails, onPractise, onLeave, onSignedO
               {copied ? "Copied" : "Share the invite"}
             </button>
             <button onClick={hideInvite} className="ag-link text-[15px]">
-              {partner} has joined: hide this
+              Hide the invite
             </button>
           </div>
         </section>
@@ -149,10 +149,14 @@ export default function PairHome({ onEditDetails, onPractise, onLeave, onSignedO
             </span>
           )}
         </p>
-        <button onClick={() => onPractise(me)} disabled={left === 0} className="ag-btn w-full">
-          {left === 0 ? "All practice sessions used" : "Set up a practice date"}
+        <button onClick={() => onPractise(me)} disabled={left === 0 || !!me.practiceLocked} className="ag-btn w-full">
+          {me.practiceLocked ? "Practice closed" : left === 0 ? "All practice sessions used" : "Set up a practice date"}
         </button>
-        {left === 0 && <p className="text-center text-[15px] text-muted">That's plenty. The goal is the real conversation.</p>}
+        {me.practiceLocked === "age" && <p className="text-center text-[15px] text-muted">AICupid is for adults 18 and over, so this login can't start a practice.</p>}
+        {me.practiceLocked === "conduct" && (
+          <p className="text-center text-[15px] text-muted">Two practices were stopped because of what was said, so practices are closed for this login.</p>
+        )}
+        {left === 0 && !me.practiceLocked && <p className="text-center text-[15px] text-muted">That's plenty. The goal is the real conversation.</p>}
       </section>
 
       <section className="ag-up ag-d2 relative space-y-3 rounded-[24px] bg-card p-5">

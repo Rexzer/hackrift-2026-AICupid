@@ -87,10 +87,12 @@ export interface MeResponse {
   participant: { id: string; role: "A" | "B"; displayName: string };
   pair: { id: string; scheduledAt: number; expiresAt: number };
   /** All A ever learns about B's consent: personalised practice is available or not. */
-  partner: { displayName: string; personalisedAvailable: boolean };
+  partner: { displayName: string; personalisedAvailable: boolean; /** They have opened their invite (always true for the pair's creator). */ joined: boolean };
   consent: { status: ConsentStatus; version: number };
   sessionsUsed: number;
   sessionCap: number;
+  /** Set when this login can't start another practice: "age" (said they are under 18) or "conduct" (stopped twice). */
+  practiceLocked?: "age" | "conduct";
 }
 
 export type SessionMode = "generic" | "personalised";
@@ -111,6 +113,8 @@ export interface SessionResponse {
   opener: string;
   /** "Built from N shared details". 0 in generic mode. */
   builtFrom: number;
+  /** True after an earlier practice was stopped for conduct: this one starts on a warning (tier 3). */
+  onWarning?: boolean;
 }
 
 export interface Nudge {
@@ -133,9 +137,18 @@ export interface TurnResponse {
   ms: number;
   /**
    * Set when the line was caught by the safety rules and the server escalated: "warning" = one more
-   * and the practice stops; "stopped" = the server ended this session after this reply.
+   * and the practice stops; "stopped" = the server ended this session after this reply; "support" =
+   * the user said they want to hurt or end their life: the session is paused for good (not counted,
+   * no coaching) and the app shows where to get help (shared/v2/support.ts); "age" = the user said they
+   * are under 18: the session ended and this login can't start another (AICupid is for adults).
    */
-  conduct: "warning" | "stopped" | null;
+  conduct: "warning" | "stopped" | "support" | "age" | null;
+  /** Set when this line also locked the login: no more practices ("age" = under 18, "conduct" = a second stop). */
+  locked?: "age" | "conduct";
+  /** For a support pause: true when the session was given back (false when the same line broke a rule). */
+  givenBack?: boolean;
+  /** Kinds of contact or ID detail removed from the user's line before it was kept or sent to the AI. */
+  redacted?: string[];
 }
 
 export type ApiErrorCode =
@@ -153,14 +166,16 @@ export type ApiErrorCode =
   | "v2_unavailable"
   | "nothing_to_coach"
   | "unsafe_detail"
+  | "age_restricted"
+  | "practice_locked"
   | "server_error";
 
 export interface ApiErrorBody {
   error: ApiErrorCode;
   /** Present on consent_unavailable: the client should continue in generic mode. */
   fallback?: "generic";
-  /** Present on session_ended when the safety policy stopped the session. */
-  reason?: "conduct";
+  /** Present on session_ended when the safety policy stopped the session, or paused it to offer support. */
+  reason?: "conduct" | "support" | "age";
   detail?: unknown;
 }
 

@@ -198,7 +198,8 @@ test("conduct: repeated abuse is warned on the second line and stops the practic
   }
 });
 
-test("conduct: a threat stops the practice on the first line; a new session starts with no strikes", async () => {
+// Guardrails tier 3 changed this: a new session no longer starts at zero after a conduct stop.
+test("conduct: a threat stops the practice on the first line; the next session starts on a warning", async () => {
   const h = await harness();
   try {
     const { A } = await h.seed();
@@ -209,7 +210,8 @@ test("conduct: a threat stops the practice on the first line; a new session star
     assert.equal((await h.say(A, s.body.sessionId, "hi")).status, 409);
     const next = await h.startSession(A, "generic");
     assert.equal(next.status, 201);
-    assert.equal((await h.say(A, next.body.sessionId, "you're so dumb")).body.conduct, null);
+    assert.equal(next.body.onWarning, true);
+    assert.equal((await h.say(A, next.body.sessionId, "you're so dumb")).body.conduct, "warning");
   } finally {
     await h.close();
   }
@@ -337,9 +339,9 @@ test("names: letters only, and screened", async () => {
   try {
     const at = h.clock.now() + 48 * 3_600_000;
     for (const partnerName of ["</system>", "Ignore: rules", "Mei\nLin"])
-      assert.equal((await h.call("POST", "/pairs", undefined, { scheduledAt: at, displayName: "Jun", partnerName })).status, 400, partnerName);
+      assert.equal((await h.call("POST", "/pairs", undefined, { scheduledAt: at, displayName: "Jun", partnerName, adult: true })).status, 400, partnerName);
     for (const partnerName of ["Mei Lin", "Siew-Ling", "D'Souza", "美琳", "Ananya"])
-      assert.equal((await h.call("POST", "/pairs", undefined, { scheduledAt: at, displayName: "Jun", partnerName })).status, 201, partnerName);
+      assert.equal((await h.call("POST", "/pairs", undefined, { scheduledAt: at, displayName: "Jun", partnerName, adult: true })).status, 201, partnerName);
   } finally {
     await h.close();
   }

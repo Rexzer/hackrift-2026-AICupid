@@ -113,13 +113,19 @@ const app = express();
 app.disable("x-powered-by");
 // On Vercel every request arrives through its proxy, which sets x-forwarded-for to the real
 // client IP. Trust it there so the rate limit counts per visitor, not per proxy.
+// On the demo laptop the phones arrive through a cloudflared tunnel running on the same machine, so
+// every request comes from loopback with the real IP in x-forwarded-for. Trusting loopback only keeps
+// the rate limit per phone, and a phone can't fake its IP because it never connects from loopback.
 if (process.env.VERCEL) app.set("trust proxy", true);
+else app.set("trust proxy", "loopback");
 app.use(express.json({ limit: "256kb" }));
-// A malformed or oversized body never reaches a router. Answer here, as JSON, and log nothing: the
-// parser's error can quote part of the body, which may hold private details (DESIGN.md §10).
-app.use((err: { type?: string; status?: number }, _req: Request, res: Response, next: NextFunction) => {
-  if (err?.type === "entity.parse.failed") return res.status(400).json({ error: "bad_request" });
+// A malformed, oversized or oddly encoded body never reaches a router. Answer here, as JSON, and log
+// nothing: the parser's error can quote part of the body, which may hold private details (DESIGN.md
+// §10). Never Express's default error page, which shows a stack trace with file paths.
+app.use((err: { type?: string; status?: number; statusCode?: number }, _req: Request, res: Response, next: NextFunction) => {
   if (err?.type === "entity.too.large") return res.status(413).json({ error: "bad_request" });
+  const status = err?.status ?? err?.statusCode;
+  if (err?.type || (status && status >= 400 && status < 500)) return res.status(status && status < 500 ? status : 400).json({ error: "bad_request" });
   next(err);
 });
 
@@ -229,6 +235,13 @@ app.post("/api/brief", rateLimit, async (req, res) => {
     }
   }
   res.json(brief);
+});
+
+// Last resort: any error no route answered becomes plain JSON, never Express's page with a stack trace.
+app.use((err: { status?: number; statusCode?: number }, _req: Request, res: Response, _next: NextFunction) => {
+  const status = err?.status ?? err?.statusCode ?? 500;
+  if (status >= 500) console.error("unhandled error:", (err as Error)?.message);
+  res.status(status >= 400 && status < 600 ? status : 500).json({ error: status < 500 ? "bad_request" : "server_error" });
 });
 
 export default app;

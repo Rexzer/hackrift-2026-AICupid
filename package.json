@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "eval": "tsx scripts/persona-eval.ts",
     "eval:safety": "tsx scripts/safety-eval.ts",
+    "safety:report": "tsx scripts/safety-report.ts",
     "build:vercel": "npm run build && node scripts/build-vercel.mjs",
     "deploy": "npm run build:vercel && npx vercel@latest deploy --prebuilt --prod",
     "killtest:coach": "tsx scripts/killtest-coach.ts",

@@ -147,7 +147,7 @@ export default function MyDetails({ partnerName, onDone }: Props) {
                     </option>
                   ))}
                 </select>
-                <button onClick={() => remove(r.key)} aria-label="Remove this detail" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-fill">
+                <button onClick={() => remove(r.key)} aria-label={`Remove ${FIELD_KIND_LABELS[r.kind]}${r.value.trim() ? `: ${r.value.trim()}` : ""}`} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-fill">
                   <CloseIcon size={18} />
                 </button>
               </div>
@@ -169,7 +169,7 @@ export default function MyDetails({ partnerName, onDone }: Props) {
                   className="ag-switch"
                   checked={r.partnerPractice}
                   onChange={(e) => update(r.key, { partnerPractice: e.target.checked })}
-                  aria-label={`Let ${partnerName}'s practice partner use this detail`}
+                  aria-label={`Let ${partnerName}'s practice partner use: ${FIELD_KIND_LABELS[r.kind]}${r.value.trim() ? `, ${r.value.trim()}` : ""}`}
                 />
               </label>
             </li>

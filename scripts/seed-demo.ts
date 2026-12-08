@@ -19,8 +19,8 @@ const match = read("data/sample-profiles/mei-lin.json");
 
 const a = new AICupidClient(BASE);
 const b = new AICupidClient(BASE);
-const pair = await a.createPair({ scheduledAt: Date.now() + 2 * 24 * 3_600_000, displayName: me.firstName, partnerName: match.firstName });
-await b.claimInvite(pair.invite);
+const pair = await a.createPair({ scheduledAt: Date.now() + 2 * 24 * 3_600_000, displayName: me.firstName, partnerName: match.firstName, adult: true });
+await b.claimInvite(pair.invite, true);
 await a.setFields(toFields(me));
 await b.setFields(toFields(match));
 await b.grant();

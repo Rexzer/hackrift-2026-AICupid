@@ -26,6 +26,8 @@ export default function Welcome({ invite, onReady }: Props) {
   const [them, setThem] = useState("");
   const [when, setWhen] = useState(defaultDate);
   const [code, setCode] = useState(invite ?? "");
+  /** Each person confirms for themselves that they are 18 or over (the server requires it). */
+  const [adult, setAdult] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,7 +35,7 @@ export default function Welcome({ invite, onReady }: Props) {
     setBusy(true);
     setError(null);
     try {
-      const r = await api.createPair({ scheduledAt: new Date(when).getTime(), displayName: me.trim(), partnerName: them.trim() });
+      const r = await api.createPair({ scheduledAt: new Date(when).getTime(), displayName: me.trim(), partnerName: them.trim(), adult: true });
       saveLogin({ token: r.token, invite: r.invite });
       onReady();
     } catch (err) {
@@ -50,7 +52,7 @@ export default function Welcome({ invite, onReady }: Props) {
     setBusy(true);
     setError(null);
     try {
-      const r = await api.claimInvite(inviteFrom(code));
+      const r = await api.claimInvite(inviteFrom(code), true);
       saveLogin({ token: r.token });
       history.replaceState(null, "", location.pathname); // the invite is single-use: drop it from the address bar
       onReady();
@@ -61,7 +63,13 @@ export default function Welcome({ invite, onReady }: Props) {
     }
   };
 
-  const canCreate = me.trim() && them.trim() && when && !busy;
+  const canCreate = me.trim() && them.trim() && when && adult && !busy;
+  const adultBox = (
+    <label className="flex items-center justify-between gap-3 text-[15px] leading-[1.35]">
+      <span>I'm 18 or older. AICupid is for adults only.</span>
+      <input type="checkbox" role="switch" checked={adult} onChange={(e) => setAdult(e.target.checked)} className="ag-switch shrink-0" />
+    </label>
+  );
   // Logins already on this device (e.g. both people rehearsing on one laptop): pick one, never overwrite.
   const saved = invite ? [] : savedLogins();
 
@@ -141,6 +149,7 @@ export default function Welcome({ invite, onReady }: Props) {
             <input type="datetime-local" className={field} value={when} onChange={(e) => setWhen(e.target.value)} />
             <span className="block text-[13px] text-muted">The pair closes 24 hours after the date, or 72 hours from now if that's sooner.</span>
           </label>
+          {adultBox}
           <button type="submit" disabled={!canCreate} className="ag-btn w-full">
             {busy ? "Creating…" : "Create our pair"}
           </button>
@@ -150,7 +159,7 @@ export default function Welcome({ invite, onReady }: Props) {
           className="ag-up ag-d2 relative space-y-4 rounded-[24px] bg-card p-5"
           onSubmit={(e) => {
             e.preventDefault();
-            if (code.trim() && !busy) void join();
+            if (code.trim() && adult && !busy) void join();
           }}
         >
           <label className="block space-y-1.5">
@@ -158,7 +167,8 @@ export default function Welcome({ invite, onReady }: Props) {
             <input className={field} value={code} onChange={(e) => setCode(e.target.value)} placeholder="Paste what your date sent you" autoComplete="off" />
           </label>
           <p className="text-[13px] text-muted">An invite works once. After you join, it can't be used by anyone else.</p>
-          <button type="submit" disabled={!code.trim() || busy} className="ag-btn w-full">
+          {adultBox}
+          <button type="submit" disabled={!code.trim() || !adult || busy} className="ag-btn w-full">
             {busy ? "Joining…" : "Join the pair"}
           </button>
         </form>
