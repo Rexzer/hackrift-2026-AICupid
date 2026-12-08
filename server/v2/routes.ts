@@ -138,10 +138,10 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[] 
   router.post("/invites/claim", (req, res) => {
     limit(`ip:${req.ip}`, 20);
     const b = parse(ClaimIn, req.body);
-    const r = store.claimInvite(b.invite, clock.now());
+    const r = store.claimInvite(b.invite, clock.now(), (pairId) => service.isExpired(pairId));
     if (r === null) throw new HttpError(401, "unauthorized");
     if (r === "claimed") throw new HttpError(409, "invite_claimed");
-    if (service.isExpired(r.participant.pair_id)) throw new HttpError(410, "expired");
+    if (r === "expired") throw new HttpError(410, "expired");
     res.json({ pairId: r.participant.pair_id, participantId: r.participant.id, token: r.token, expiresAt: store.pair(r.participant.pair_id)!.expires_at });
   });
 
@@ -155,11 +155,13 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[] 
     const body: MeResponse = {
       participant: { id: p.id, role: p.role, displayName: p.display_name },
       pair: { id: pair.id, scheduledAt: pair.scheduled_at, expiresAt: pair.expires_at },
-      partner: { displayName: other.display_name, personalisedAvailable: service.personalisedAvailable(p) },
+      partner: { displayName: other.display_name, personalisedAvailable: service.personalisedAvailable(p), joined: other.role === "A" || other.invite_claimed_at !== null },
       consent: { status: c.status, version: c.version },
       sessionsUsed: p.sessions_used,
       sessionCap: cfg.sessionCap,
     };
+    const locked = service.lockReason(p);
+    if (locked) body.practiceLocked = locked;
     res.json(body);
   });
 

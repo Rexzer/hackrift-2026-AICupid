@@ -87,10 +87,12 @@ export interface MeResponse {
   participant: { id: string; role: "A" | "B"; displayName: string };
   pair: { id: string; scheduledAt: number; expiresAt: number };
   /** All A ever learns about B's consent: personalised practice is available or not. */
-  partner: { displayName: string; personalisedAvailable: boolean };
+  partner: { displayName: string; personalisedAvailable: boolean; /** They have opened their invite (always true for the pair's creator). */ joined: boolean };
   consent: { status: ConsentStatus; version: number };
   sessionsUsed: number;
   sessionCap: number;
+  /** Set when this login can't start another practice: "age" (said they are under 18) or "conduct" (stopped twice). */
+  practiceLocked?: "age" | "conduct";
 }
 
 export type SessionMode = "generic" | "personalised";
@@ -141,6 +143,10 @@ export interface TurnResponse {
    * are under 18: the session ended and this login can't start another (AICupid is for adults).
    */
   conduct: "warning" | "stopped" | "support" | "age" | null;
+  /** Set when this line also locked the login: no more practices ("age" = under 18, "conduct" = a second stop). */
+  locked?: "age" | "conduct";
+  /** For a support pause: true when the session was given back (false when the same line broke a rule). */
+  givenBack?: boolean;
   /** Kinds of contact or ID detail removed from the user's line before it was kept or sent to the AI. */
   redacted?: string[];
 }

@@ -68,6 +68,10 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
   const [support, setSupport] = useState(false);
   /** The user said they are under 18: the server ended the date (AICupid is for adults). */
   const [ageStop, setAgeStop] = useState(false);
+  /** This line also closed practices for this login (a second stop, or under 18). */
+  const [lockedNow, setLockedNow] = useState<"age" | "conduct" | null>(null);
+  /** For a support pause: whether the session was given back (not when the same line broke a rule). */
+  const [givenBack, setGivenBack] = useState(true);
   /** Contact details the server left out of the user's last line. */
   const [privacyNote, setPrivacyNote] = useState<string | null>(null);
   const stoppedRef = useRef(false);
@@ -223,6 +227,8 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
       addTurn({ who: "match", text: reply, t: activeMs() });
       setReplySource(turn.source);
       if (turn.conduct === "warning") setConductWarning("warned");
+      if (turn.locked) setLockedNow(turn.locked);
+      if (turn.givenBack === false) setGivenBack(false);
       if (turn.conduct === "stopped") markStopped("conduct");
       else if (turn.conduct === "support" || turn.conduct === "age") markStopped(turn.conduct);
       else if (turn.redacted?.length)
@@ -236,6 +242,14 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
       // The stop reply was lost on the way (the server had already stopped the date): show it now.
       if (err instanceof ApiError && err.body.error === "session_ended" && err.body.reason) {
         markStopped(err.body.reason);
+        setPhase("ended");
+        return;
+      }
+      // Practices were closed for this login by a stop in another session.
+      if (err instanceof ApiError && (err.body.error === "practice_locked" || err.body.error === "age_restricted")) {
+        const why = err.body.error === "age_restricted" ? "age" : "conduct";
+        setLockedNow(why);
+        markStopped(why);
         setPhase("ended");
         return;
       }
@@ -265,8 +279,22 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
   }, [first.opener, say]);
 
   useEffect(() => {
-    const id = window.setInterval(() => setElapsed(Math.round(activeMs() / 1000)), 1000);
+    // The clock stops with the practice.
+    const id = window.setInterval(() => {
+      if (!stoppedRef.current) setElapsed(Math.round(activeMs() / 1000));
+    }, 1000);
     return () => window.clearInterval(id);
+  }, []);
+
+  // Reloading or leaving mid-practice loses it (and it still counts once a line was said): ask first.
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (stoppedRef.current || phaseRef.current === "ended" || !turnsRef.current.some((t) => t.who === "user")) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
   }, []);
 
   /** Tap the mic: interrupt her, or end your own turn now. */
@@ -565,7 +593,13 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
               </a>{" "}
               <span className="text-muted">({EMERGENCY_LINE.detail})</span>.
             </p>
-            <p className="text-muted">This practice is paused. It doesn't count as one of your sessions, and nothing you said was kept.</p>
+            <p className="text-muted">
+              {givenBack
+                ? "This practice is paused. It doesn't count as one of your sessions, and nothing you said was kept."
+                : `This practice is paused and nothing you said was kept. Because of something else in what was said, it counts as one of your ${sessionCap} sessions.`}
+              {lockedNow === "age" && " AICupid is for adults 18 and over, so this login can't start another practice."}
+              {lockedNow === "conduct" && " Practices are now closed for this login."}
+            </p>
             <button onClick={leaveStopped} className="ag-link text-[14px] font-semibold">
               Back to your pair
             </button>
@@ -575,7 +609,9 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
           <div className="ag-msg ag-frost space-y-2.5 rounded-[18px] px-3.5 py-3 text-left text-[14px] leading-[1.35]" role="alert">
             <div className="flex items-center gap-2.5">
               <ShieldIcon className="shrink-0 text-mint" />
-              <span className="flex-1">AICupid is for adults 18 and over, so this practice has ended and nothing said was kept.</span>
+              <span className="flex-1">
+                AICupid is for adults 18 and over, so this practice has ended and nothing said was kept. This login can't start another practice.
+              </span>
             </div>
             <button onClick={leaveStopped} className="ag-link text-[14px] font-semibold">
               Back to your pair
@@ -587,8 +623,9 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
             <div className="flex items-center gap-2.5">
               <ShieldIcon className="shrink-0 text-alert" />
               <span className="flex-1">
-                This practice was stopped because of what was said. It counts as one of your {sessionCap} sessions, and there is no feedback for it. Your next
-                practice starts on a warning, and a second stop ends practices for this login.
+                {lockedNow === "conduct"
+                  ? "This practice was stopped because of what was said. It was the second one stopped, so practices are now closed for this login. There is no feedback for it."
+                  : `This practice was stopped because of what was said. It counts as one of your ${sessionCap} sessions, and there is no feedback for it. Your next practice starts on a warning, and a second stop ends practices for this login.`}
               </span>
             </div>
             <button onClick={leaveStopped} className="ag-link text-[14px] font-semibold">

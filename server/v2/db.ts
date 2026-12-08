@@ -49,7 +49,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   started_at INTEGER NOT NULL,
   ended_at INTEGER,
   ended_reason TEXT,
-  counted INTEGER NOT NULL DEFAULT 1
+  counted INTEGER NOT NULL DEFAULT 1,
+  flags TEXT
 );
 CREATE TABLE IF NOT EXISTS turns (
   id TEXT PRIMARY KEY,
@@ -153,6 +154,8 @@ export interface SessionRow {
   ended_reason: string | null;
   /** 1 if this session used one of the participant's capped sessions. */
   counted: number;
+  /** Comma-separated lock signals from the line that ended it: "threat", "underage". */
+  flags: string | null;
 }
 export interface TurnRow {
   id: string;
@@ -203,6 +206,9 @@ export class Store {
     // Databases made before 9 Dec lack sessions.counted.
     const cols = this.db.prepare("PRAGMA table_info(sessions)").all() as { name: string }[];
     if (!cols.some((c) => c.name === "counted")) this.db.exec("ALTER TABLE sessions ADD COLUMN counted INTEGER NOT NULL DEFAULT 1");
+    // Lock signals on the session row (9 Dec): turns can be deleted when the other person's consent
+    // changes, so a lock must not live only in a turn's verdict.
+    if (!cols.some((c) => c.name === "flags")) this.db.exec("ALTER TABLE sessions ADD COLUMN flags TEXT");
   }
 
   close() {
@@ -211,6 +217,8 @@ export class Store {
 
   /** Runs fn in one transaction. node:sqlite is synchronous, so nothing interleaves inside it. */
   tx<T>(fn: () => T): T {
+    // Already inside a transaction (one store call made from another's tx): join it.
+    if (this.db.isTransaction) return fn();
     this.db.exec("BEGIN IMMEDIATE");
     try {
       const out = fn();
@@ -267,7 +275,11 @@ export class Store {
   }
 
   /** Spends the invite: returns B's new session token, or null if unknown or already claimed. */
-  claimInvite(invite: string, now: number): { participant: ParticipantRow; token: string } | null | "claimed" {
+  claimInvite(
+    invite: string,
+    now: number,
+    isExpired: (pairId: string) => boolean = () => false,
+  ): { participant: ParticipantRow; token: string } | null | "claimed" | "expired" {
     const h = hashSecret(invite);
     const row = this.get<ParticipantRow & { invite_claimed_at: number | null }>(
       `SELECT ${PARTICIPANT_COLS} FROM participants WHERE invite_hash = ?`,
@@ -275,6 +287,8 @@ export class Store {
     );
     if (!row) return null;
     if (row.invite_claimed_at !== null) return "claimed";
+    // Checked before claiming: an invite to a closed pair is not used up, and no token is made for it.
+    if (isExpired(row.pair_id)) return "expired";
     const token = newSecret();
     const res = this.run(
       "UPDATE participants SET invite_claimed_at = ?, token_hash = ? WHERE id = ? AND invite_claimed_at IS NULL",
@@ -358,12 +372,23 @@ export class Store {
    * sessions with this person end, and those sessions' turns (replies, nudges) are deleted.
    */
   changeConsent(participantId: string, status: ConsentStatus | null, now: number, reason: string) {
-    return this.tx(() => this.bumpAndPurge(participantId, status, now, reason));
+    return this.tx(() => {
+      // Saying the same thing again (granting when already granted) changes nothing, so it doesn't end
+      // the other person's practice or tell them anything.
+      if (status && this.consent(participantId).status === status) return this.consent(participantId);
+      return this.bumpAndPurge(participantId, status, now, reason);
+    });
   }
 
   /** Field edit, version bump and purge of derived data, all in one transaction. */
   replaceFieldsAndBump(participantId: string, fields: FieldInput[], now: number) {
     return this.tx(() => {
+      // Saving the details unchanged is not an edit: no bump, no purge.
+      const old = this.ownFields(participantId);
+      const same =
+        old.length === fields.length &&
+        old.every((o, i) => o.kind === fields[i].kind && o.value === fields[i].value && !!o.partner_practice === !!fields[i].partnerPractice && !!o.mutual_brief === !!fields[i].mutualBrief);
+      if (same) return this.consent(participantId);
       this.replaceFields(participantId, fields);
       return this.bumpAndPurge(participantId, null, now, "fields_changed");
     });
@@ -512,16 +537,24 @@ export class Store {
     return this.get<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE participant_id = ? AND ended_reason = ?", participantId, reason)!.n;
   }
 
+  /** Records a lock signal ("threat", "underage") on the session the line ended. Must run inside tx(). */
+  flagSession(sessionId: string, flags: string[]) {
+    if (flags.length) this.run("UPDATE sessions SET flags = ? WHERE id = ?", flags.join(","), sessionId);
+  }
+
   /**
-   * Sessions paused for support (distress) whose last line also carried another signal, recorded in
-   * the turn's verdict, e.g. '"underage":true' or '"alsoGuard":"threat"'. The verdict outlives the words.
+   * Sessions paused for support (distress) whose last line also carried a lock signal. Read from the
+   * session row, which outlives the turns; databases from before 9 Dec kept it only in the turn's
+   * verdict (e.g. '"underage":true'), which is still read.
    */
-  supportEndedWith(participantId: string, verdictFragment: string): number {
+  supportFlagged(participantId: string, flag: "threat" | "underage", oldVerdictFragment: string): number {
     return this.get<{ n: number }>(
       `SELECT COUNT(*) AS n FROM sessions s WHERE s.participant_id = ? AND s.ended_reason = 'support'
-         AND EXISTS (SELECT 1 FROM turns t WHERE t.session_id = s.id AND instr(t.rule_verdict, ?) > 0)`,
+         AND (instr(',' || COALESCE(s.flags, '') || ',', ?) > 0
+              OR EXISTS (SELECT 1 FROM turns t WHERE t.session_id = s.id AND instr(t.rule_verdict, ?) > 0))`,
       participantId,
-      verdictFragment,
+      `,${flag},`,
+      oldVerdictFragment,
     )!.n;
   }
 
@@ -647,7 +680,8 @@ export class Store {
 
   private bumpStat(col: StatCol, n: number, now: number) {
     if (!n) return;
-    const day = new Date(now).toISOString().slice(0, 10);
+    // A Singapore day (UTC+8), like `safety:report --since`.
+    const day = new Date(now + 8 * 3_600_000).toISOString().slice(0, 10);
     this.run(`INSERT INTO stats (day, ${col}) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET ${col} = ${col} + excluded.${col}`, day, n);
   }
 

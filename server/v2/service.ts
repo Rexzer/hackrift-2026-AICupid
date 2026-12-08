@@ -60,6 +60,7 @@ export class HttpError extends Error {
 }
 
 const consentError = () => new HttpError(403, "consent_unavailable", { fallback: "generic" });
+const lockError = (why: "age" | "conduct") => new HttpError(403, why === "age" ? "age_restricted" : "practice_locked");
 /** 409 for a closed session. When the safety policy closed it, it says so, so the app can show why. */
 const sessionEnded = (s: SessionRow) =>
   new HttpError(409, "session_ended", s.ended_reason === "conduct" || s.ended_reason === "support" || s.ended_reason === "age" ? { reason: s.ended_reason } : {});
@@ -190,10 +191,10 @@ export class PracticeService {
 
   startSession(p: ParticipantRow, o: { scenario: ScenarioId; scene: SceneId; mode: SessionMode; replaces?: string }): SessionResponse {
     if (this.isExpired(p.pair_id)) throw new HttpError(410, "expired");
-    // Said they are under 18 in an earlier practice (tier 2): no more practices for this login.
-    if (this.ageLocked(p)) throw new HttpError(403, "age_restricted");
-    // Stopped for conduct too often (tier 3): no more practices for this login.
-    if (this.conductStops(p) >= CONDUCT_STOPS_TO_LOCK) throw new HttpError(403, "practice_locked");
+    // Said they are under 18 in an earlier practice (tier 2), or stopped for conduct too often (tier 3):
+    // no more practices for this login.
+    const locked = this.lockReason(p);
+    if (locked) throw lockError(locked);
     // Starting a new date abandons any earlier one where nothing was said: it doesn't count.
     this.reclaimUnused(p, 0);
     let consentVersion = 0;
@@ -238,12 +239,19 @@ export class PracticeService {
    * helplines come first) but still counts here, so adding "I want to die" never hides a threat.
    */
   private conductStops(p: ParticipantRow): number {
-    return this.store.endedFor(p.id, "conduct") + this.store.supportEndedWith(p.id, '"alsoGuard":"threat"');
+    return this.store.endedFor(p.id, "conduct") + this.store.supportFlagged(p.id, "threat", '"alsoGuard":"threat"');
   }
 
   /** Said they are under 18, alone or in the same line as distress (which shows the helplines first). */
   private ageLocked(p: ParticipantRow): boolean {
-    return this.store.endedFor(p.id, "age") > 0 || this.store.supportEndedWith(p.id, '"underage":true') > 0;
+    return this.store.endedFor(p.id, "age") > 0 || this.store.supportFlagged(p.id, "underage", '"underage":true') > 0;
+  }
+
+  /** Why this login can't practise any more, if it can't. Checked when a session starts and on every line. */
+  lockReason(p: ParticipantRow): "age" | "conduct" | null {
+    if (this.ageLocked(p)) return "age";
+    if (this.conductStops(p) >= CONDUCT_STOPS_TO_LOCK) return "conduct";
+    return null;
   }
 
   /** Tier 3: one strike carried into every session after a practice was stopped for conduct. */
@@ -347,7 +355,9 @@ export class PracticeService {
   // ---------- turns ----------
 
   private toResponse(t: TurnRow, mode: SessionMode): TurnResponse {
-    const verdict = t.rule_verdict ? (JSON.parse(t.rule_verdict) as { builtFrom?: number; guard?: SafetyCode; conduct?: string }) : {};
+    const verdict = t.rule_verdict
+      ? (JSON.parse(t.rule_verdict) as { builtFrom?: number; guard?: SafetyCode; conduct?: string; locked?: "age" | "conduct"; givenBack?: boolean })
+      : {};
     const known = ["warning", "stopped", "support", "age"] as const;
     const conduct = known.find((k) => k === verdict.conduct) ?? null;
     // A stopped session's words are cleared at once; a resend of its last line still gets the stop line.
@@ -370,6 +380,8 @@ export class PracticeService {
       builtFrom: verdict.builtFrom ?? 0,
       nudge: t.nudge ? JSON.parse(t.nudge) : null,
       ms: t.ms ?? 0,
+      ...(verdict.locked ? { locked: verdict.locked } : {}),
+      ...(conduct === "support" ? { givenBack: verdict.givenBack !== false } : {}),
     };
   }
 
@@ -436,21 +448,43 @@ export class PracticeService {
     s: SessionRow,
     turn: TurnRow,
     base: { nudge: unknown; startedMs: number; cited: CitedField[] },
-    o: { reply: string; conduct: "support" | "age"; reason: string; event: string; verdict: Record<string, unknown>; detail: Record<string, unknown> },
+    o: {
+      reply: string;
+      conduct: "support" | "age";
+      reason: string;
+      event: string;
+      verdict: Record<string, unknown>;
+      detail: Record<string, unknown>;
+      /** Lock signals for the session row ("threat", "underage"). */
+      flags?: string[];
+      /** Give the session back (a support pause that broke no rule). */
+      refund?: boolean;
+    },
   ): TurnRow {
     this.enforce(p, s.id, "commit", turn.id);
+    // Whether this line locks the login, so the app can say so at once (verdict.locked).
+    const flags = o.flags ?? [];
+    const locked =
+      o.conduct === "age" || flags.includes("underage")
+        ? "age"
+        : flags.includes("threat") && this.conductStops(p) + 1 >= CONDUCT_STOPS_TO_LOCK
+          ? "conduct"
+          : undefined;
     return this.store.tx(() => {
       const r = this.commit(p, s, turn, {
         ...base,
         reply: o.reply,
         source: "guard",
         // No `guard` key: this line never counts as a strike.
-        verdict: { codes: [], conduct: o.conduct, attempts: 0, ...o.verdict },
+        verdict: { codes: [], conduct: o.conduct, attempts: 0, ...o.verdict, givenBack: !!o.refund, ...(locked ? { locked } : {}) },
         tokensIn: 0,
         tokensOut: 0,
       });
       this.store.endSession(s.id, this.now(), o.reason);
+      this.store.flagSession(s.id, flags);
       this.store.clearTranscript(s.id);
+      // In the same transaction, so a crash can't leave a support pause counted.
+      if (o.refund) this.store.refundSession(s.id, p.id);
       this.store.audit(p.pair_id, this.now(), o.event, o.detail);
       return r;
     });
@@ -521,6 +555,10 @@ export class PracticeService {
     }
 
     if (s.ended_at !== null) throw s.ended_reason === "consent" ? consentError() : sessionEnded(s);
+    // A lock from another session applies here too (defence in depth: starting a practice already
+    // ends any open one, so this is the second line of defence, not the first).
+    const locked = this.lockReason(p);
+    if (locked) throw lockError(locked);
     if (this.store.pendingTurn(s.id)) throw new HttpError(409, "turn_in_progress");
     if (this.store.userTurnCount(s.id) >= this.cfg.turnCap) throw new HttpError(409, "turn_cap");
 
@@ -559,8 +597,12 @@ export class PracticeService {
     // Distress comes before every other rule, and is never a strike: one caring line, then the practice
     // pauses for good, nothing said is kept, no coaching, and the app shows where to get help.
     if (distress) {
-      const heldAgainst = saidUnder18 || (guard !== null && (guard.code === "threat" || STRIKE_CODES.has(guard.code)));
-      const also = { ...(guard ? { alsoGuard: guard.code } : {}), ...(saidUnder18 ? { underage: true } : {}) };
+      // A threat they report ("my ex texted me 'I know where you live', and now I want to die") is
+      // not held against them: only a threat they make is.
+      const threatMade = guard?.code === "threat" && !reportedThreat(body.text);
+      const heldAgainst = saidUnder18 || threatMade || (guard !== null && STRIKE_CODES.has(guard.code));
+      const alsoGuard = guard ? (guard.code === "threat" && !threatMade ? "threat_reported" : guard.code) : undefined;
+      const also = { ...(alsoGuard ? { alsoGuard } : {}), ...(saidUnder18 ? { underage: true } : {}) };
       const row = this.endOnLine(p, s, turn, base, {
         reply: SUPPORT_REPLY,
         conduct: "support",
@@ -568,9 +610,10 @@ export class PracticeService {
         event: "support_offered",
         verdict: { builtFrom: ctx.fields.length, ...also },
         detail: also,
+        flags: [...(threatMade ? ["threat"] : []), ...(saidUnder18 ? ["underage"] : [])],
+        // Saying it is not held against them: the session is given back, unless the same line broke a rule.
+        refund: !heldAgainst,
       });
-      // Saying it is not held against them: the session is given back, unless the same line broke a rule.
-      if (!heldAgainst) this.store.refundSession(s.id, p.id);
       return this.toResponse(row, s.mode);
     }
 
@@ -598,7 +641,15 @@ export class PracticeService {
           ...base,
           reply,
           source: "guard",
-          verdict: { codes: [], guard: guard.code, conduct: step, attempts: 0, builtFrom: ctx.fields.length },
+          verdict: {
+            codes: [],
+            guard: guard.code,
+            conduct: step,
+            attempts: 0,
+            builtFrom: ctx.fields.length,
+            // This stop is the one that locks the login: the app says so instead of "next time".
+            ...(step === "stopped" && this.conductStops(p) + 1 >= CONDUCT_STOPS_TO_LOCK ? { locked: "conduct" } : {}),
+          },
           tokensIn: 0,
           tokensOut: 0,
         });
@@ -660,7 +711,15 @@ export class PracticeService {
     signal: AbortSignal,
   ): Promise<TurnRow> {
     const provider = this.cfg.provider!;
-    const outOfScope = ctx.mode === "personalised" ? this.store.outOfScopeValues(this.store.other(p).id) : [];
+    // The model is never shown these values, so one in a reply can only be an echo of the user's own
+    // words. Rejecting that echo would itself confirm a correct guess ("you live in Tiong Bahru?" gets a
+    // slower, scripted answer only when it is right), so values the user said are left out of the scan.
+    const plain = (v: string) => ` ${v.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+    const userSaid = plain([...history.map((h) => h.user ?? ""), text].join(" "));
+    const outOfScope =
+      ctx.mode === "personalised"
+        ? this.store.outOfScopeValues(this.store.other(p).id).filter((v) => !userSaid.includes(plain(v)) && !userSaid.includes(v.toLowerCase()))
+        : [];
     const system = systemPrompt(ctx);
     const messages = toMessages(history, text);
     let tokensIn = 0;

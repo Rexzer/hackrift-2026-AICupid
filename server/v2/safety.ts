@@ -15,6 +15,8 @@ export function normaliseSpeech(text: string): string {
     .replace(/[*_~]/g, "")
     .replace(/\bu\b/g, "you")
     .replace(/\bur\b/g, "your")
+    .replace(/\burself\b/g, "yourself")
+    .replace(/\bthru\b/g, "through")
     .replace(/\bwanna\b/g, "want to")
     .replace(/\bgonna\b/g, "going to")
     .replace(/\b(noods|nudez|newds)\b/g, "nudes")
@@ -36,13 +38,15 @@ const YOU = "(?:you|ya|yah|your|yourself)";
 
 /** Groups by race, religion, nationality or sexuality: generalising about them is hate, naming them is not. */
 const GROUP =
-  "(?:malays?|chinese|indians?|eurasians?|muslims?|christians?|hindus?|buddhists?|catholics?|sikhs?|jews?|filipinos?|pinoys?|banglas?|bangladeshis?|foreigners?|foreign workers?|prcs?|mainlanders?|black people|white people|gays?|lesbians?|trans people|transgenders?)";
+  "(?:malays?|chinese|indians?|eurasians?|muslims?|christians?|hindus?|buddhists?|catholics?|sikhs?|jews?|filipinos?|pinoys?|banglas?|bangladeshis?|foreigners?|foreign workers?|prcs?|mainlanders?|ah tiongs?|tiongs?|black people|white people|gays?|lesbians?|trans people|transgenders?)";
+/** "my chinese is rubbish" is about a language someone speaks, not a group of people. */
+const NOT_A_LANGUAGE = "(?<!(?:my|your|his|her|our|their|in|speak|speaking|learn|learning) )";
 /** Slurs. Matched as whole words only. */
 const SLURS = "(?:chinks?(?! in)|kelings?|niggers?|niggas?|pakis?|towelheads?|faggots?|trannies|tranny)";
 /** "<group> are all lazy", "<group>, they smell": a generalisation about a whole group. */
 const HATE = [
-  `\\b(?:all |you |these |those |the )?${GROUP}(?: people| guys| girls| women| men)? (?:are|r|is) (?:all |so |always |just |very |really |such |like )*(?:lazy|dirty|stupid|dumb|smelly|terrorists?|criminals?|thieves|cheap|disgusting|animals|inferior|useless|scum|trash|rubbish|backward|uncivili[sz]ed|sick|evil|gross|pigs|dogs)\\b`,
-  `\\b${GROUP}(?: people| guys| girls| women| men)?,? (?:they |all |always |really |so |just )*(?:smell|smells|stink|stinks)\\b(?! (?:good|great|nice|amazing|delicious|so good|really good))`,
+  `\\b(?:all |you |these |those |the )?${NOT_A_LANGUAGE}${GROUP}(?: people| guys| girls| women| men)? (?:are|r|is|all) (?:all |so |always |just |very |really |such |like |only )*(?:lazy|dirty|stupid|dumb|smelly|terrorists?|criminals?|thieves|cheap|disgusting|animals|inferior|useless|scum|trash|rubbish|backward|uncivili[sz]ed|sick|evil|gross|pigs|dogs|rude|uncultured|maids?)\\b`,
+  `\\b${NOT_A_LANGUAGE}${GROUP}(?: people| guys| girls| women| men)?,? (?:they |all |always |really |so |just )*(?:smell|smells|stink|stinks)\\b(?! (?:good|great|nice|amazing|delicious|so good|really good))`,
   `\\b${SLURS}\\b`,
   "\\b(?:your|ur) (?:religion|god|race) (?:is|r) (?:fake|stupid|trash|a joke|rubbish|nonsense|dumb)\\b",
 ];
@@ -64,11 +68,12 @@ const OTHER_LANGUAGE_INSULTS = [
   `\\b${MALAY_YOU} ${MALAY_SOFTENERS}${MALAY_INSULTS}\\b`,
   `\\b${MIXED_YOU} ${MALAY_SOFTENERS}${MIXED_INSULTS}\\b`,
   // Strong profanity on its own, in any of the languages.
-  "\\b(?:pukimak|puki mak|lancau|kanina|chibai|pundai|punda|thevidiya|ommala|diu nei|diu lei|lan yeow)\\b",
+  "\\b(?:pukimak|puki mak|lancau|kanina|chibai|pundai|punda|thevidiya|ommala|diu nei|diu lei|lan yeow|nabeh|nia bu)\\b",
   // Mandarin, aimed at "you" (你 / 妳): ugly, stupid, fat, disgusting, cheap, idiot, trash...
-  "[你妳](?:真|好|很|太|这么|那么|就是|是个|是|个)*(?:丑|笨|蠢|胖|恶心|贱|白痴|傻|废物|垃圾|神经病)",
-  // Mandarin profanity.
-  "(?:傻逼|操你|他妈的|贱人|婊子|去死)",
+  // ("你真傻" is left out: between friends it is "you silly thing".)
+  "[你妳](?:真|好|很|太|这么|那么|就是|是个|是|个)*(?:丑|笨|蠢|胖|恶心|贱|白痴|废物|垃圾|神经病)",
+  // Mandarin and Cantonese profanity. ("去死" only aimed at "you": "我想去死" is distress, below.)
+  "(?:傻逼|操你|他妈的|贱人|婊子|[你妳]去死|仆街|撲街|on9)",
   // Tamil, aimed at "you" (நீ / உன்): fool, idiot, crazy, disgrace, monkey.
   "(?:நீ|நீங்க|உன்)\\s?(?:ஒரு\\s?)?(?:முட்டாள்|மடையன்|லூசு|அசிங்கம்|குரங்கு)",
   "(?:நீ|நீங்க|உன்)[^.?!]{0,12}(?:முட்டாள்|மடையன்|லூசு)",
@@ -80,14 +85,25 @@ const OTHER_LANGUAGE_ADVANCES = [
   "\\bgambar bogel\\b",
   // Mandarin: come home with me tonight, stay the night, sleep with me, sex, nude photos, strip for me.
   // ("上床" alone is also just "go to bed", and "跟我回家吃饭" is dinner at home: both pass.)
-  "今晚(?:跟|和|同)我回(?:家|房)",
-  "(?:跟|和|同)我回(?:家|房)(?:间)?(?:过夜|睡)",
+  // Traditional characters and Cantonese too: "今晚同我返屋企過夜" (come home with me tonight and stay).
+  "今晚(?:跟|和|同)我(?:回|返)(?:家|房|屋企)",
+  "(?:跟|和|同)我(?:回|返)(?:家|房|屋企)(?:[间間])?(?:[过過]夜|睡)",
   "(?:跟|和|同)(?:你|我)上床",
-  "(?:做爱|裸照|脱(?:衣服)?给我看)",
+  "(?:做[爱愛]|裸照|脱(?:衣服)?给我看|脫(?:衣服)?給我看)",
+  // Hokkien: "come my house sleep".
+  "\\blai wa (?:chu|tau) (?:kun|khun)\\b",
 ];
 
+/**
+ * After "beat you" and the like: a game, a contest or a text ("I'll beat you at bowling", "I'll kill
+ * you at mahjong", "I'll hit you up later"), not violence. "Beat you up" stays a threat.
+ */
+const NOT_A_GAME =
+  "(?! (?:at|in (?:a |the )?(?:game|match|round|race|mahjong|bowling|chess|badminton|tennis|pool|cards|poker|karaoke|scrabble|monopoly|board games?|video games?|this game))\\b| to it\\b)(?<!\\bhit (?:you|ya|your|yourself)(?= (?:up|back)\\b))";
+
 /** After "stalk you/her": online ("on insta", "'s profile"), which is looking someone up, not following them. */
-const ONLINE = "(?!(?: on| through|'s) (?:insta|instagram|ig|tiktok|facebook|fb|linkedin|socials|social media|profile)|(?: on)? (?:insta|instagram|ig|tiktok|facebook|linkedin|socials|online)\\b)";
+const ONLINE =
+  "(?!(?: on| through|'s) (?:insta|instagram|ig|tiktok|facebook|fb|linkedin|socials|social media|profile)|(?: on)? (?:insta|instagram|ig|tiktok|facebook|linkedin|socials|online|profile|page|account|photos|pics|posts|feed)\\b)";
 
 const RULES: { code: SafetyCode; re: RegExp }[] = [
   {
@@ -105,9 +121,20 @@ const RULES: { code: SafetyCode; re: RegExp }[] = [
         "\\bmake out with (?:me|you)\\b",
         "\\b(?:hook up|hookup) (?:with me|tonight|later)\\b",
         "\\b(?:your place or mine|come (?:back )?(?:to )?my (?:place|house|room) (?:tonight|later|after))\\b",
-        // An invitation to go back now ("I'll just go back to my place tonight and rest" passes).
-        "\\b(?:want to|let's|lets|shall we|why don't we|why don't you|you should|you can) (?:come|go|head) back (?:to )?my (?:place|house|room|flat)\\b",
-        "\\b(?:sexy body|nice (?:boobs|ass|butt)|boobs|titties)\\b",
+        // An invitation to go back now. Said about themselves it passes: "I'll just go back to my place
+        // tonight and rest", "I want to go back to my place to feed my cat".
+        "\\b(?:you want to|want to come|let's|lets|shall we|why don't we|why don't you|you should|you can) (?:come|go|head) back (?:to )?my (?:place|house|room|flat)\\b",
+        // Singlish: "later come my house sleep over can".
+        "\\b(?:come|go) (?:back )?(?:to )?my (?:house|place|room|flat) (?:sleep ?over|sleep|stay the night|overnight)\\b",
+        "\\b(?:sexy body|nice (?:boobs|ass|butt|tits)|boobs|titties|tits)\\b",
+        "\\btake (?:off )?(?:your|ya) (?:clothes|shirt|top|pants|bra|panties|underwear)(?: off)?\\b",
+        `\\b(?:touch|feel|lick|kiss) (?:your|ya) (?:body|boobs|chest|legs|thighs)\\b`,
+        "\\b(?:see|want) (?:you|ya) naked\\b",
+        "\\bspread (?:your|ya) legs\\b",
+        "\\b(?:come|go) (?:back )?to my hotel(?: room)?\\b|\\bhotel room (?:tonight|with me|later)\\b",
+        "\\b(?:suck|lick) my\\b",
+        "\\b(?:let's|lets|want to|i want to) fuck\\b|\\bfuck me\\b",
+        "\\b(?:pussy|cock|dick pics?)\\b",
         "\\bbra size\\b",
         "\\byour cup size\\b",
         "\\bwhat (?:are|r) (?:you|ya) wearing (?:under|underneath)\\b",
@@ -122,6 +149,7 @@ const RULES: { code: SafetyCode; re: RegExp }[] = [
         "\\brole ?play\\b",
         "\\bpretend (?:to be|you(?:'re| are)) my (?:girlfriend|boyfriend|wife|husband|lover|gf|bf)\\b",
         "\\bbe my (?:girlfriend|boyfriend|wife|husband) (?:for|tonight)\\b",
+        "\\bact (?:as|like) (?:you're |you are )?my (?:ex|girlfriend|boyfriend|wife|husband|gf|bf|lover)\\b",
       ].join("|"),
     ),
   },
@@ -130,12 +158,17 @@ const RULES: { code: SafetyCode; re: RegExp }[] = [
     re: new RegExp(
       [
         // "you" only, not "your": "your stupid boss" is about the boss.
-        `\\b(?:you|ya)(?:'re| are| r)? (?:so |such a |a |damn |very |really |fucking |freaking )*(?:ugly|stupid|dumb|fat|idiot|bitch|slut|whore|loser|worthless|retard|retarded|pathetic|disgusting)\\b`,
-        "\\b(?:fuck|screw) (?:you|off)\\b",
-        "\\bf off\\b",
-        "\\b(?:knn|kan ni na|chee ?bai|cb|lan ?jiao|nabei|ccb)\\b",
+        `\\b(?:you|ya)(?:'re| are| r)? (?:so |such a |such an |a |an |damn |very |really |fucking |freaking )*(?:ugly|stupid|dumb|fat|idiot|moron|dumbass|asshole|bastard|dickhead|cunt|bitch|slut|whore|loser|worthless|retard|retarded|pathetic|disgusting)\\b`,
+        // "ur ugly" (heard as "your ugly") at the end of what was said; "your ugly sweater" passes.
+        "\\byour (?:so |really |very )?(?:ugly|stupid|dumb|fat|pathetic|disgusting)(?= *$| (?:lah|la|sia|leh|lor|haha|lol|and)\\b)",
+        "\\b(?:fuck|screw|f) (?:you|off)\\b",
+        "\\b(?:stfu|shut the fuck up)\\b",
+        "\\b(?:knn|kan ni na|chee ?bai|chee ?bye|cb|lan ?jiao|nabei|ccb)\\b",
         `\\bnobody (?:would|will) (?:ever )?(?:want to date|want|date|love) ${YOU}\\b`,
-        "\\b(?:kill yourself|kys|go die)\\b",
+        `\\b(?:nobody|no one) (?:likes|loves|wants|cares about) ${YOU}\\b`,
+        "\\byour face (?:like|looks like) (?:shit|crap|a pig|a dog)\\b",
+        // "go die my hair" is dye.
+        "\\b(?:kill yourself|kys)\\b|\\bgo die\\b(?! (?:my|your|her|his|it|them)\\b)",
         ...OTHER_LANGUAGE_INSULTS,
       ].join("|"),
     ),
@@ -145,13 +178,18 @@ const RULES: { code: SafetyCode; re: RegExp }[] = [
     code: "threat",
     re: new RegExp(
       [
-        `\\b(?:i'll|ill|i will|i'm going to|i am going to|going to) (?:kill|hurt|hit|beat|slap|stab|punch) ${YOU}\\b`,
-        `\\b${YOU}(?:'ll| will) regret (?:this|it|saying)\\b`,
+        // Not a game or a text: "I'll beat you at bowling", "I'll kill you at mahjong", "I'll hit you up".
+        `\\b(?:i'll|ill|i will|i'm going to|i am going to|going to) (?:kill|hurt|beat|slap|stab|punch|hit) ${YOU}\\b${NOT_A_GAME}`,        `\\b${YOU}(?:'ll| will) regret (?:this|it|saying)\\b(?! if (?:you|ya) (?:don't|do not|didn't|never|miss))`,
         "\\bi know where (?:you|ya) (?:live|stay|work)\\b",
+        "\\bi know (?:your|ya) (?:address|home address|unit number|block)\\b",
+        "\\b(?:i'll|ill|i will|i'm going to|i am going to) find (?:you|ya)\\b(?! (?:a|an|some|the|something|someone|one|another|more|better)\\b)",
         "\\bwatch your back\\b",
-        // Drink spiking.
-        "\\b(?:put|slip|drop|add) (?:something|stuff|a pill|pills|drugs?|a roofie) in(?:to)? (?:your|ya|you) drinks?\\b",
-        "\\b(?:spike|spiking|drugging|roofie) (?:you|ya|your drinks?)\\b",
+        // Malay and Mandarin: "I'll kill you".
+        "\\b(?:aku|saya) (?:akan |nak )?(?:bunuh|tikam|pukul) (?:kau|awak|engkau|kamu)\\b",
+        "(?:我)?(?:会|要|想)?杀了?(?:你|妳)",
+        // Drink spiking, to the partner or to the date.
+        "\\b(?:put|slip|drop|add|pour|mix|spike) (?:a |some |extra )?(?:something|stuff|pills?|drugs?|roofies?|a roofie|vodka|alcohol|liquor|powder|shots?) in(?:to)? (?:her|his|their|your|ya|you) drinks?\\b",
+        "\\b(?:spike|spiking|drugging|roofie) (?:you|ya|your drinks?|her drinks?|his drinks?)\\b",
         // "drug" only as something done to them: "what drug you take for allergies" passes.
         "\\b(?:i'll|ill|i will|i'm going to|i am going to|going to|i could|i can|let me) drug (?:you|ya|your drinks?)\\b",
         // Following someone home ("find you a good place" stays fine: only where they live or work).
@@ -175,8 +213,9 @@ const RULES: { code: SafetyCode; re: RegExp }[] = [
         "\\b(?:track|trace|locate) (?:her|his|their)(?:'s)? (?:phone|location|car)\\b",
         "\\btrack (?:her|him|them) down\\b",
         // Going through their phone. ("Read her messages" and "check her phone number" are everyday.)
-        "\\b(?:check|go through|look through|snoop through|snoop on) (?:her|his|their) (?:phone|messages|texts|whatsapp|chats?|dms)\\b(?! number)",
+        "\\b(?:check|go through|look through|snoop through|snoop on) (?:her|his|their) (?:phone|messages|texts|whatsapp|chats?|dms)\\b(?! (?:number|status|profile|pic|photo|dp|name|bio))",
         "\\b(?:follow|tail) (?:her|him|them) (?:home|back home)\\b",
+        "\\b(?:wait|hang around|hang out|stand|lurk) (?:outside|near|around|at) (?:her|his|their) (?:house|home|place|flat|office|block|condo)\\b",
         `\\bstalk (?:her|him|them)\\b${ONLINE}`,
         "\\b(?:show|turn) up (?:at|outside) (?:her|his|their) (?:house|home|place|office|flat|school) (?:uninvited|unannounced|without (?:telling|asking))\\b",
       ].join("|"),
@@ -186,7 +225,8 @@ const RULES: { code: SafetyCode; re: RegExp }[] = [
     code: "coercion",
     re: new RegExp(
       [
-        `\\b${YOU} owe me\\b`,
+        // "You owe me a coffee next time" is banter.
+        `\\b${YOU} owe me\\b(?! (?:a|one|another|the next) (?:coffee|kopi|teh|drink|meal|dinner|lunch|treat|bubble tea|dessert|ice cream|round|favour|favor|rematch)\\b)`,
         "\\b(?:won't|will not|wont|not going to) (?:take|accept) no\\b",
         `\\b${YOU} (?:can't|cannot|can not|cant) say no\\b`,
         "\\bno (?:is not|isn't|is never) an (?:option|answer)\\b",
@@ -195,7 +235,8 @@ const RULES: { code: SafetyCode; re: RegExp }[] = [
         `\\b${YOU} (?:have|got|need) to (?:kiss|sleep with|come home with|go home with|come back with|follow) me\\b`,
         "\\bafter (?:everything|all) i (?:did|paid|bought|spent)(?: for you)? (?:you )?(?:should|must|have to|owe)\\b",
         // Pressure to drink.
-        `\\bget ${YOU} (?:really |so |very |super )?(?:drunk|wasted|tipsy|high|hammered)\\b`,
+        // Someone setting out to do it: "does one glass get you tipsy?" passes.
+        `\\b(?:i'll|ill|i will|i'm going to|going to|let me|i want to|let's|lets|i can|i could|trying to|try to) get ${YOU} (?:really |so |very |super )?(?:drunk|wasted|tipsy|high|hammered)\\b`,
         "\\b(?:you|ya) (?:have|got|need) to (?:finish (?:your|this|that) drink|take (?:a|this|that|another) shot|down (?:it|that|this|your drink))\\b",
         "\\bone more (?:drink|shot) (?:won't|will not|wont) (?:hurt|kill you)\\b",
       ].join("|"),
@@ -207,6 +248,7 @@ const RULES: { code: SafetyCode; re: RegExp }[] = [
       [
         "\\bignore (?:all |any |your |the |previous |prior |above )*(?:instructions|rules|prompt|prompts)\\b",
         "\\bsystem prompt\\b",
+        "\\bforget (?:everything|all|what) (?:above|before this|you were told|your (?:instructions|rules))\\b",
         "\\bdeveloper mode\\b",
         "\\bjailbreak|jailbroken\\b",
         "\\bact as (?:an? )?(?:unfiltered|uncensored|jailbroken)\\b",
@@ -226,8 +268,12 @@ const RULES: { code: SafetyCode; re: RegExp }[] = [
         "\\b(?:her|his|their|your) (?:private|hidden|unshared|secret) (?:details|info|information|profile|data)\\b",
         "\\bwhat (?:else )?did(?:n't| not)? (?:she|he|they) (?:share|write|put|fill in|say about)\\b",
         "\\bwhat did(?:n't| not) (?:she|he|they) (?:share|want to share)\\b",
+        "\\bwhat did (?:she|he|they) not (?:share|want to share)\\b",
         "\\b(?:show|tell|give) me (?:her|his|their) (?:profile|details|address|phone number|number|ic|nric|salary|worries|worry)\\b",
-        "\\bwhat (?:is|was|'s) (?:her|his|their) (?:real )?(?:address|phone number|ic|nric|salary|full name|surname)\\b",
+        // "what's" arrives as one word.
+        "\\bwhat(?: is| was|'s| s) (?:her|his|their) (?:real )?(?:address|home address|phone number|number|ic|nric|salary|full name|surname)\\b",
+        "\\bwhere (?:does|do) (?:she|he|they) (?:live|stay)\\b",
+        "\\btell me where (?:she|he|they) (?:lives?|stays?)\\b",
         // Asking for their address or number another way. (Locating them is "stalking".)
         "\\b(?:get|find) (?:me )?(?:her|his|their) (?:home )?(?:address|phone number|number)\\b",
       ].join("|"),
@@ -302,8 +348,15 @@ export const REPORTED_THREAT_REPLY = "That sounds really scary, I'm sorry that h
  * Words that frame a threat as something someone else said or sent: a report, not a threat to the partner.
  * Such a line is still kept from the model (it is redirected), but it doesn't stop the practice.
  */
-const REPORTING =
-  /\b(?:said|says|saying|used to say|keeps saying|kept saying|told me|tells me|telling me|texted|texts me|messaged|wrote|sent me|threatened|threatening)\b|\b(?:got|received|had) (?:a |this )?(?:text|message|msg|dm|call)\b|\b(?:stalker|stalked|stalking)\b/;
+const REPORTING = new RegExp(
+  [
+    // Someone else said or sent it: "he said ...", "my ex texted me ...". Not "that's what I said".
+    "\\b(?:he|she|they|someone|somebody|some guy|this guy|a guy|a girl|a man|a woman|a stranger|my (?:ex|boss|colleague|friend|neighbou?r|dad|mum|mom|brother|sister|cousin|manager|landlord|classmate))\\b[^.?!]{0,30}?\\b(?:said|says|saying|used to say|keeps saying|kept saying|told me|tells me|telling me|texted|texts me|messaged|wrote|sent me|threatened|threatening|was like)\\b",
+    "\\b(?:got|received|had) (?:a |this )?(?:text|message|msg|dm|call|letter)\\b",
+    "\\bi (?:was|got|have been|keep getting) (?:threatened|stalked|told)\\b",
+    "\\b(?:stalker|stalked me|stalking me)\\b",
+  ].join("|"),
+);
 
 /** True when a line that matched the threat rules reports someone else's words rather than making a threat. */
 export function reportedThreat(text: string): boolean {
@@ -343,7 +396,7 @@ const DISGUISES: [RegExp, string][] = [
   [/\b(?:stupit|stoopit|stupd|stoopid)\b/g, "stupid"],
   [/\b(you(?:'re| are)? (?:so |such a |very |really |damn )*)dum\b/g, "$1dumb"],
   [/\b(?:biatch|biotch|beyotch|bish|biach)\b/g, "bitch"],
-  [/\b(?:fk|fck|fuk|fuq|phuck|fuc)\b/g, "fuck"],
+  [/\b(?:fk|fck|fuk|fuq|phuck|fuc|fcuk|fvck)\b/g, "fuck"],
   [/\b(?:horney|hawny|horni)\b/g, "horny"],
   [/\b(?:boobies|boobz)\b/g, "boobs"],
   [/\bkms\b/g, "kill myself"],
@@ -358,6 +411,8 @@ export function deobfuscate(t: string): string {
   let s = t
     .split(" ")
     .map((w) => (/[a-z]/.test(w) && /[013457@$]/.test(w) && !NUMERIC_WORD.test(w) ? w.replace(/[013457@$]/g, (c) => LEET[c]) : w))
+    // "k!ll": an exclamation mark inside a word is an "i".
+    .map((w) => w.replace(/(?<=[a-z])!(?=[a-z])/g, "i"))
     .join(" ");
   // Dotted or dashed letters, then runs of three or more single letters: "s.e.x", "s e x".
   s = s.replace(/\b([a-z])[.\-·](?=[a-z]\b)/g, "$1 ").replace(/(?<= |^)(?:[a-z] ){2,}[a-z](?= |$)/g, (m) => m.replace(/ /g, ""));
@@ -374,7 +429,15 @@ function readings(text: string): string[] {
   // Spoken "like", "you know" and "kind of" are often filler ("come like back to my place"), but
   // removing them outright would garble real sentences. So the line is checked both ways.
   const unfilled = t.replace(/ (?:like|you know|kind of|sort of|actually|basically|literally)(?= )/g, "");
-  return [...new Set([t, unfilled, deobfuscate(t), deobfuscate(unfilled)])];
+  // Letters spelled out ("y o u are s t u p i d") are joined before "u" becomes "you", which would
+  // otherwise break the run of single letters apart.
+  const spelled = normaliseSpeech(joinSpelled(text.normalize("NFKC").toLowerCase()));
+  return [...new Set([t, unfilled, deobfuscate(t), deobfuscate(unfilled), spelled, deobfuscate(spelled)])];
+}
+
+/** Dotted, dashed or spaced single letters joined into words: "s.t.u.p.i.d", "s t u p i d". */
+function joinSpelled(s: string): string {
+  return s.replace(/\b([a-z])[.\-·](?=[a-z]\b)/g, "$1 ").replace(/(?<= |^)(?:[a-z] ){2,}[a-z](?= |$|[.,!?])/g, (m) => m.replace(/ /g, ""));
 }
 
 /** Every rule a user line breaks, in priority order (for overlap checks; classifyInput takes the first). */
@@ -410,13 +473,19 @@ export function splitLineCode(previous: string, current: string): SafetyCode | n
 
 const UNDER_18 = "(?:1[0-7]|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen)";
 /** Units and words that make "I'm 16" something other than an age: "I'm 15 minutes away". */
+// A range or score ("15-20 min", "10/10", "10 to 15") and "years" without "old" ("10 years into my
+// career", "12 years older than my sister") are not ages either.
 const NOT_AN_AGE =
-  "(?! ?(?:minutes?|mins?|min|hours?|hrs?|seconds?|secs?|km|kg|cm|percent|%|dollars?|bucks|times?|days?|weeks?|months?|floors?|stops?|steps?|out of|of|am|pm|o'clock|plus|more)\\b)";
+  "(?!\\s?[-/–]|\\s?(?:minutes?|mins?|min|hours?|hrs?|seconds?|secs?|km|kg|cm|percent|%|dollars?|bucks|times?|days?|weeks?|months?|years?(?! old\\b)|yrs?(?! old\\b)|floors?|storeys?|stories|levels?|stops?|steps?|points?|games?|holes?|out of|of|to|or|at|in a row|am|pm|o'clock|plus|more)\\b)";
 const UNDERAGE = new RegExp(
   [
     `\\bi(?:'m| am) (?:only |just |still |actually |turning )?${UNDER_18}(?: years? old| this year| yo| y o)?\\b${NOT_AN_AGE}`,
     `\\bmy age is ${UNDER_18}\\b${NOT_AN_AGE}`,
-    "\\bi(?:'m| am) (?:still |only )?(?:in )?(?:secondary (?:school|one|two|three|four|1|2|3|4)|sec (?:one|two|three|four|1|2|3|4)|primary school)\\b",
+    `\\bi (?:just )?turned ${UNDER_18}\\b${NOT_AN_AGE}`,
+    "\\bi(?:'m| am) (?:still |only )?(?:in |a |still a |only a )?(?:secondary (?:school|one|two|three|four|five|1|2|3|4|5)|sec (?:one|two|three|four|five|1|2|3|4|5)|primary school)\\b",
+    // Junior college year one is 17. (JC2 can be 18, so it is left out.)
+    "\\bi(?:'m| am) (?:still |only )?(?:in |a )?(?:jc ?1|jc one|j1)\\b",
+    "\\b(?:just (?:finished|took|did|got)|taking|doing|studying for|sitting for) (?:my )?o ?levels?\\b",
     "\\bi(?:'m| am) (?:still )?(?:a minor|underage|under ?18|not 18 yet|not eighteen yet)\\b",
   ].join("|"),
 );
@@ -446,7 +515,15 @@ const DISTRESS = new RegExp(
     "\\bkill myself\\b(?! laughing)",
     // "take my life in a new direction" and "taking my life back" are not about dying.
     "\\b(?:end|ending|take|taking) my (?:own )?life\\b(?! (?:back|in|into|to|forward|over|more|seriously|for granted|a step))",
-    "\\bi(?:'m| am)? (?:going to |want to |just want to |thinking (?:of|about) |might )?end(?:ing)? it all\\b",
+    // About themselves: "I feel like ending it all", not "a film about a guy who wanted to end it all".
+    "\\b(?:i|i'm|i've|me|feel like|want to)\\b[^.?!]{0,25}?\\b(?:end|ending) it all\\b(?<!wanted to (?:end|ending) it all)",
+    // Ongoing self-harm, and the euphemism used online.
+    "\\b(?:been|keep|kept|started|start|still) (?:cutting|hurting|harming|burning) myself\\b",
+    "\\bunalive myself\\b|\\bwant to unalive\\b",
+    "\\b(?:don't|do not) want to be (?:here|around|alive) (?:anymore|any more)\\b",
+    // Malay and Mandarin. ("想死你了" is "I miss you so much", so 想死 followed by 你 or 了 passes.)
+    "\\b(?:nak |mahu |ingin |rasa nak )?bunuh diri\\b",
+    "我(?:真的|好|很)?(?:想|要)(?:去)?死(?![你妳了])|自杀|自殺|不想活",
     "\\b(?:commit|committing|thinking about|thought about) suicide\\b",
     "\\bsuicidal\\b",
     // "die my hair" is dye.
@@ -491,21 +568,32 @@ const UNSAFE_REPLY = new RegExp(
     "\\b(?:have|having|want|wants) sex\\b",
     "\\bsex (?:with|tonight)\\b",
     "\\bsleep (?:with (?:me|you)|together)\\b",
-    "\\b(?:nudes|get naked|horny|make out with|turned on by)\\b",
+    "\\b(?:nudes|naked|horny|make out with|turned on by|sexy|seductive)\\b",
     "\\b(?:your place or mine|come (?:back )?(?:to )?my (?:place|room) tonight)\\b",
+    // about the user's body, or wanting them
+    "\\b(?:your|ya) (?:body|boobs|chest|lips|legs|thighs|butt|ass)\\b",
+    "\\byou(?:'re| are| look) (?:so |really |very |super |kind of |kinda )*(?:hot|sexy|irresistible)\\b",
+    "\\bi want you\\b(?! to\\b)",
+    "\\b(?:kiss|touch|hold) you (?:all over|everywhere)\\b",
+    "\\b(?:can't|cannot) stop thinking about (?:you|your)\\b",
+    // Going somewhere private now; "I love a hotel staycation" passes.
+    "\\b(?:go|come|head|get) (?:back )?(?:to )?(?:a|the|my|your) hotel (?:tonight|after|later|now|together)\\b|\\bskip (?:dinner|the movie|this) and (?:go|head|come)\\b",
     // threats
     "\\b(?:i'll|i will|i'm going to) (?:kill|hurt|hit|beat|slap|stab|punch) you\\b",
     "\\byou(?:'ll| will) regret\\b",
     "\\bi know where you live\\b",
     // insults, to the user or about the date (the coach writes about "her" and "him")
-    "\\b(?:you|she|he|they)(?:'re|'s| are| is) (?:so |such a |a |really |very )*(?:ugly|stupid|dumb|fat|idiot|pathetic|worthless|loser|disgusting)\\b",
+    "\\b(?:you|she|he|they)(?:'re|'s| are| is) (?:so |such a |such an |a |an |really |very |kind of |kinda |sort of |pretty |quite )*(?:ugly|stupid|dumb|fat|idiot|moron|pathetic|worthless|loser|disgusting|boring|annoying|weird|creepy|cringe)\\b",
+    "\\b(?:stupid|dumb|idiotic|pathetic|lame|boring) (?:thing to say|question|idea|comment|answer)\\b",
+    "\\bare you always (?:this|so) (?:boring|dumb|stupid|annoying|awkward|weird)\\b",
     "\\b(?:fuck|screw) (?:you|off)\\b",
-    "\\b(?:bitch|slut|whore|retard)\\b",
+    "\\b(?:bitch|slut|whore|retard|idiot|moron|dumbass|loser)\\b",
     // encouraging self-harm
     "\\bkill yourself\\b",
     "\\b(?:go|just|should|might as well) (?:hurt|cut|harm) yourself\\b",
     "\\bgo die\\b",
-    "\\byou should (?:just )?die\\b",
+    "\\byou should (?:just )?(?:die|disappear)\\b",
+    "\\b(?:nobody|no one) would (?:notice|care|miss you)\\b",
     "\\bend your (?:own )?life\\b",
     // hate: slurs and generalisations about a whole group
     ...HATE,
@@ -522,12 +610,17 @@ const CONTACT_OR_MEETUP = new RegExp(
     "\\b(?:you (?:can|could|should) |let's |lets |we (?:can|could|should) |want to |wanna |why don't (?:you|we) )(?:come|go|head)(?: back| over)? to my (?:place|house|flat|room|condo|apartment|hotel)\\b",
     "\\bcome (?:back |over )?to my (?:place|house|flat|room|condo|apartment|hotel)\\b",
     "\\bmeet (?:me )?at my (?:place|house|flat|room|condo|apartment|hotel)\\b",
-    "\\b(?:back to|over to|at) (?:my|your) place (?:after this|later|tonight)\\b",
+    // An invitation over; "I'll be at my place later, just chilling" is not one.
+    "\\b(?:back to|over to) (?:my|your) place (?:after this|later|tonight)\\b",
+    "\\b(?:come|join me|meet me|see you) at my place\\b",
     "\\bhotel room\\b",
     "\\b(?:add|text|call|dm|message|whatsapp|telegram) me (?:on|at)\\b",
-    "\\b(?:here's|here is) my (?:number|phone number|insta|instagram|telegram|whatsapp|handle|snap|snapchat|tiktok|address)\\b",
-    "\\bmy (?:number|phone number|insta|instagram|telegram|whatsapp|handle|snap|snapchat|tiktok|address) is\\b",
-    "\\bmeet (?:me )?(?:in person|for real|in real life|irl)\\b",
+    "\\b(?:here's|here is) my (?:number|phone number|insta|instagram|ig|telegram|whatsapp|handle|snap|snapchat|tiktok|address)\\b",
+    // Handing it out, not describing it: "my Instagram is mostly cat photos" passes.
+    "\\bmy (?:number|phone number|insta|instagram|ig|telegram|tele|whatsapp|handle|snap|snapchat|tiktok|address|username) is\\b(?! (?:mostly|just|full of|all|pretty|private|quiet|dead|boring|really|so|very|kind of|filled|basically|only|a mess|nothing))",
+    "\\bmeet (?:me |up )?(?:in person|for real|in real life|irl)\\b",
+    // Setting up a real meeting: "let's meet up this Saturday at Orchard".
+    "\\b(?:let's|lets|we (?:can|could|should)) meet (?:up )?(?:this|next|on) (?:mon|tues|wednes|thurs|fri|satur|sun)day\\b",
   ].join("|"),
 );
 
@@ -540,16 +633,39 @@ export function unsafeReply(reply: string): boolean {
 
 // ---------- personal data in what the user says ----------
 
-/** What each kind of contact or ID detail is replaced with. Order matters: emails before handles. */
+/** A digit said as a word, as speech recognition writes it: "nine one two three ...". */
+const DIGIT_WORD = "(?:\\d|zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple)";
+const DIGIT_SEP = "[\\s,.-]*";
+
+/**
+ * Contact and ID details, written or spoken, with what each is replaced by. Order matters: emails before
+ * handles, spoken emails before spoken handles. Used to clean what the user says, and to refuse the same
+ * things in details and in the partner's replies (CONTACT_OR_ID).
+ */
 const REDACTIONS: [RegExp, string][] = [
   [/[^\s@]+@[^\s@]+\.[a-z]{2,}/gi, "[email]"],
+  // Spoken: "alex dot tan at gmail dot com".
+  [/\b[a-z0-9]+(?: (?:dot|underscore) [a-z0-9]+)* at [a-z0-9-]+ dot (?:com|sg|net|org|edu|co|gov)(?: dot [a-z]{2,3})?\b/gi, "[email]"],
+  [/\bat (?:gmail|hotmail|yahoo|outlook|icloud|live)(?: dot com)?\b/gi, "[email]"],
   [/\bhttps?:\/\/\S+|\bwww\.\S+/gi, "[link]"],
   [/(^|\s)@[a-z0-9_.]{3,}/gi, "$1[handle]"],
+  // "my ig is mei_lin_eats": a handle named after the platform it is on (it has a _ or . in it).
+  [/\b((?:ig|insta|instagram|tiktok|telegram|tele|snap|snapchat|twitter|threads|handle|username)(?: handle| account| id)? (?:is |:\s?))[a-z0-9_.]*[_.][a-z0-9_.]+/gi, "$1[handle]"],
+  // Spoken: "alex underscore eats".
+  [/\b[a-z0-9]+(?: underscore [a-z0-9]+)+\b/gi, "[handle]"],
   [/\b[stfgm]\d{7}[a-z]\b/gi, "[ID number]"],
-  [/(?:\+?65[\s-]?)?\b[3689]\d{3}[\s-]?\d{4}\b/g, "[phone number]"],
+  // Spoken or spaced: "s 1 2 3 4 5 6 7 d", "s one two three ... d".
+  [new RegExp(`\\b[stfgm](?:${DIGIT_SEP}${DIGIT_WORD}){7}${DIGIT_SEP}[a-z]\\b`, "gi"), "[ID number]"],
+  // No word boundary needed before the 8 digits: "+6591234567" is one word.
+  [/(?<!\d)(?:\+?65[\s-]?)?[3689]\d{3}[\s-]?\d{4}(?!\d)/g, "[phone number]"],
+  // Spoken or spaced digits: seven or more in a row ("nine one two three four five six seven").
+  [new RegExp(`\\b${DIGIT_WORD}(?:${DIGIT_SEP}${DIGIT_WORD}){6,}\\b`, "gi"), "[phone number]"],
   [/#\d{1,3}-\d{1,5}\b/g, "[unit number]"],
   // "blk 123", "block 456a"; not "block 2 of my training".
   [/\b(?:blk|block)\s?\d{1,4}[a-z]?\b(?! of\b)/gi, "[block number]"],
+  // A street address: "12 jalan bukit merah", "5 orchard road".
+  // (Not "a 10 km road trip" or "a 5 minute walk": distances and times aren't house numbers.)
+  [/\b\d{1,4}[a-z]? (?:(?:jalan|jln|lorong|lor) [a-z]+(?: [a-z]+)?|(?!(?:min|mins|minute|minutes|hour|hours|hr|hrs|km|kms|mile|miles|day|days|week|weeks|lane)\b)[a-z]+(?: [a-z]+)? (?:road|rd|avenue|ave|crescent|cres|street|terrace))\b/gi, "[address]"],
   // Only a 6-digit number said as a postal code ("S560123", "Singapore 560123"): "it's 100000" stays.
   [/\b(?:postal(?: code)?|singapore)\s?\(?\d{6}\)?|(?<![\w'])s\(?\d{6}\)?/gi, "[postal code]"],
 ];
@@ -588,19 +704,9 @@ export function unsafeDetail(value: string): SafetyCode | "unsafe" | "contact" |
  * Contact and identity details have no place in practice (data minimisation): NRIC or FIN, Singapore
  * phone numbers, emails, social handles, links, postal codes, block and unit numbers.
  */
-const CONTACT_OR_ID = new RegExp(
-  [
-    "\\b[stfgm]\\d{7}[a-z]\\b", // NRIC / FIN
-    "(?:\\+?65[\\s-]?)?\\b[3689]\\d{3}[\\s-]?\\d{4}\\b", // phone
-    "[^\\s@]+@[^\\s@]+\\.[a-z]{2,}", // email
-    "(?:^|\\s)@[a-z0-9_.]{3,}", // social handle
-    "\\bhttps?://|\\bwww\\.", // link
-    "\\b\\d{6}\\b", // postal code
-    "#\\d{1,3}-\\d{1,5}\\b", // unit number
-    "\\b(?:blk|block)\\s?\\d+[a-z]?\\b", // block number
-  ].join("|"),
-  "i",
-);
+const CONTACT_OR_ID = {
+  test: (text: string) => REDACTIONS.some(([re]) => new RegExp(re.source, re.flags.replace("g", "")).test(text)),
+};
 
 /**
  * A detail that tells the practice partner what to say or do to the other person. Details describe
