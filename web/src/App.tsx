@@ -103,7 +103,7 @@ export default function App() {
 
   return (
     <div className="flex h-full flex-col">
-      {/* The live stage hides this bar so the face and controls get the whole screen. */}
+      {/* The live stage hides this bar so the avatar and controls get the whole screen. */}
       <header hidden={screen.name === "live"} className="ag-frost ag-hairline-b ag-noprint relative z-20 flex items-center justify-between gap-4 px-5 py-3">
         <button onClick={toMatches} className="flex items-baseline gap-3 text-left">
           <span className="text-[17px] font-semibold tracking-[-0.02em] text-lilac">AICupid</span>

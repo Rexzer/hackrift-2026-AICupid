@@ -40,3 +40,6 @@ data/private/photos/*
 
 # Vercel CLI project link
 .vercel/
+
+# Raw Gemini art (originals; the served copies are in web/public/stand-ins/avatars)
+/avatars/

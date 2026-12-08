@@ -115,3 +115,33 @@ These behaviours were checked in headless Chrome with a stubbed recogniser and s
 
 ### Edge
 - [ ] **Silhouette and pause** behave as in Chrome (no `localService` voices means it may pick a network voice; her line should still end, even if the browser forgets to report it, within a few seconds of the watchdog).
+
+## Avatars: real-device checks
+
+The avatar flow was checked in headless Chrome (real H.264 playback and layout, but a stubbed recogniser and stubbed speech output, no real microphone, voice or touch screen), so nothing below is ticked. Mei Lin (avatar F1) uses talk and listen clips; the other five avatars use an animated still. Older checklist items above that mention "face-b", the "chosen stand-in face" label or the realistic faces are superseded by this section.
+
+### Chrome (laptop)
+- [ ] **Sign-up picker.** From the match list open "Sign-up demo: pick your avatar". You first see only "Your gender" (Woman / Man) and "Choose your gender to see your avatars." Woman: three avatars in one row, no video. Man: a different three. Switching gender after picking clears the pick and disables "Use this avatar".
+- [ ] **Voice samples by gender.** Press Play on Warm, Bright and Calm for each gender: Woman sounds female, Man sounds male. On a machine with no clearly male voice the pitch is lowered a little instead, so note what you hear.
+- [ ] **Save and consent.** Pick an avatar, save, open a match page: "What you share" lists "Avatar" with a switch and "Avatar N, <voice> voice". Switch it off and confirm Mei Lin-style practice would then show no avatar.
+- [ ] **Mei Lin (F1, clips).** She talks with the talk clip and the listen clip fades in (about a quarter second, no black flash) when she stops. Mouth movement looks natural, loops show no jump, the clips play without a click (autoplay muted).
+- [ ] **Arjun (M1, animated still).** The avatar breathes slowly while he listens, nods slightly on each spoken word and a soft lilac glow brightens while he talks. His voice is male. His page says "8 details", Mei Lin's "12".
+- [ ] **Nadia.** The faceless silhouette, "Alex · practice partner", no avatar label.
+- [ ] **Label.** The stage shows "<Name>'s chosen avatar · not her/his photo" under the "Simulation, not your match" pill on every avatar.
+- [ ] **Reduced motion.** With "Reduce motion" on in the OS: stills do not breathe or nod, clips cross-cut with no fade.
+- [ ] **Broken files.** In DevTools block `/stand-ins/avatars/avatar-f1/talk.mp4`: Mei Lin shows the animated still and keeps the label. Block `still.jpg` as well as the clips: the silhouette shows with no avatar label. In the picker a blocked still shows "Coming soon" and cannot be picked.
+- [ ] **Older saved value.** If a browser or profile still carries the old `face-b` stand-in, the picker preselects your gender, shows no pick and keeps "Use this avatar" disabled; nothing crashes, and the stage shows the silhouette.
+- [ ] **Deletion.** "skip to the end of the 72-hour window" on Mei Lin lists "Their avatar choice".
+- [ ] **Speed.** Network tab: the picker loads only the three stills of the chosen gender (none before choosing); clips load only on the live stage, only for Mei Lin.
+
+### Phone (real device, Chrome Android and Safari iOS)
+- [ ] **Framing.** On the live stage the whole head and shoulders sit between the labels and the caption, fading softly at the top and bottom, with nothing overlapping the "Simulation, not your match" pill. Check on a 375x667 phone as well as a 390x844 one.
+- [ ] **Picker.** After choosing a gender "Use this avatar" is visible without scrolling at 390x844; on a short phone it needs at most a small scroll. Tiles and Play buttons are easy to tap.
+- [ ] **Clips on iOS.** Mei Lin's clips autoplay inline (no fullscreen player, no play button) and stay muted.
+- [ ] **Voices.** Mei Lin sounds female and Arjun male on the phone's built-in voices; note anything that does not match.
+
+### Edge
+- [ ] **Clips and voices.** Mei Lin's H.264 clips play, and each avatar gets a voice of the right gender.
+
+### Deployed build (Vercel)
+- [ ] **Assets.** `/stand-ins/avatars/<id>/still.jpg` loads for all six avatars and `avatar-f1/talk.mp4` and `listen.mp4` return a video content type. Demo mode with no key still runs the whole flow.

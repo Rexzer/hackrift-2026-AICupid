@@ -1,6 +1,6 @@
-// The live date: a voice-only practice with the match's stand-in face. Hands-free turn-taking:
+// The live date: a voice-only practice with the match's avatar. Hands-free turn-taking:
 // she speaks (mic closed), then the mic opens by itself, and a pause after your words sends your turn.
-// Everything about the match comes from sharedView(), so unshared details (and the face) never show.
+// Everything about the match comes from sharedView(), so unshared details (and the avatar) never show.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Profile, Scenario, Turn } from "../../../../shared/types";
 import { SESSION_CAP, VENUE_LABELS } from "../../../../shared/types";
@@ -38,14 +38,14 @@ const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "
 const possessive = (pronouns?: string) => (/^he/i.test(pronouns ?? "") ? "his" : /^she/i.test(pronouns ?? "") ? "her" : "their");
 
 export default function LiveDate({ profile, scenario, fidelityMode, onEnd, onExit }: Props) {
-  // Only what the match consented to share reaches this screen's face, voice and labels.
+  // Only what the match consented to share reaches this screen's avatar, voice and labels.
   const view = sharedView(profile);
   // A match who has not opted in is played by a generic partner, named in her opener, so the stage uses the same name.
   const name = profile.practicePass ? profile.firstName : GENERIC_PARTNER_NAME;
   const title = profile.practicePass ? profile.firstName : `${GENERIC_PARTNER_NAME} · practice partner`;
   const face = faceById(view.standIn?.faceId);
   const voiceProfile: Profile = view.standIn
-    ? { ...profile, voice: { gender: profile.voice?.gender, ...STAND_IN_VOICES[view.standIn.voice] } }
+    ? { ...profile, voice: { gender: face?.gender ?? profile.gender ?? profile.voice?.gender, ...STAND_IN_VOICES[view.standIn.voice] } }
     : profile;
 
   const [phase, setPhaseState] = useState<Phase>("opening");
@@ -303,7 +303,7 @@ export default function LiveDate({ profile, scenario, fidelityMode, onEnd, onExi
   const partnerTalking = phase === "opening" || phase === "partnerSpeaking";
   const yourWords = holdMode ? hold.interim : hf.interim;
   const micMessage = holdMode ? hold.error : hf.error;
-  const showFace = Boolean(face?.talk && face?.listen) && !faceFailed;
+  const showFace = Boolean(face) && !faceFailed;
   const micDisabled = phase === "thinking" || phase === "paused" || phase === "ended";
   /** Recognition gave up: the mic is not listening, so the stage must not look live. */
   const micDead = phase === "userTurn" && !holdMode && hf.failed;
@@ -369,7 +369,7 @@ export default function LiveDate({ profile, scenario, fidelityMode, onEnd, onExi
           </div>
           {showFace && (
             <div className="ag-frost rounded-full px-3 py-1 text-[12px] font-semibold text-lilac-soft">
-              {profile.firstName}'s chosen stand-in face · not {possessive(profile.pronouns)} photo
+              {profile.firstName}'s chosen avatar · not {possessive(profile.pronouns)} photo
             </div>
           )}
         </div>

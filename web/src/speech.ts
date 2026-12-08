@@ -281,7 +281,7 @@ if (typeof window !== "undefined" && "speechSynthesis" in window) {
 }
 
 export function pickVoice(profile: Profile): SpeechSynthesisVoice | undefined {
-  const gender = profile.voice?.gender;
+  const gender = profile.voice?.gender ?? profile.gender;
   const english = voices.filter((v) => v.lang.toLowerCase().startsWith("en"));
   const fits = (v: SpeechSynthesisVoice) =>
     gender === "male" ? MALE.test(v.name) && !FEMALE.test(v.name) : gender === "female" ? FEMALE.test(v.name) : true;
@@ -344,6 +344,10 @@ export function speak(
     if (voice) u.voice = voice;
     u.lang = voice?.lang ?? "en-GB";
     u.pitch = profile.voice?.pitch ?? 1;
+    // A male partner on a voice that is not clearly male: lower the pitch a little (not below 0.8).
+    if ((profile.voice?.gender ?? profile.gender) === "male" && !(voice && MALE.test(voice.name) && !FEMALE.test(voice.name))) {
+      u.pitch = Math.max(0.8, u.pitch - 0.1);
+    }
     u.rate = profile.voice?.rate ?? 1;
     let sawBoundary = false;
     u.onboundary = (e) => {

@@ -28,6 +28,7 @@ const ProfileIn = z.object({
   alias: str(40).optional(),
   age: z.number().int().min(18).max(99),
   pronouns: str(30).optional(),
+  gender: z.enum(["female", "male"]).optional(),
   verified: z.object({ singpass: z.boolean() }),
   practicePass: z.boolean(),
   shared: z.array(z.enum(SHARE_KEYS)).max(SHARE_KEYS.length),

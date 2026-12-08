@@ -1,5 +1,5 @@
 // The Afterglow portrait: a faceless lit silhouette (head and shoulders), used on the live stage when
-// there is no stand-in face or its clip fails. It is never a photo or a drawn face of the match, and the
+// there is no avatar, or its still image fails. It is never a photo or a drawn face of the match, and the
 // simulation must never pass as the real person: no eyes, no mouth, no initial. Always labelled by the stage.
 import { useEffect, useState } from "react";
 import type { Profile } from "../../../shared/types";
