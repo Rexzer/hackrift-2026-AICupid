@@ -165,7 +165,7 @@ Earlier partner replies, nudges and coach excerpts can contain B's details. So r
 - **Checked on every request:** `now < expires_at`, so expiry holds the instant it passes.
 - **Sweep every 60 seconds:** in one transaction, it deletes participants, fields, consents, sessions, turns, coach results, the brief and the pair's audit lines, after adding to the anonymous `stats`.
 - **After deletion:**
-  - **Tombstone (not built, 9 Dec):** before deleting, the sweep would write `tombstones(token_hash, expired_at)`, holding no personal data, so that for 7 days requests with that token get **`410 expired`**. Today a deleted pair's token simply gets `401`; the app already signs out at expiry.
+  - **Tombstone (built 9 Dec):** before deleting, the sweep writes `tombstones(hash, expired_at)` for each login token and each unused invite, holding no personal data, so that for 7 days requests with that token, or a claim of that invite, get **`410 expired`** and the app says the pair has ended. `db:inspect` shows the count.
   - After the tombstone is removed, the token is just unknown, which is **`401`**.
 - **Test clock:** all time comes from an injectable `clock.now()` (tests use `TestClock`). The HTTP test hooks were not built; `db:inspect --sweep-at` does the same job for the demo.
 - **Deleted means overwritten:** the store runs with `PRAGMA secure_delete = ON`, so deleted rows and cleared words are zeroed in the file, not just unlinked. The sweep also deletes the pair's audit lines and leaves one line that names no pair.

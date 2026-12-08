@@ -97,8 +97,17 @@ CREATE TABLE IF NOT EXISTS pair_ai_calls (
   pair_id TEXT PRIMARY KEY REFERENCES pairs(id) ON DELETE CASCADE,
   n INTEGER NOT NULL DEFAULT 0
 );
+-- B1 (DESIGN.md §7): hashes of a deleted pair's login tokens and unused invites, so for 7 days they get
+-- 410 "expired" rather than 401. A hash and a time: no ids, names or words.
+CREATE TABLE IF NOT EXISTS tombstones (
+  hash TEXT PRIMARY KEY,
+  expired_at INTEGER NOT NULL
+);
 
 `;
+
+/** How long a deleted pair's tokens answer 410 before they are simply unknown (401). */
+export const TOMBSTONE_MS = 7 * 24 * 3_600_000;
 
 /** Anonymous per-day counters: no ids, no text. Partner model calls, then the coach's. */
 export const STAT_COLS = [
@@ -310,6 +319,11 @@ export class Store implements BudgetLedger {
     );
     if (Number(res.changes) !== 1) return "claimed";
     return { participant: { ...row, invite_claimed_at: now }, token };
+  }
+
+  /** A login token or invite of a pair the sweep deleted in the last 7 days. */
+  isTombstoned(secret: string): boolean {
+    return this.get<{ n: number }>("SELECT 1 AS n FROM tombstones WHERE hash = ?", hashSecret(secret)) !== undefined;
   }
 
   participantByToken(token: string): ParticipantRow | undefined {
@@ -629,10 +643,21 @@ export class Store implements BudgetLedger {
    * sessions, turns: ON DELETE CASCADE) and its audit lines. One line is left that names no pair.
    */
   sweepExpired(now: number): number {
+    this.run("DELETE FROM tombstones WHERE expired_at <= ?", now - TOMBSTONE_MS);
     const gone = this.all<{ id: string }>("SELECT id FROM pairs WHERE expires_at <= ?", now);
     if (!gone.length) return 0;
     this.tx(() => {
       for (const { id } of gone) {
+        // Kept: the hashes only, so the app can say the pair closed rather than "not signed in".
+        this.run(
+          `INSERT OR IGNORE INTO tombstones (hash, expired_at)
+             SELECT token_hash, ? FROM participants WHERE pair_id = ? AND token_hash IS NOT NULL
+             UNION SELECT invite_hash, ? FROM participants WHERE pair_id = ? AND invite_hash IS NOT NULL AND invite_claimed_at IS NULL`,
+          now,
+          id,
+          now,
+          id,
+        );
         this.run("DELETE FROM pairs WHERE id = ?", id);
         this.run("DELETE FROM audit WHERE pair_id = ?", id);
       }

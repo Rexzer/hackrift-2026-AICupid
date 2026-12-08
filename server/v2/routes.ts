@@ -113,7 +113,8 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[];
   const auth = (req: Request, _res: Response, next: NextFunction) => {
     const m = /^Bearer\s+(\S+)$/.exec(req.get("authorization") ?? "");
     const p = m ? store.participantByToken(m[1]) : undefined;
-    if (!p) return next(new HttpError(401, "unauthorized"));
+    // A pair the sweep deleted: "it closed", for 7 days (tombstone), rather than "not signed in".
+    if (!p) return next(m && store.isTombstoned(m[1]) ? new HttpError(410, "expired") : new HttpError(401, "unauthorized"));
     limit(`t:${p.id}`);
     if (service.isExpired(p.pair_id)) return next(new HttpError(410, "expired"));
     (req as Authed).participant = p;
@@ -152,7 +153,7 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[];
     limit(`ip:${req.ip}`, 20);
     const b = parse(ClaimIn, req.body);
     const r = store.claimInvite(b.invite, clock.now(), (pairId) => service.isExpired(pairId));
-    if (r === null) throw new HttpError(401, "unauthorized");
+    if (r === null) throw store.isTombstoned(b.invite) ? new HttpError(410, "expired") : new HttpError(401, "unauthorized");
     if (r === "claimed") throw new HttpError(409, "invite_claimed");
     if (r === "expired") throw new HttpError(410, "expired");
     res.json({ pairId: r.participant.pair_id, participantId: r.participant.id, token: r.token, expiresAt: store.pair(r.participant.pair_id)!.expires_at });
