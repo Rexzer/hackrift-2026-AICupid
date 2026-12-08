@@ -4,6 +4,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { ConsentStatus, FieldInput, FieldKind, SessionMode, ScenarioId, SceneId, TurnSource } from "../../shared/v2/types.js";
+import type { Usage } from "./providers.js";
 
 const SCHEMA = `
 PRAGMA foreign_keys = ON;
@@ -85,7 +86,28 @@ CREATE TABLE IF NOT EXISTS stats (
   tokens_in INTEGER NOT NULL DEFAULT 0,
   tokens_out INTEGER NOT NULL DEFAULT 0
 );
+
 `;
+
+/** Anonymous per-day counters: no ids, no text. Partner model calls, then the coach's. */
+export const STAT_COLS = [
+  "pairs_created",
+  "sessions",
+  "turns",
+  "fallbacks",
+  "turns_without_model",
+  "calls",
+  "tokens_in",
+  "cache_read",
+  "cache_write",
+  "tokens_out",
+  "coach_calls",
+  "coach_tokens_in",
+  "coach_cache_read",
+  "coach_cache_write",
+  "coach_tokens_out",
+] as const;
+type StatCol = (typeof STAT_COLS)[number];
 
 export const hashSecret = (s: string) => createHash("sha256").update(s).digest("hex");
 export const newSecret = () => randomBytes(32).toString("base64url");
@@ -169,7 +191,15 @@ export class Store {
 
   constructor(path = ":memory:") {
     this.db = new DatabaseSync(path);
+    // Deleted rows are overwritten with zeros, not just unlinked, so cleared words and expired pairs
+    // can't be read back from the file's free pages (retention, DESIGN.md §7).
+    this.db.exec("PRAGMA secure_delete = ON");
     this.db.exec(SCHEMA);
+    // Worries were collected but nothing used them (9 Dec): the kind is gone, and any old rows with it.
+    this.db.exec("DELETE FROM fields WHERE kind = 'worry'");
+    // Stats columns added on 9 Dec (cost per session).
+    const statCols = new Set((this.db.prepare("PRAGMA table_info(stats)").all() as { name: string }[]).map((c) => c.name));
+    for (const c of STAT_COLS) if (!statCols.has(c)) this.db.exec(`ALTER TABLE stats ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`);
     // Databases made before 9 Dec lack sessions.counted.
     const cols = this.db.prepare("PRAGMA table_info(sessions)").all() as { name: string }[];
     if (!cols.some((c) => c.name === "counted")) this.db.exec("ALTER TABLE sessions ADD COLUMN counted INTEGER NOT NULL DEFAULT 1");
@@ -518,8 +548,8 @@ export class Store {
     if (ok) {
       this.bumpStat("turns", 1, now);
       if (c.source === "fallback") this.bumpStat("fallbacks", 1, now);
-      if (c.tokensIn) this.bumpStat("tokens_in", c.tokensIn, now);
-      if (c.tokensOut) this.bumpStat("tokens_out", c.tokensOut, now);
+      // Token counts are recorded per model call (recordUsage); here only whether the turn needed one.
+      if (!c.tokensOut) this.bumpStat("turns_without_model", 1, now);
     }
     return ok;
   }
@@ -533,7 +563,7 @@ export class Store {
   /** Ids, codes and counts only: never field values or utterances. */
   /**
    * Deletes every pair past its expiry, with everything in it (participants, details, consent,
-   * sessions, turns: ON DELETE CASCADE). The audit log keeps one content-free line per pair.
+   * sessions, turns: ON DELETE CASCADE) and its audit lines. One line is left that names no pair.
    */
   sweepExpired(now: number): number {
     const gone = this.all<{ id: string }>("SELECT id FROM pairs WHERE expires_at <= ?", now);
@@ -541,10 +571,34 @@ export class Store {
     this.tx(() => {
       for (const { id } of gone) {
         this.run("DELETE FROM pairs WHERE id = ?", id);
-        this.audit(id, now, "pair_deleted", { reason: "expired" });
+        this.run("DELETE FROM audit WHERE pair_id = ?", id);
       }
+      this.audit(null, now, "pairs_deleted", { n: gone.length, reason: "expired" });
     });
     return gone.length;
+  }
+
+  /**
+   * Retention (DESIGN.md §7): a transcript is kept until coaching, or 30 minutes after its last turn,
+   * whichever comes first. This clears the words of every session idle for `idleMs` where something
+   * was said, and ends it if still open. A date where nothing was said is left for the refund rule.
+   */
+  clearIdleTranscripts(now: number, idleMs: number): number {
+    const stale = this.all<{ id: string; open: number }>(
+      `SELECT s.id, s.ended_at IS NULL AS open FROM sessions s
+        WHERE COALESCE((SELECT MAX(t.created_at) FROM turns t WHERE t.session_id = s.id), s.started_at) <= ?
+          AND EXISTS (SELECT 1 FROM turns t WHERE t.session_id = s.id AND COALESCE(t.user_text, '') <> '')`,
+      now - idleMs,
+    );
+    if (!stale.length) return 0;
+    this.tx(() => {
+      for (const s of stale) {
+        if (s.open) this.run("UPDATE sessions SET ended_at = ?, ended_reason = 'idle' WHERE id = ? AND ended_at IS NULL", now, s.id);
+        this.run("DELETE FROM turns WHERE session_id = ? AND state = 'pending'", s.id);
+        this.clearTranscript(s.id);
+      }
+    });
+    return stale.length;
   }
 
   /**
@@ -563,7 +617,18 @@ export class Store {
     return this.all("SELECT event, detail FROM audit WHERE pair_id = ? ORDER BY id", pairId);
   }
 
-  private bumpStat(col: "pairs_created" | "sessions" | "turns" | "fallbacks" | "tokens_in" | "tokens_out", n: number, now: number) {
+  /** Anonymous per-day token use for one model call (cost per session, `npm run stats`). */
+  recordUsage(kind: "partner" | "coach", u: Usage, now: number) {
+    const p = kind === "partner" ? "" : "coach_";
+    this.bumpStat(`${p}calls` as StatCol, 1, now);
+    this.bumpStat(`${p}tokens_in` as StatCol, u.tokensIn, now);
+    this.bumpStat(`${p}cache_read` as StatCol, u.cacheRead, now);
+    this.bumpStat(`${p}cache_write` as StatCol, u.cacheWrite, now);
+    this.bumpStat(`${p}tokens_out` as StatCol, u.tokensOut, now);
+  }
+
+  private bumpStat(col: StatCol, n: number, now: number) {
+    if (!n) return;
     const day = new Date(now).toISOString().slice(0, 10);
     this.run(`INSERT INTO stats (day, ${col}) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET ${col} = ${col} + excluded.${col}`, day, n);
   }

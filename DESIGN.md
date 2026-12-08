@@ -87,7 +87,7 @@ Every detail is one row holding one value, so citations, nudges and deletion are
 
 | Scope flag | Example rows | Used for | Visible to the other person? |
 |---|---|---|---|
-| none (= private) | worry: "I freeze in silences" | My scenario choice and my coaching only | Never |
+| none (= private) | area: "Tiong Bahru" | Nothing: kept only so its owner can switch it on later. Never sent to the AI. (A private "worry" kind was dropped on 9 Dec: nothing used it.) | Never |
 | `partner_practice` | enjoys: "design"; avoids: "salary"; style: "listens first"; interest: "bouldering" | The other person's practice partner and coaching | Only as coaching lines, e.g. "they marked salary as a topic to avoid" |
 | `mutual_brief` | topic: "hawker food" | Shared talking points, **only if both people flagged a matching topic** | Yes, in the brief |
 
@@ -159,16 +159,17 @@ Earlier partner replies, nudges and coach excerpts can contain B's details. So r
 |---|---|
 | Fields, consent, sessions, scores, short coach excerpts, brief | `expires_at = min(created_at + 72 h, scheduled_date + 24 h)` |
 | **Transcripts (turns)** | **Only until the coach report is made** at the end of a session, or 30 minutes after the session's last turn, whichever comes first. The report keeps scores and up to 3 short quoted excerpts (160 characters or less), which are deleted at expiry. |
-| Anonymous counts (pairs, sessions, turns, fallbacks, tokens) | Kept; they hold no ids or text |
+| Anonymous counts per day (pairs, sessions, turns, fallbacks, model calls and tokens per call, partner and coach) | Kept; they hold no ids or text (`npm run stats`) |
 
 **Expiry:**
 - **Checked on every request:** `now < expires_at`, so expiry holds the instant it passes.
 - **Sweep every 60 seconds:** in one transaction, it deletes participants, fields, consents, sessions, turns, coach results, the brief and the pair's audit lines, after adding to the anonymous `stats`.
 - **After deletion:**
-  - **Tombstone:** before deleting, the sweep writes `tombstones(token_hash, expired_at)`, holding no personal data. For 7 days, requests with that token get **`410 expired`**.
+  - **Tombstone (not built, 9 Dec):** before deleting, the sweep would write `tombstones(token_hash, expired_at)`, holding no personal data, so that for 7 days requests with that token get **`410 expired`**. Today a deleted pair's token simply gets `401`; the app already signs out at expiry.
   - After the tombstone is removed, the token is just unknown, which is **`401`**.
-- **Test clock:** all time comes from an injectable `clock.now()`. The test hooks `POST /api/_test/clock` and `POST /api/_test/sweep` exist only when `ENABLE_TEST_HOOKS=1` and `NODE_ENV !== "production"`, and need an admin token.
-- **Proof for the demo:** `npm run db:inspect -- <pairId>` prints the row count per table, before and after the sweep.
+- **Test clock:** all time comes from an injectable `clock.now()` (tests use `TestClock`). The HTTP test hooks were not built; `db:inspect --sweep-at` does the same job for the demo.
+- **Deleted means overwritten:** the store runs with `PRAGMA secure_delete = ON`, so deleted rows and cleared words are zeroed in the file, not just unlinked. The sweep also deletes the pair's audit lines and leaves one line that names no pair.
+- **Proof for the demo:** `npm run db:inspect -- <pairId> --sweep-at +73h --find "<a detail>"` prints the row count per table before and after the sweep, then searches the raw database file for the detail.
 
 **`requirements.md` needs updating to match** (a team edit):
 - R2.4: "the server stores nothing" becomes "the server stores shared details only until the window ends, and transcripts only until coaching".
@@ -185,7 +186,7 @@ Earlier partner replies, nudges and coach excerpts can contain B's details. So r
 |---|---|
 | Explicit opt-in | Live calls happen only when `AI_MODE=live`. A key alone doesn't switch it on. Dev and tests run in `demo`. |
 | Providers | `anthropic`, `scripted` (demo replies) and `fake` (tests: scripted outputs, records every prompt, **can be paused** mid-call) |
-| Budget guard | `AI_MAX_CALLS` and a token ceiling per process. When exceeded, replies are scripted and the health check shows it. |
+| Budget guard | `AI_MAX_CALLS` per process (a call count; a token ceiling is not built). When exceeded, replies are scripted and the health check shows it. |
 | Caps | 3 sessions per person per pair, 40 turns per session, on the server |
 | Free guardrails first | The nudge, claim rules, leak scan and coach metrics are code |
 | Models | Set per role in env. Since 9 Dec the partner is `claude-sonnet-5-5` at effort medium (`PERSONA_MODEL`, `PERSONA_EFFORT`; before: Opus at effort low, about 2.3 s) and the coach is `claude-sonnet-5-5` at effort medium (about 12.5 s; lowering effort didn't help) |
@@ -200,7 +201,7 @@ All of §9.1 to §9.3 run with **zero API calls**, using the `fake` provider and
 ### 9.1 Unit tests
 
 - **Scopes:** the context builder returns only the other person's `partner_practice` rows.
-- **Canary:** plant `CANARY-7f3a` in B's private worry and in an out-of-scope interest, run a whole session, and assert the canary is in **no** prompt the provider received, including retry prompts.
+- **Canary:** plant `CANARY-7f3a` in a private detail of B's and in an out-of-scope interest, run a whole session, and assert the canary is in **no** prompt the provider received, including retry prompts.
 - **Version:** grant, revoke, decline, a field edit and a scope change each bump the version.
 - **Expiry:** the `min()` rule at its edges; the sweep empties every table, writes a tombstone and adds to `stats`.
 - **Nudge:** "how much do you earn?" triggers `salary`; "I love design" doesn't.

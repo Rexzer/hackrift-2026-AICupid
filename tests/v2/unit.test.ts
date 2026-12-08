@@ -30,6 +30,18 @@ test("nudge: salary question triggers the salary boundary with a suggestion", ()
   assert.match(n!.message, /rather not talk about salary.*design/);
 });
 
+test("nudge: paying for coffee is not talk about salary", () => {
+  assert.equal(liveNudge("Let me pay for the coffee this time", fields), null);
+  assert.equal(liveNudge("I spent too much money on bubble tea", fields), null);
+});
+
+test("claim rules: cuisines, festivals and everyday apps aren't personal specifics; employers still are", () => {
+  const ok = claimRules({ reply: "I love Korean food, and I watch Netflix at Christmas.", citedFieldIds: [], fields, groundText: shown, outOfScope: [] });
+  assert.ok(ok.ok, ok.codes.join());
+  const bad = claimRules({ reply: "I work at Google, actually.", citedFieldIds: [], fields, groundText: shown, outOfScope: [] });
+  assert.deepEqual(bad.codes, ["unsupported_specific"]);
+});
+
 test("nudge: an enjoyed topic does not trigger", () => {
   assert.equal(liveNudge("I love design too!", fields), null);
 });

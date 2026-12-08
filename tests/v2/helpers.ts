@@ -10,9 +10,9 @@ import { Budget, FakeProvider, type CoachProvider } from "../../server/v2/provid
 import type { SamplePerson } from "../../shared/v2/samples.js";
 import { createV2 } from "../../server/v2/routes.js";
 
-export const CANARY_B_PRIVATE = "CANARYBWORRY7f3a";
+export const CANARY_B_PRIVATE = "CANARYBPRIVATE7f3a";
 export const CANARY_B_UNSHARED = "CANARYBINTEREST7f3a";
-export const CANARY_A_PRIVATE = "CANARYAWORRY7f3a";
+export const CANARY_A_PRIVATE = "CANARYAPRIVATE7f3a";
 
 /** B: an invented sample person. Two canary values that must never reach any prompt. */
 export const B_FIELDS: FieldInput[] = [
@@ -26,12 +26,12 @@ export const B_FIELDS: FieldInput[] = [
   { kind: "style", value: "Listens a lot at first, opens up once comfortable.", partnerPractice: true, mutualBrief: false },
   { kind: "area", value: "Tiong Bahru", partnerPractice: false, mutualBrief: false },
   { kind: "interest", value: CANARY_B_UNSHARED, partnerPractice: false, mutualBrief: false },
-  { kind: "worry", value: CANARY_B_PRIVATE, partnerPractice: false, mutualBrief: false },
+  { kind: "bio", value: CANARY_B_PRIVATE, partnerPractice: false, mutualBrief: false },
 ];
 
 export const A_FIELDS: FieldInput[] = [
   { kind: "interest", value: "hiking", partnerPractice: true, mutualBrief: true },
-  { kind: "worry", value: CANARY_A_PRIVATE, partnerPractice: false, mutualBrief: false },
+  { kind: "bio", value: CANARY_A_PRIVATE, partnerPractice: false, mutualBrief: false },
 ];
 
 export interface Res<T = any> {

@@ -21,8 +21,8 @@ const a = new AICupidClient(BASE);
 const b = new AICupidClient(BASE);
 const pair = await a.createPair({ scheduledAt: Date.now() + 2 * 24 * 3_600_000, displayName: me.firstName, partnerName: match.firstName });
 await b.claimInvite(pair.invite);
-await a.setFields(toFields(me, "I freeze when there's a silence"));
-await b.setFields(toFields(match, "I worry I come across as too quiet"));
+await a.setFields(toFields(me));
+await b.setFields(toFields(match));
 await b.grant();
 const receipt = await b.receipt();
 

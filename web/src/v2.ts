@@ -113,6 +113,8 @@ export function errorText(err: unknown): string {
       return "That can't be used. Names are letters only, and details are facts about you: never instructions, nothing explicit or unkind.";
     case "bad_request":
       return "Something in that form isn't right. Check it and try again.";
+    case "nothing_to_coach":
+      return "There's nothing to coach: nothing was said, or the words were already deleted (30 minutes after a practice's last line).";
     default:
       return "Something went wrong on the server. Try again.";
   }

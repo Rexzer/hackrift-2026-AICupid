@@ -38,7 +38,7 @@ export default function MyDetails({ partnerName, onDone }: Props) {
   }, []);
 
   const update = (key: number, patch: Partial<FieldInput>) => {
-    setRows((rs) => rs!.map((r) => (r.key === key ? { ...r, ...patch, ...(patch.kind === "worry" ? { partnerPractice: false, mutualBrief: false } : {}) } : r)));
+    setRows((rs) => rs!.map((r) => (r.key === key ? { ...r, ...patch } : r)));
     setDirty(true);
   };
   const remove = (key: number) => {
@@ -70,10 +70,13 @@ export default function MyDetails({ partnerName, onDone }: Props) {
         await api.setFields(fields);
       } catch (err) {
         // Point at the detail the safety rules refused, so it can be reworded.
-        const i = err instanceof ApiError && err.body.error === "unsafe_detail" ? (err.body.detail as { index?: number } | undefined)?.index : undefined;
+        const d = err instanceof ApiError && err.body.error === "unsafe_detail" ? (err.body.detail as { index?: number; reason?: string } | undefined) : undefined;
+        const i = d?.index;
         setError(
           i !== undefined && fields[i]
-            ? `"${fields[i].value.slice(0, 60)}" can't be used. Details are facts about you: never instructions, nothing explicit or unkind. Reword or remove it.`
+            ? d?.reason === "contact"
+              ? `"${fields[i].value.slice(0, 60)}" looks like contact or ID details (NRIC, phone, email, handle, link or address). Leave those out: practice doesn't need them.`
+              : `"${fields[i].value.slice(0, 60)}" can't be used. Details are facts about you: never instructions, nothing explicit or unkind. Reword or remove it.`
             : errorText(err),
         );
         return;
@@ -99,6 +102,7 @@ export default function MyDetails({ partnerName, onDone }: Props) {
         <h1 className="ag-headline mt-1 text-[32px]">What may {partnerName}'s practice partner use?</h1>
         <p className="mt-2 text-[15px] leading-[1.4] text-muted">
           Switch a detail on to let {partnerName}'s practice partner use it. Everything switched off stays private: it never leaves the server.
+          Details switched on are sent to Anthropic's Claude AI (a US company) to shape the practice replies.
         </p>
       </header>
 
@@ -157,14 +161,13 @@ export default function MyDetails({ partnerName, onDone }: Props) {
               />
               <label className="flex items-center justify-between gap-3 text-[14px]">
                 <span className={r.partnerPractice ? "text-mint" : "text-muted"}>
-                  {r.kind === "worry" ? "Always private" : r.partnerPractice ? `${partnerName}'s practice may use this` : "Private"}
+                  {r.partnerPractice ? `${partnerName}'s practice may use this` : "Private"}
                 </span>
                 <input
                   type="checkbox"
                   role="switch"
                   className="ag-switch"
                   checked={r.partnerPractice}
-                  disabled={r.kind === "worry"}
                   onChange={(e) => update(r.key, { partnerPractice: e.target.checked })}
                   aria-label={`Let ${partnerName}'s practice partner use this detail`}
                 />

@@ -18,7 +18,9 @@
     "killtest:coach": "tsx scripts/killtest-coach.ts",
     "import:open-data": "node scripts/import-open-data.mjs",
     "test": "tsx --test \"tests/**/*.test.ts\"",
-    "seed:demo": "tsx scripts/seed-demo.ts"
+    "seed:demo": "tsx scripts/seed-demo.ts",
+    "db:inspect": "tsx scripts/db-inspect.ts",
+    "stats": "tsx scripts/stats.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

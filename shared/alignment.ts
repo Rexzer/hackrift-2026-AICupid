@@ -14,7 +14,7 @@ const GENERIC = new Set(
 /** Small topic vocabularies, so "salary" also catches "how much do you earn". Extend freely. */
 const LEXICON: Record<string, string[]> = {
   work: ["work", "working", "job", "jobs", "office", "boss", "colleague", "colleagues", "project", "projects", "deadline", "deadlines", "meeting", "meetings", "client", "clients", "company", "career", "promotion", "manager", "overtime", "kpi", "appraisal", "workplace", "stress"],
-  salary: ["salary", "salaries", "pay", "paid", "earn", "earns", "earning", "income", "bonus", "cpf", "wage", "wages", "money"],
+  salary: ["salary", "salaries", "paycheck", "payslip", "earn", "earns", "earning", "income", "bonus", "cpf", "wage", "wages"],
   exes: ["ex", "exes", "ex's", "boyfriend", "girlfriend", "boyfriends", "girlfriends", "breakup", "breakups", "dumped", "divorce", "divorced", "relationship", "relationships"],
   religion: ["religion", "religions", "religious", "church", "temple", "mosque", "god", "faith", "pray", "praying", "buddhist", "christian", "muslim", "hindu", "catholic", "atheist"],
   politics: ["politics", "political", "election", "elections", "government", "minister", "ministers", "policy", "vote", "voting", "opposition"],

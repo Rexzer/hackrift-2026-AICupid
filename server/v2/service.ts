@@ -266,7 +266,8 @@ export class PracticeService {
       const timer = setTimeout(() => abort.abort(), this.cfg.coachDeadlineMs ?? 45_000);
       try {
         this.cfg.budget.take();
-        const llm = await coach.analyse({ profile, scenario, turns, metrics, alignment }, abort.signal);
+        const { llm, usage } = await coach.analyse({ profile, scenario, turns, metrics, alignment }, abort.signal);
+        this.store.recordUsage("coach", usage, this.now());
         gate("coach_after_call"); // consent may have changed while the coach was writing
         report = normaliseReport(llm, fallback, metrics, "live");
       } catch (err) {
@@ -540,7 +541,9 @@ export class PracticeService {
         this.cfg.log?.("provider_error", { code: errorCode(err) });
         return fallback(err instanceof BudgetExceededError ? "budget" : "provider_error");
       }
-      tokensIn += out.tokensIn;
+      // Counted per call, so calls whose reply is thrown away (late, consent changed, rejected) still count.
+      this.store.recordUsage("partner", out, this.now());
+      tokensIn += out.tokensIn + out.cacheRead + out.cacheWrite;
       tokensOut += out.tokensOut;
       if (signal.aborted) throw new Error("aborted");
       const late = alreadyCommitted();

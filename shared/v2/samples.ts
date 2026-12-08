@@ -10,7 +10,7 @@ export interface SamplePerson {
 }
 
 /** Old-style sample profile -> v2 detail rows. Shared keys become practice details; the rest stay private. */
-export function profileToFields(p: Profile, worry?: string): FieldInput[] {
+export function profileToFields(p: Profile): FieldInput[] {
   const shared = new Set<string>(p.shared);
   const out: FieldInput[] = [];
   const add = (kind: FieldInput["kind"], value: string | undefined, key: string, brief = false) => {
@@ -26,6 +26,5 @@ export function profileToFields(p: Profile, worry?: string): FieldInput[] {
   add("style", p.conversation?.style, "conversation");
   for (const d of p.dietary ?? []) add("dietary", d, "dietary");
   add("looking_for", p.lookingFor, "lookingFor");
-  if (worry) out.push({ kind: "worry", value: worry, partnerPractice: false, mutualBrief: false });
   return out;
 }

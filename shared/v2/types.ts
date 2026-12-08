@@ -27,7 +27,6 @@ export const FIELD_KINDS = [
   "area",
   "dietary",
   "looking_for",
-  "worry",
 ] as const;
 export type FieldKind = (typeof FIELD_KINDS)[number];
 
@@ -42,7 +41,6 @@ export const FIELD_KIND_LABELS: Record<FieldKind, string> = {
   area: "Neighbourhood",
   dietary: "Dietary or cultural need",
   looking_for: "Looking for",
-  worry: "My worry (private)",
 };
 
 /** A detail as its owner enters it. Neither flag set = private. */

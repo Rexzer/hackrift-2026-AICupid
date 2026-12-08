@@ -196,6 +196,10 @@ export default function PairHome({ onEditDetails, onPractise, onLeave, onSignedO
             from them is deleted.
           </span>
         </p>
+        <p className="text-[13px] text-muted">
+          Who handles them: to write the practice partner's replies, the details you mark are sent to Anthropic's Claude AI, a US company whose
+          servers may be outside Singapore. Private details are never sent. AICupid deletes everything in this pair when it closes.
+        </p>
       </section>
 
       {error && (

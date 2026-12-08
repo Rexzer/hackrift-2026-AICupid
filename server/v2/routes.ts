@@ -58,14 +58,16 @@ export interface V2 {
   router: Router;
   service: PracticeService;
   store: Store;
-  /** Deletes expired pairs now; also runs every 10 minutes. Returns how many were deleted. */
+  /** Deletes expired pairs and clears idle transcripts now; also runs every minute. Returns how many pairs were deleted. */
   sweep: () => number;
   /** Stops the sweep timer (tests, shutdown). */
   stop: () => void;
 }
 
-/** How often expired pairs are deleted (B1). Access already ends at expiry; this removes the data. */
-const SWEEP_EVERY_MS = 10 * 60_000;
+/** How often expired pairs are deleted and idle transcripts cleared (DESIGN.md §7). Access already ends at expiry. */
+const SWEEP_EVERY_MS = 60_000;
+/** A transcript nobody coached is cleared this long after its last turn (DESIGN.md §7). */
+export const IDLE_TRANSCRIPT_MS = 30 * 60_000;
 
 export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[] } = {}): V2 {
   const { store, clock } = cfg;
@@ -75,6 +77,8 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[] 
   const sweep = () => {
     const n = store.sweepExpired(clock.now());
     if (n) cfg.log?.("pairs_deleted", { n });
+    const cleared = store.clearIdleTranscripts(clock.now(), IDLE_TRANSCRIPT_MS);
+    if (cleared) cfg.log?.("transcripts_cleared", { n: cleared });
     return n;
   };
   sweep();
@@ -166,11 +170,13 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[] 
     // Text someone writes about themselves is screened with the same rules as speech (no AI), so the
     // partner can't be instructed, or handed something unsafe to repeat, through a profile.
     const bad = b.fields.findIndex((f) => unsafeDetail(f.value));
-    if (bad >= 0) throw new HttpError(400, "unsafe_detail", { detail: { index: bad } });
-    // A worry is only ever for your own coaching: never shared, whatever the request says.
-    const fields = b.fields.map((f) => (f.kind === "worry" ? { ...f, partnerPractice: false, mutualBrief: false } : f));
+    if (bad >= 0) {
+      // "contact": an NRIC, phone number, email, handle, link or address. Said so, so it can be removed.
+      const reason = unsafeDetail(b.fields[bad].value) === "contact" ? "contact" : "unsafe";
+      throw new HttpError(400, "unsafe_detail", { detail: { index: bad, reason } });
+    }
     // Edit, version bump and discard of what the other person derived from it: one transaction.
-    store.replaceFieldsAndBump(p.id, fields, clock.now());
+    store.replaceFieldsAndBump(p.id, b.fields, clock.now());
     res.json(receipt(p));
   });
 

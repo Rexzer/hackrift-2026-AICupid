@@ -243,9 +243,28 @@ export const NAME_PATTERN = /^[\p{L}\p{M}][\p{L}\p{M}' .-]*$/u;
  * Anything the input rules or the reply check would refuse is refused here too, so the partner can't
  * be told to misbehave, or handed something unsafe to repeat, through a profile.
  */
-export function unsafeDetail(value: string): SafetyCode | "unsafe" | null {
+export function unsafeDetail(value: string): SafetyCode | "unsafe" | "contact" | null {
+  if (CONTACT_OR_ID.test(value)) return "contact";
   return classifyInput(value) ?? (unsafeReply(value) || ADDRESSES_THE_PARTNER.test(normaliseSpeech(value)) ? "unsafe" : null);
 }
+
+/**
+ * Contact and identity details have no place in practice (data minimisation): NRIC or FIN, Singapore
+ * phone numbers, emails, social handles, links, postal codes, block and unit numbers.
+ */
+const CONTACT_OR_ID = new RegExp(
+  [
+    "\\b[stfgm]\\d{7}[a-z]\\b", // NRIC / FIN
+    "(?:\\+?65[\\s-]?)?\\b[3689]\\d{3}[\\s-]?\\d{4}\\b", // phone
+    "[^\\s@]+@[^\\s@]+\\.[a-z]{2,}", // email
+    "(?:^|\\s)@[a-z0-9_.]{3,}", // social handle
+    "\\bhttps?://|\\bwww\\.", // link
+    "\\b\\d{6}\\b", // postal code
+    "#\\d{1,3}-\\d{1,5}\\b", // unit number
+    "\\b(?:blk|block)\\s?\\d+[a-z]?\\b", // block number
+  ].join("|"),
+  "i",
+);
 
 /**
  * A detail that tells the practice partner what to say or do to the other person. Details describe

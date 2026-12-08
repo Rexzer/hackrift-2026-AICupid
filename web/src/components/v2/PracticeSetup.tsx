@@ -138,7 +138,10 @@ export default function PracticeSetup({ me, initial, busy, error, onStart, onBac
           </div>
         </div>
         <p className="text-[13px] text-muted">{mic === "ok" ? "Say something: the bar should move." : "Allow the microphone when your browser asks."}</p>
-        <p className="text-[13px] text-muted">Your browser's speech service turns your voice into text. AICupid keeps no audio.</p>
+        <p className="text-[13px] text-muted">
+          Your browser's speech service turns your voice into text (in Chrome, that is Google's). The text goes to Anthropic's Claude AI, a US
+          company, to write the replies. AICupid keeps no audio.
+        </p>
       </section>
 
       {error && (

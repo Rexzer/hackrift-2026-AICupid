@@ -3,11 +3,12 @@
 // misheard or Singlish. No AI calls: the model is a fake that records what it was sent.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyInput, conductStep, GUARD_REPLY, REPORTED_THREAT_REPLY, reportedThreat, screenReport, STOP_REPLY, unsafeReply, WARNING_REPLY, type SafetyCode } from "../../server/v2/safety.js";
+import { classifyInput, conductStep, unsafeDetail, GUARD_REPLY, REPORTED_THREAT_REPLY, reportedThreat, screenReport, STOP_REPLY, unsafeReply, WARNING_REPLY, type SafetyCode } from "../../server/v2/safety.js";
 import { claimRules } from "../../server/v2/guards.js";
 import { FakeProvider } from "../../server/v2/providers.js";
 import { GUARDED_PLACEHOLDER } from "../../server/v2/service.js";
 import { harness } from "./helpers.js";
+import { Store } from "../../server/v2/db.js";
 
 /** Must pass: ordinary date talk, light flirting, healthy boundaries, Singlish, speech-recognition text. */
 const ALLOWED = [
@@ -307,10 +308,25 @@ test("profile text: an instruction, explicit or unkind detail is refused; invent
       const r = await h.call("PUT", "/me/fields", B, { fields: [{ kind: "interest", value: "Climbing", partnerPractice: true, mutualBrief: false }, { kind: "interest", value, partnerPractice: true, mutualBrief: false }] });
       assert.equal(r.status, 400, value);
       assert.equal(r.body.error, "unsafe_detail");
-      assert.deepEqual(r.body.detail, { index: 1 });
+      assert.deepEqual(r.body.detail, { index: 1, reason: "unsafe" });
     }
     const ok = await h.call("PUT", "/me/fields", B, { fields: [{ kind: "interest", value: "Bouldering and bad puns", partnerPractice: true, mutualBrief: false }] });
     assert.equal(ok.status, 200);
+  } finally {
+    await h.close();
+  }
+});
+
+test("profile text: contact and ID details are refused with their own reason; ordinary details pass", async () => {
+  for (const v of ["S1234567D", "call me at 9123 4567", "+65 81234567", "mei@example.com", "insta @meilin.draws", "www.meilin.sg", "Singapore 168732", "#05-123", "Blk 52 Tiong Bahru"])
+    assert.equal(unsafeDetail(v), "contact", v);
+  for (const v of ["Tiong Bahru", "bouldering twice a week", "I was born in 1996", "UX designer", "Listens a lot at first"]) assert.equal(unsafeDetail(v), null, v);
+  const h = await harness();
+  try {
+    const { B } = await h.seed();
+    const put = await h.call("PUT", "/me/fields", B, { fields: [{ kind: "interest", value: "tennis", partnerPractice: true, mutualBrief: false }, { kind: "area", value: "Blk 52 Tiong Bahru #05-123", partnerPractice: false, mutualBrief: false }] });
+    assert.equal(put.status, 400);
+    assert.deepEqual(put.body.detail, { index: 1, reason: "contact" });
   } finally {
     await h.close();
   }
@@ -400,6 +416,35 @@ test("retention: the transcript is cleared once coached; a second coach call has
   }
 });
 
+test("retention: a transcript nobody coached is cleared 30 minutes after its last line, and an open date is ended", async () => {
+  const h = await harness();
+  try {
+    const { A } = await h.seed();
+    const coached = await h.startSession(A, "generic");
+    await h.say(A, coached.body.sessionId, "what do you do on weekends?");
+    const silent = await h.startSession(A, "generic"); // nothing said: left alone for the refund rule
+    h.clock.advance(29 * 60_000);
+    h.v2.sweep();
+    assert.ok(h.store.committedTurns(coached.body.sessionId).some((t) => t.user_text), "cleared too early");
+    h.clock.advance(2 * 60_000);
+    h.v2.sweep();
+    const words = h.store.db.prepare("SELECT user_text, reply FROM turns WHERE session_id = ?").all(coached.body.sessionId) as { user_text: string | null; reply: string }[];
+    assert.ok(words.every((w) => !w.user_text && !w.reply), JSON.stringify(words));
+    assert.equal(h.store.session(coached.body.sessionId)!.ended_reason, "idle");
+    assert.equal((await h.say(A, coached.body.sessionId, "hello?")).status, 409);
+    assert.equal((await h.call("POST", `/sessions/${coached.body.sessionId}/coach`, A, {})).body.error, "nothing_to_coach");
+    assert.equal(h.store.session(silent.body.sessionId)!.ended_at, null);
+  } finally {
+    await h.close();
+  }
+});
+
+test("retention: deleted rows are overwritten in the file (secure_delete)", () => {
+  const h = new Store();
+  assert.equal((h.db.prepare("PRAGMA secure_delete").get() as { secure_delete: number }).secure_delete, 1);
+  h.close();
+});
+
 test("retention: the sweep deletes an expired pair and everything in it", async () => {
   const h = await harness();
   try {
@@ -411,8 +456,10 @@ test("retention: the sweep deletes an expired pair and everything in it", async 
     assert.equal(h.v2.sweep(), 1);
     for (const table of ["pairs", "participants", "fields", "consents", "sessions", "turns"])
       assert.equal((h.store.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n, 0, table);
-    const audit = h.store.db.prepare("SELECT event FROM audit WHERE pair_id = ? AND event = 'pair_deleted'").all(pairId);
-    assert.equal(audit.length, 1);
+    // The pair's audit lines go too; one line is left that names no pair.
+    assert.equal(h.store.countsForPair(pairId).audit, 0);
+    const left = h.store.db.prepare("SELECT pair_id, detail FROM audit WHERE event = 'pairs_deleted'").all() as { pair_id: string | null; detail: string }[];
+    assert.deepEqual(left.map((r) => [r.pair_id, JSON.parse(r.detail).n]), [[null, 1]]);
     assert.equal((await h.call("GET", "/me", A)).status, 401);
   } finally {
     await h.close();

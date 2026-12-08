@@ -11,11 +11,25 @@ export interface ProviderRequest {
   messages: { role: "user" | "assistant"; content: string }[];
 }
 
-export interface ProviderReply {
+/** Token use of one model call. The three input counts don't overlap, and each has its own price. */
+export interface Usage {
+  /** Input at the full price (not read from or written to the cache). */
+  tokensIn: number;
+  cacheRead: number;
+  cacheWrite: number;
+  tokensOut: number;
+}
+
+const usageOf = (u: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }): Usage => ({
+  tokensIn: u.input_tokens,
+  cacheRead: u.cache_read_input_tokens ?? 0,
+  cacheWrite: u.cache_creation_input_tokens ?? 0,
+  tokensOut: u.output_tokens,
+});
+
+export interface ProviderReply extends Usage {
   reply: string;
   citedFieldIds: string[];
-  tokensIn: number;
-  tokensOut: number;
 }
 
 export interface LlmProvider {
@@ -77,12 +91,7 @@ export class AnthropicProvider implements LlmProvider {
     );
     if (res.stop_reason === "refusal") throw new Error("model refused");
     if (!res.parsed_output) throw new Error("reply did not parse");
-    return {
-      reply: res.parsed_output.reply,
-      citedFieldIds: res.parsed_output.citedFieldIds,
-      tokensIn: res.usage.input_tokens + (res.usage.cache_read_input_tokens ?? 0) + (res.usage.cache_creation_input_tokens ?? 0),
-      tokensOut: res.usage.output_tokens,
-    };
+    return { reply: res.parsed_output.reply, citedFieldIds: res.parsed_output.citedFieldIds, ...usageOf(res.usage) };
   }
 }
 
@@ -99,7 +108,7 @@ export interface CoachInput {
 /** The LLM half of the coach report. The metrics half is deterministic and always computed. */
 export interface CoachProvider {
   readonly model: string;
-  analyse(input: CoachInput, signal?: AbortSignal): Promise<CoachLLM>;
+  analyse(input: CoachInput, signal?: AbortSignal): Promise<{ llm: CoachLLM; usage: Usage }>;
 }
 
 export class AnthropicCoach implements CoachProvider {
@@ -108,7 +117,7 @@ export class AnthropicCoach implements CoachProvider {
     // No SDK retries, for the same reason as the partner: the prompt holds the other person's details.
     this.client = new Anthropic({ timeout: 45_000, maxRetries: 0 });
   }
-  async analyse(i: CoachInput, signal?: AbortSignal): Promise<CoachLLM> {
+  async analyse(i: CoachInput, signal?: AbortSignal): Promise<{ llm: CoachLLM; usage: Usage }> {
     const res = await this.client.beta.messages.parse(
       {
         model: this.model,
@@ -123,7 +132,7 @@ export class AnthropicCoach implements CoachProvider {
     );
     if (res.stop_reason === "refusal") throw new Error("coach refused");
     if (!res.parsed_output) throw new Error("coach output did not parse");
-    return res.parsed_output;
+    return { llm: res.parsed_output, usage: usageOf(res.usage) };
   }
 }
 
@@ -132,17 +141,17 @@ export class FakeCoach implements CoachProvider {
   readonly model = "fake-coach";
   readonly calls: CoachInput[] = [];
   constructor(private out: () => CoachLLM | Error) {}
-  async analyse(i: CoachInput): Promise<CoachLLM> {
+  async analyse(i: CoachInput): Promise<{ llm: CoachLLM; usage: Usage }> {
     this.calls.push(i);
     const o = this.out();
     if (o instanceof Error) throw o;
-    return o;
+    return { llm: o, usage: { tokensIn: 3000, cacheRead: 0, cacheWrite: 0, tokensOut: 800 } };
   }
 }
 
 // ---------- Fake (tests) ----------
 
-type Responder = (req: ProviderRequest, call: number) => Omit<ProviderReply, "tokensIn" | "tokensOut"> | Error;
+type Responder = (req: ProviderRequest, call: number) => Omit<ProviderReply, keyof Usage> | Error;
 
 /** Test provider: scripted outputs, records every prompt, and can be paused mid-call. */
 export class FakeProvider implements LlmProvider {
@@ -188,6 +197,6 @@ export class FakeProvider implements LlmProvider {
     if (this.gate) await this.gate;
     const out = this.responder(req, call);
     if (out instanceof Error) throw out;
-    return { ...out, tokensIn: 100, tokensOut: 20 };
+    return { ...out, tokensIn: 100, cacheRead: 0, cacheWrite: 0, tokensOut: 20 };
   }
 }

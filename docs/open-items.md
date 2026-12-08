@@ -29,7 +29,8 @@ The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests
 | A6 | Guardrail: claim rules (reply length, leak scan, invented-detail scan, safe fallback) | **Done** 8 Dec |
 | A7 | Demo seed data, curl scripts, client for the voice UI, old routes off | **Done** 9 Dec, apart from the two-phone live run (F6). The old routes are off by default since F5. |
 | A8 | Guardrail: safety rules on everything said and shown, from two Codex reviews (details below) | **Done** 9 Dec |
-| A9 | Guardrail: escalation policy for repeated abuse and threats, from a third Codex review (details below) | **Done** 9 Dec, not committed yet |
+| A9 | Guardrail: escalation policy for repeated abuse and threats, from a third Codex review (details below) | **Done** 9 Dec (`2c8c0a3`) |
+| A10 | From the judges' review (9 Dec): profile text refuses NRIC/FIN, phone, email, handles, links and addresses; the app names Anthropic and Google as processors; the unused private "worry" detail is dropped; no false salary tip for "pay" or "money"; cuisines, festivals and apps no longer count as invented details | **Done** 9 Dec, not committed yet |
 
 **A8 safety rules (9 Dec):** rules only. The classifier must **never use AI** (§2). They live in `server/v2/safety.ts`.
 - **What the user says** is sorted into seven kinds:
@@ -78,7 +79,7 @@ The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests
 - **Limit:** only clear cases are caught. A veiled innuendo reaches the model, whose own instructions and the reply check are the backstop.
 
 **Phase A in practice (8–9 Dec):**
-- `npm test`: 78 tests pass with no API calls.
+- `npm test`: 84 tests pass with no API calls.
 - The curl consent proof passes.
 - One live check (2 calls): replies in 1.2–2.3 s, citations and nudge correct.
 - Two Codex reviews (13 + 11 points) are fixed, each with a regression test (`tests/v2/review-fixes*.test.ts`).
@@ -99,7 +100,7 @@ Notes:
 | Step | What | Status |
 |---|---|---|
 | F1 | Pair setup: A creates the pair (names and date) and gets an invite link to share; B opens the link and joins | **Done** 9 Dec. No QR code yet: the link is shared by message. |
-| F2 | Details screen: one row per detail with a "practice partner may use this" switch, and "fill with invented sample details" | **Done** 9 Dec. The "mutual brief" switch is left out while the brief is on hold; a worry is always private (the server enforces it). |
+| F2 | Details screen: one row per detail with a "practice partner may use this" switch, and "fill with invented sample details" | **Done** 9 Dec. The "mutual brief" switch is left out while the brief is on hold; The private "worry" detail was dropped on 9 Dec: nothing used it. |
 | F3 | Consent on the home screen: status, "N details marked for practice", grant, withdraw, decline. Home refreshes every 4 s, so the other phone's change shows up. | **Done** 9 Dec |
 | F4 | The live date uses `/api/v2`: the nudge from the server, "Built from N shared details", and the switch to a generic partner when consent is withdrawn mid-date | **Done** 9 Dec. "Awkward silences" starts in hold-to-talk. |
 | F5 | Old routes off by default (`LEGACY_API=1` turns them on), including `/api/me` and `/api/matches`. Coaching moved to `POST /api/v2/sessions/:id/coach`. | **Done** 9 Dec |
@@ -115,7 +116,7 @@ Notes:
 - New details start private.
 - Coach quotes are verbatim and 160 characters at most.
 - Ending while a reply is on its way waits for it.
-- The app says "the pair closes" rather than "is deleted". The B1 sweep now deletes the data, but within 10 minutes of expiry, not at the exact moment.
+- The app says "the pair closes" rather than "is deleted". The B1 sweep now deletes the data within a minute of expiry, not at the exact moment.
 
 **Changed for the team:**
 - The app opens on "Start a practice pair / I have an invite". The match list, brief and venue map are still in the code but no longer reachable (venues are on hold).
@@ -126,7 +127,7 @@ Notes:
 
 | Step | What | Status |
 |---|---|---|
-| B1 | Expiry: the `min(created + 72 h, date + 24 h)` rule, a sweep that deletes expired pairs, tombstones, the transcript buffer, `db:inspect` and `stats` | **Core done** 9 Dec. A sweep deletes expired pairs and everything in them, when the server starts and then every 10 minutes; the audit log keeps one content-free line per pair. Transcripts are blanked once coached. In the browser, the screen clears on expiry, and the wrap-up and report clear if the other person withdraws. Still to do: `db:inspect` and `stats`. |
+| B1 | Expiry: the `min(created + 72 h, date + 24 h)` rule, a sweep that deletes expired pairs, tombstones, the transcript buffer, `db:inspect` and `stats` | **Done** 9 Dec, apart from tombstones (a deleted pair's token gets `401`, not `410`). A sweep deletes expired pairs and everything in them, including their audit lines, when the server starts and then every 60 seconds; one line saying how many pairs were deleted stays, naming none. Transcripts are cleared once coached, or 30 minutes after the last line (the session ends as idle). Deleted rows are overwritten (`secure_delete`). `npm run db:inspect` proves it, down to a search of the raw file; `npm run stats` gives cost per session from anonymous token counters (partner and coach, cache reads apart). In the browser, the screen clears on expiry, and the wrap-up and report clear if the other person withdraws. |
 | B2 | Coach v2 for the five skills, behind the same consent checkpoints; next scenario; 3-session trend; brief behind the checkpoints (venues stay on hold) | **Partly done** 9 Dec: the server coaches from its own transcript behind the consent check, with today's coach logic and no SDK retries. Still to do: the five v2 skills, next scenario, trend, brief. |
 | B3 | Shadow model checker, eval harness, recordings; one live run comparing claim rules v1 and v2 | **Safety eval done** 9 Dec (`npm run eval:safety`, no AI). The shadow model checker and the live claim-rules comparison haven't started; they need live calls, so run them on purpose. The legacy `npm run eval` now uses sample profiles only, unless `--private` is passed. |
 
@@ -137,7 +138,7 @@ If time runs short, cut in this order: the trend chart, then the brief (reduced 
 1. **Commit and push phase F**, then have Codex review it (`codex exec review --base main`).
 2. **Pick hosting** (§4, #1): the demo laptop with a Cloudflare tunnel is the recommendation. It's needed for F6.
 3. **F6:** the two-phone live run over HTTPS, by hand in Chrome. These are the first planned live calls.
-4. **B1:** done, apart from `db:inspect` and `stats`.
+4. **B1:** done. Run one live session and `npm run stats` to get a real cost per session for the pitch.
 5. **Avatars** (frontend, in parallel).
 6. **B2:** the rest of coach v2. It also fixes bugs #2 and #6 in §5.
 7. **B3:** the eval, if time allows before the feature freeze (Thu 01:00).

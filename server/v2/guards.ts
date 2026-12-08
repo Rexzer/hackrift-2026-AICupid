@@ -51,10 +51,16 @@ const NO_SPACES = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Scrip
 /** Curly apostrophes count as ordinary ones, so "I’m" is the same as "I'm". */
 const straighten = (s: string) => s.replace(/[‘’ʼ′]/g, "'");
 
+// Capitalised words that are not personal specifics: cuisines and nationalities ("I love Korean food"),
+// festivals and everyday apps. Names of people, places, employers and schools still need grounding.
 const ALWAYS_OK = new Set(
   `i i'm i've i'd i'll singapore singaporean sg mrt haha hahaha hmm okay ok oh yeah yes no mm lah leh lor ah wah
   monday tuesday wednesday thursday friday saturday sunday january february march april may june july august
-  september october november december english mandarin malay tamil chinese indian ai aicupid alex`.split(/\s+/),
+  september october november december english mandarin malay tamil chinese indian ai aicupid alex
+  korean japanese thai vietnamese taiwanese indonesian filipino western italian french mexican spanish american british
+  australian european asian hokkien cantonese teochew hainanese peranakan nonya halal
+  christmas deepavali diwali hari raya ramadan cny vesak easter halloween valentine's
+  netflix youtube spotify instagram tiktok`.split(/\s+/),
 );
 
 const FIRST_PERSON = /\b(i|i'm|im|i've|i'd|i'll|my|me|mine|myself)\b/i;
