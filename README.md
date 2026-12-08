@@ -79,7 +79,7 @@ npm run db:inspect -- <pairId> --sweep-at +73h --find "<one of the details>"   #
 - `docs/open-items.md`: **status and next steps**, per phase
 - `docs/data-map.md`: data, purpose, processors and retention
 - `docs/safety-eval.md`: what the safety rules catch and miss
-- Older v1 docs (`docs/design.md`, `docs/requirements.md`, `docs/hackrift-2026-warm-up-team-handover.md`, `.kiro/specs/`) describe the earlier FirstDate-style app. Where they disagree with `DESIGN.md`, `DESIGN.md` wins.
+- Older v1 docs (`docs/design.md`, `docs/requirements.md`, `docs/hackrift-2026-aicupid-team-handover.md`, `.kiro/specs/`) describe the earlier FirstDate-style app. Where they disagree with `DESIGN.md`, `DESIGN.md` wins.
 
 **On hold (team decision, 8 Dec):** date-spot recommendations and the map, the mutual brief, and avatars to replace the stand-in faces. The data.gov.sg spot data in `data/` is from that work: hawker centres (NEA) and heritage sites (NHB) under the [Singapore Open Data Licence](https://data.gov.sg/open-data-licence).
 

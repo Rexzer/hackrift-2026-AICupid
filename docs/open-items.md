@@ -181,7 +181,7 @@ Seven judge personas scored the build at **3.33 / 5** (Problem & Impact 2.7, Pro
 
 | Date | Decision | Notes |
 |---|---|---|
-| 8 Dec | The name is **AICupid**, not Warm-Up | The code is renamed. Docs still say Warm-Up in places (§5). |
+| 8 Dec | The name is **AICupid**, not Warm-Up | The code and docs are renamed (docs on 9 Dec, §5 #7). The v2 Idea Brief keeps its own title. |
 | 8 Dec | Practice is **voice-only**, with no typing | As built on `live-date`, now in `main` |
 | 8 Dec | **Avatars** replace the generated stand-in faces | Not started. Only `face-b` has clips today. |
 | 8 Dec | Backend first: server-side consent, guardrails, tests | Design in `DESIGN.md` |
@@ -224,7 +224,7 @@ Found in testing on 8 Dec, on the `live-date` code that's now in `main`. All run
 | 4 | "how much do you earn as a **designer**" counts as bringing up design | Low | **Fixed** 9 Dec (`522ae1e`): a line that touches an avoided topic doesn't count as bringing up something they enjoy. |
 | 5 | If nobody answers the mic permission prompt, the screen shows "Checking your microphone" forever | Low | **Fixed** 9 Dec (`522ae1e`): after 8 s it says where to find the prompt, with "Try again". |
 | 6 | The coach lists a boundary slip twice: in the report and again under safety flags | Low | **Fixed** 9 Dec (`522ae1e`): the prompt keeps safety flags for pushy or crude behaviour, and a flag that only repeats the crossed topic is dropped (live and rule-based coach). |
-| 7 | Docs still say "Warm-Up": `.kiro/` specs, `KIRO-START-PROMPT.md`, `docs/hackrift-2026-warm-up-team-handover.md` | Low | Rename when next edited |
+| 7 | Docs still say "Warm-Up": `.kiro/` specs, `KIRO-START-PROMPT.md`, `docs/hackrift-2026-warm-up-team-handover.md` | Low | **Fixed** 9 Dec: the product name is AICupid in all three, and the handover is now `docs/hackrift-2026-aicupid-team-handover.md`. "Warm up" as a verb stays, and so does the v1 `warmup:` storage key, so saved sessions aren't lost. |
 | 8 | **`.env` trap:** a key listed twice, where the second copy is empty, silently switches the app to demo mode (the last copy wins) | Medium | Keep each key on one line only. Check that `/api/health` says `live`. |
 | 9 | The Gemini option is still in the code on `main` | Medium (privacy) | Don't set `GEMINI_API_KEY` or `AI_PROVIDER=gemini` on any pilot or demo machine. The new backend refuses it. |
 | 10 | **Rate limits break behind the tunnel:** `trust proxy` was only set on Vercel, so every visitor through `cloudflared` shared one IP and one limit | Medium (demo) | **Fixed** 9 Dec (`eaae1a7`): off Vercel, the server trusts the loopback proxy only, so each phone gets its own limit. |
