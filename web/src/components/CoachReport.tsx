@@ -1,12 +1,14 @@
 // After the date: the coach report [R7, R10.1].
-import type { Alignment, CoachReport as Report, PreferenceCheck, Profile, ScenarioCheck, Turn } from "../../../shared/types";
+import type { Alignment, CoachReport as Report, PracticeSummary, PreferenceCheck, Profile, Progress, ScenarioCheck, Turn } from "../../../shared/types";
+import { SCENARIO_LABELS, type ScenarioId } from "../../../shared/v2/types";
 
 interface Props {
   profile: Profile;
   report: Report | null;
   error: string | null;
   turns: Turn[];
-  onAgain: () => void;
+  /** `scenario`: the one the report suggests practising next, if the person picks it. */
+  onAgain: (scenario?: ScenarioId) => void;
   /** Absent: no brief link (the brief is on hold in the v2 flow). */
   onBrief?: () => void;
   onMatches: () => void;
@@ -142,6 +144,49 @@ function ScenarioMoments({ c, partner }: { c: ScenarioCheck; partner: string }) 
   );
 }
 
+const scenarioLabel = (s: string) => SCENARIO_LABELS[s as ScenarioId] ?? s;
+const perTurn = (p: PracticeSummary) => (p.userTurns ? `${p.questions} in ${p.userTurns}` : "none");
+
+/** B2: this practice next to the earlier ones (numbers only), and what to practise next. */
+function PracticeProgress({ p }: { p: Progress }) {
+  if (!p.earlier.length && !p.next) return null;
+  const rows = [...p.earlier.map((e, i) => ({ e, name: `Practice ${i + 1}` })), { e: p.now, name: "This one" }];
+  const last = p.earlier.at(-1);
+  const delta = last ? p.now.overall - last.overall : 0;
+  return (
+    <section className="ag-up ag-d2 rounded-[24px] bg-card p-[18px] md:p-6">
+      <h2 className="text-[13px] font-semibold text-muted">Your practices</h2>
+      {p.earlier.length > 0 && (
+        <>
+          <ul className="mt-3 space-y-2">
+            {rows.map(({ e, name }) => (
+              <li key={name} className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0">
+                  <span className={`block text-[15px] ${name === "This one" ? "font-semibold" : "text-muted"}`}>
+                    {name} · {scenarioLabel(e.scenario)}
+                  </span>
+                  <span className="block text-[13px] text-muted">
+                    Questions {perTurn(e)} · follow-ups {e.followUps}
+                  </span>
+                </span>
+                <span className={`shrink-0 text-[15px] font-semibold ${name === "This one" ? "text-fg" : "text-muted"}`}>{e.overall}/10</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-[15px]">
+            {delta > 0 ? `Up ${delta} on last time.` : delta < 0 ? `Down ${-delta} on last time: a different scenario can score differently.` : "The same score as last time."}
+          </p>
+        </>
+      )}
+      {p.next && (
+        <p className="mt-3 text-[15px] leading-[1.45]">
+          <b className="font-semibold text-lilac">Practise next:</b> {p.next.label}. {p.next.why}
+        </p>
+      )}
+    </section>
+  );
+}
+
 function Stat({ label, value, note, good }: { label: string; value: string; note: string; good?: boolean }) {
   return (
     <div className="rounded-[24px] bg-card p-[18px]">
@@ -205,6 +250,8 @@ export default function CoachReport({ profile, report: r, error, turns, onAgain,
       </header>
 
       {check && <ScenarioMoments c={check} partner={partner} />}
+
+      {r.progress && <PracticeProgress p={r.progress} />}
 
       {r.alignment ? (
         <MatchAlignment a={r.alignment} />
@@ -349,8 +396,8 @@ export default function CoachReport({ profile, report: r, error, turns, onAgain,
       </details>
 
       <div className="mx-auto flex max-w-md flex-col items-center gap-3.5 pb-6 pt-5">
-        <button onClick={onAgain} className="ag-btn w-full">
-          Practise again
+        <button onClick={() => onAgain(r.progress?.next?.scenario as ScenarioId | undefined)} className="ag-btn w-full">
+          {r.progress?.next ? `Practise next: ${r.progress.next.label}` : "Practise again"}
         </button>
         {onBrief && (
           <button onClick={onBrief} className="ag-link ag-more text-[16px]">

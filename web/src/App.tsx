@@ -282,11 +282,11 @@ export default function App() {
             report={report}
             error={reportError}
             turns={screen.turns}
-            onAgain={() => {
+            onAgain={(scenario) => {
               coachFor.current = null;
               return api
                 .me()
-                .then((me) => setScreen({ name: "setup", me, choice: screen.choice }))
+                .then((me) => setScreen({ name: "setup", me, choice: scenario ? { ...screen.choice, scenario } : screen.choice }))
                 .catch(toHome);
             }}
             onMatches={toHome}

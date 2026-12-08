@@ -15,10 +15,12 @@ Every piece of data AICupid handles: what it's for, who sees it, which company p
 | Details (interest, enjoys, avoids, style, work or studies, short bio, value, neighbourhood, dietary or cultural need, looking for), one value each | Shape the other person's practice partner and coaching | The owner. The other person sees only coaching lines, such as "they marked salary as a topic to avoid" | **Only details switched on for practice**, and only while consent is granted: to Anthropic (below). Private details are never sent | When the pair closes, or when the owner edits or removes them |
 | Consent: status and version | Enforces consent at every checkpoint | The owner. The other person sees "not granted" for both declined and no reply | No | When the pair closes |
 | Session: scenario, scene, mode, start and end times, how it ended | Session cap (3 each), and the coach | The person who practised | No | When the pair closes |
+| Practice summary: the coach's score, the scenario's verdict, and counts of questions, turns and follow-ups (numbers only, never words) | "Your practices" in the next report, and what to practise next | The person who practised | No | When the pair closes |
 | What was said in practice (your lines and the partner's) | Needed for the coach report | The person who practised | Your lines and the partner's replies go to Anthropic during the session and for the coach report | **Cleared once coached, or 30 min after the last line**, whichever comes first. A stopped practice is cleared at once. The empty turn rows go with the pair |
 | Per-turn facts: reply source, which details were cited, the tip shown, the reply check's verdict, timing, tokens | The coach, the consent proof, and cost | The person who practised | No | When the pair closes |
 | Audit log: consent changes, refusals, stops, screened coaching. Event names and codes only, never words | Proof that the rules ran | Nobody in the app; the operator with `db:inspect` (counts only) | No | When the pair closes. One line saying "n pairs deleted" stays, naming no pair |
 | Daily counters: pairs, sessions, turns, fallbacks, model calls and tokens | Cost per session (`npm run stats`) | The operator | No | Kept. No ids, names or words |
+| Model calls per day, and per pair | The call budget and the per-pair cap (J5) | The operator | No | Per day: kept, no ids. Per pair: when the pair closes |
 | Server log (console) | Errors: error codes and event names only | The operator | No | Up to the host (the demo laptop's terminal) |
 
 ## On the phone (browser storage)
@@ -27,6 +29,7 @@ Every piece of data AICupid handles: what it's for, who sees it, which company p
 |---|---|---|
 | Login token, own name, the other person's name, pair expiry; on the creator's phone, the invite link until hidden | Stay signed in, and the "continue as" list | On sign out. After expiry the server no longer accepts the token, so it unlocks nothing |
 | Session counter | Shows sessions left without a server call | At expiry |
+| The team's pair key, only if the server needs one and it was typed on this phone | Create the next pair without typing it again | When the server stops accepting it, or the browser's site data is cleared |
 
 AICupid stores no audio, photos or contact details. The detail form refuses NRIC/FIN numbers, phone numbers, emails, handles, links and street addresses.
 

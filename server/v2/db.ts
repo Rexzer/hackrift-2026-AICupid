@@ -219,6 +219,8 @@ export class Store implements BudgetLedger {
     // Lock signals on the session row (9 Dec): turns can be deleted when the other person's consent
     // changes, so a lock must not live only in a turn's verdict.
     if (!cols.some((c) => c.name === "flags")) this.db.exec("ALTER TABLE sessions ADD COLUMN flags TEXT");
+    // B2 (9 Dec): numbers from the coach report (no words), so the next report can compare. Goes with the pair.
+    if (!cols.some((c) => c.name === "coach_summary")) this.db.exec("ALTER TABLE sessions ADD COLUMN coach_summary TEXT");
   }
 
   close() {
@@ -710,6 +712,21 @@ export class Store implements BudgetLedger {
       audit: n("SELECT COUNT(*) AS n FROM audit WHERE pair_id = ?"),
       ai_calls: n("SELECT COUNT(*) AS n FROM pair_ai_calls WHERE pair_id = ?"),
     };
+  }
+
+  // ---------- progress between practices (B2) ----------
+
+  /** Numbers only (a PracticeSummary as JSON): never words. */
+  saveCoachSummary(sessionId: string, summary: string) {
+    this.run("UPDATE sessions SET coach_summary = ? WHERE id = ?", summary, sessionId);
+  }
+
+  /** This person's coached practices in this pair, oldest first. */
+  coachSummaries(participantId: string): { id: string; summary: string }[] {
+    return this.all<{ id: string; summary: string }>(
+      "SELECT id, coach_summary AS summary FROM sessions WHERE participant_id = ? AND coach_summary IS NOT NULL ORDER BY started_at, rowid",
+      participantId,
+    );
   }
 
   // ---------- the call budget (J5) ----------

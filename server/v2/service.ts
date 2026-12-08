@@ -5,7 +5,7 @@ import { FIELD_KIND_LABELS } from "../../shared/v2/types.js";
 import type { Clock } from "./clock.js";
 import type { ParticipantRow, SessionRow, Store, TurnRow } from "./db.js";
 import { claimRules, inputGuard, liveNudge, SAFE_DEFLECTION, type RuleVerdict } from "./guards.js";
-import type { CoachReport, Turn } from "../../shared/types.js";
+import type { CoachReport, PracticeSummary, Turn } from "../../shared/types.js";
 import { computeMetrics } from "../../shared/metrics.js";
 import { alignPreferences } from "../../shared/alignment.js";
 import { demoCoach } from "../demo.js";
@@ -31,6 +31,7 @@ import {
   type SafetyCode,
 } from "./safety.js";
 import { scenarioCheck } from "./scenario-check.js";
+import { progress, summarise } from "./progress.js";
 
 export interface ServiceConfig {
   store: Store;
@@ -353,6 +354,15 @@ export class PracticeService {
     // Retention (8 Dec): the words are kept only until coaching. The client already has the report.
     this.store.clearTranscript(s.id);
     if (fidelity?.length) report.fidelity = { average: fidelity.reduce((a, b) => a + b, 0) / fidelity.length, ratings: fidelity.length };
+    // B2: this practice as numbers only (no words), kept so later reports can compare; this report
+    // compares with the last two and suggests what to practise next.
+    const summary = summarise(s.scenario, report);
+    const earlier = this.store
+      .coachSummaries(p.id)
+      .filter((x) => x.id !== s.id)
+      .map((x) => JSON.parse(x.summary) as PracticeSummary);
+    this.store.saveCoachSummary(s.id, JSON.stringify(summary));
+    report = { ...report, progress: progress(summary, earlier, this.cfg.sessionCap - p.sessions_used) };
     return report;
   }
 
