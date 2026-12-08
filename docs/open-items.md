@@ -10,7 +10,7 @@ The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests
 
 **Where we are (Wed 9 Dec, 02:20):**
 - `backend-v2` is pushed, at `78aa6db`. It has guardrail tiers 1–3 (PR #2) and Xavier's UAT fixes (`eaae1a7`).
-- Branch `open-items-finish` (pushed, waiting for review) adds the code items from the judges' review and the rest of phase B: J5 (live mode locked down), J9 (scenario check), progress between practices, name correction, no live tip in "Respecting boundaries", the five v2 coach skills scored by rules, the brief as talking points, tombstones, and bugs #2 and #4–#7. The README is up to date. 157 tests pass with no API calls.
+- Branch `open-items-finish`, in **PR #3 into `backend-v2`** (opened 9 Dec 02:25, waiting for Xavier's review), adds the code items from the judges' review and the rest of phase B: J5 (live mode locked down), J9 (scenario check), progress between practices, name correction, no live tip in "Respecting boundaries", the five v2 coach skills scored by rules, the brief as talking points, tombstones, and bugs #2 and #4–#7. The README is up to date. 157 tests pass with no API calls.
 - **Not yet tried live:** the coach prompt now gives the AI the rules' scores to explain. Tests cover it, but no live call has been made: watch the first live report (J2).
 - What's left is mostly team work: the evidence round (J1), a stable host and the real two-phone run (J2 / F6), avatars, and the pitch.
 - A mock judging panel scored the project 3.33 / 5 on 9 Dec: the gaps were evidence and demo readiness, not engineering (§1a).
@@ -141,7 +141,7 @@ B1 and B2 are built. If the demo needs trimming, hide in this order: the "Your p
 
 ### Next steps, in order
 
-1. **Review and merge `open-items-finish`** into `backend-v2` (Xavier).
+1. **Review and merge PR #3** (`open-items-finish` into `backend-v2`): Xavier.
 2. **J2 / F6: stable host and the two-phone run** over HTTPS, recorded as the backup video. On the host, set `AI_MODE=live` and `PAIR_CREATE_KEY` first (J5). Then `npm run stats` for the real cost per session.
 3. **J1: evidence round** (team): sessions plus short interviews, written up in `docs/evidence.md`.
 4. **Avatars** (frontend, in parallel).
