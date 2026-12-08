@@ -14,7 +14,9 @@ import { GENERIC_NAME, groundingText, legacyScenario, opener, partnerProfile, re
 import { BudgetExceededError, type Budget, type CoachProvider, type LlmProvider } from "./providers.js";
 import {
   AGE_REPLY,
+  CONDUCT_STOPS_TO_LOCK,
   conductStep,
+  redirectCoaching,
   distressSignal,
   GUARD_REPLY,
   redactContact,
@@ -190,6 +192,8 @@ export class PracticeService {
     if (this.isExpired(p.pair_id)) throw new HttpError(410, "expired");
     // Said they are under 18 in an earlier practice (tier 2): no more practices for this login.
     if (this.store.endedFor(p.id, "age") > 0) throw new HttpError(403, "age_restricted");
+    // Stopped for conduct too often (tier 3): no more practices for this login.
+    if (this.store.endedFor(p.id, "conduct") >= CONDUCT_STOPS_TO_LOCK) throw new HttpError(403, "practice_locked");
     // Starting a new date abandons any earlier one where nothing was said: it doesn't count.
     this.reclaimUnused(p, 0);
     let consentVersion = 0;
@@ -225,7 +229,13 @@ export class PracticeService {
       partnerName,
       opener: firstLine,
       builtFrom: this.context(p, s).fields.length,
+      onWarning: this.carriedStrike(p) > 0,
     };
+  }
+
+  /** Tier 3: one strike carried into every session after a practice was stopped for conduct. */
+  private carriedStrike(p: ParticipantRow): number {
+    return this.store.endedFor(p.id, "conduct") > 0 ? 1 : 0;
   }
 
   endSession(p: ParticipantRow, sessionId: string) {
@@ -303,6 +313,14 @@ export class PracticeService {
     // under consent that has since changed is never returned.
     gate("coach_end");
     report = verbatimExcerpts(report, turns);
+    // Tier 3: lines the rules steered back become coaching (by reason, never the words), first in the
+    // "careful on the real date" list.
+    const steered = this.store
+      .committedTurns(s.id)
+      .map((t) => (t.source === "guard" && t.rule_verdict ? (JSON.parse(t.rule_verdict) as { guard?: SafetyCode }).guard : undefined))
+      .filter((c): c is SafetyCode => c !== undefined);
+    const advice = redirectCoaching(steered);
+    if (advice.length) report = { ...report, safetyFlags: [...advice, ...report.safetyFlags.filter((f) => !advice.includes(f))] };
     // The same reply check as the partner's lines, on every piece of advice (no AI).
     const screened = screenReport(report);
     if (screened.withheld) this.store.audit(p.pair_id, this.now(), "coach_screened", { withheld: screened.withheld });
@@ -553,7 +571,7 @@ export class PracticeService {
 
     // Input guard: scripted steer-back, no model call. Repeated abuse is warned, then stopped (safety.ts).
     if (guard) {
-      const strikes = this.strikes(s.id);
+      const strikes = this.strikes(s.id) + this.carriedStrike(p);
       const { step, reply } = conductStep(guard.code, strikes, reportedThreat(body.text));
       this.store.audit(p.pair_id, this.now(), "input_guarded", { code: guard.code, step, ...(split ? { split: true } : {}) });
       const commitGuarded = () =>

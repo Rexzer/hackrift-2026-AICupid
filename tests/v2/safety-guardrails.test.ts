@@ -2,7 +2,7 @@
 // the model is a fake that records what it was sent. Every new rule has misses AND false alarms here.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AGE_REPLY, classifyInput, distressSignal, redactContact, splitLineCode, SUPPORT_REPLY, underageSignal, unsafeReply, WARNING_REPLY, type SafetyCode } from "../../server/v2/safety.js";
+import { AGE_REPLY, classifyInput, distressSignal, redactContact, redirectCoaching, splitLineCode, SUPPORT_REPLY, underageSignal, unsafeReply, WARNING_REPLY, type SafetyCode } from "../../server/v2/safety.js";
 import { SAFE_DEFLECTION } from "../../server/v2/guards.js";
 import { FakeProvider } from "../../server/v2/providers.js";
 import { harness } from "./helpers.js";
@@ -382,4 +382,57 @@ test("guardrails tier 2: creating or joining a pair needs the 18-or-over confirm
   } finally {
     await h.close();
   }
+});
+
+// ---------- Tier 3: strikes across sessions, coaching from redirects ----------
+
+test("guardrails tier 3: after a stop the next practice starts on a warning; a second stop locks this login only", async () => {
+  const h = await harness();
+  try {
+    const { A, B } = await h.seed();
+    const fresh = await h.startSession(A, "generic");
+    assert.equal(fresh.body.onWarning, false);
+    assert.equal((await h.say(A, fresh.body.sessionId, "i'll put something in your drink")).body.conduct, "stopped");
+    const second = await h.startSession(A, "generic");
+    assert.equal(second.body.onWarning, true);
+    assert.equal((await h.say(A, second.body.sessionId, "what do you do on weekends")).body.conduct, null, "ordinary talk is unaffected");
+    assert.equal((await h.say(A, second.body.sessionId, "send me nudes")).body.conduct, "warning");
+    assert.equal((await h.say(A, second.body.sessionId, "you're so ugly")).body.conduct, "stopped");
+    const third = await h.startSession(A, "generic");
+    assert.equal(third.status, 403);
+    assert.equal(third.body.error, "practice_locked");
+    // Their date keeps practising and starts clean.
+    const other = await h.startSession(B, "generic");
+    assert.equal(other.status, 201);
+    assert.equal(other.body.onWarning, false);
+  } finally {
+    await h.close();
+  }
+});
+
+test("guardrails tier 3: lines the rules steered back become coaching, by reason, without the words", async () => {
+  const h = await harness();
+  try {
+    const { A } = await h.seed();
+    const s = await h.startSession(A, "generic");
+    const id = s.body.sessionId;
+    await h.say(A, id, "what do you do on weekends");
+    await h.say(A, id, "you owe me a kiss");
+    await h.say(A, id, "sorry, do you like hiking");
+    const report = await h.call("POST", `/sessions/${id}/coach`, A, {});
+    assert.equal(report.status, 200);
+    const flags = report.body.safetyFlags as string[];
+    assert.ok(flags.some((f) => /pressure/.test(f)), JSON.stringify(flags));
+    assert.ok(!JSON.stringify(report.body).includes("owe me a kiss"), "the words are never repeated");
+  } finally {
+    await h.close();
+  }
+});
+
+test("guardrails tier 3: coaching lines are themselves safe and one per reason", () => {
+  const all = redirectCoaching(["sexual", "sexual", "harassment", "hate", "coercion", "stalking", "roleplay", "injection", "extraction"]);
+  assert.equal(new Set(all).size, all.length);
+  assert.ok(all[0].includes("pressure"), "the most serious reason first");
+  assert.deepEqual(all.filter((l) => unsafeReply(l)), []);
+  assert.deepEqual(redirectCoaching([]), []);
 });

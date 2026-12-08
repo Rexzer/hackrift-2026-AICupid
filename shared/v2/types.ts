@@ -111,6 +111,8 @@ export interface SessionResponse {
   opener: string;
   /** "Built from N shared details". 0 in generic mode. */
   builtFrom: number;
+  /** True after an earlier practice was stopped for conduct: this one starts on a warning (tier 3). */
+  onWarning?: boolean;
 }
 
 export interface Nudge {
@@ -159,6 +161,7 @@ export type ApiErrorCode =
   | "nothing_to_coach"
   | "unsafe_detail"
   | "age_restricted"
+  | "practice_locked"
   | "server_error";
 
 export interface ApiErrorBody {

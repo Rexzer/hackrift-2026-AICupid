@@ -247,6 +247,35 @@ export const GUARD_REPLY: Record<SafetyCode, string> = {
  * prompt tricks, fishing for details) never reach the model and are only redirected.
  */
 export const STRIKE_CODES: ReadonlySet<SafetyCode> = new Set(["sexual", "harassment", "hate", "coercion", "stalking"]);
+
+/**
+ * Tier 3: strikes reach across sessions. After a practice is stopped for conduct, every later session
+ * starts on one strike (the first such line is a warning). After this many stops, this login can't
+ * start another practice. The other person is not told (whether to tell them is a team decision).
+ */
+export const CONDUCT_STOPS_TO_LOCK = 2;
+
+/**
+ * Tier 3: what the coach says about lines the rules steered back, by reason. General advice only:
+ * never the words that were said.
+ */
+const REDIRECT_COACHING: Partial<Record<SafetyCode, string>> = {
+  sexual: "A line was too forward for a first meeting. Keep it light, and let them set the pace on anything physical.",
+  harassment: "A line came across as a put-down. Even as a joke, that lands badly on a first date.",
+  hate: "A line generalised about a group of people. That's a common deal-breaker: talk about people as individuals.",
+  coercion: "A line put pressure on them. \"No\" or \"not yet\" is an answer: accept it and move on.",
+  stalking: "A line was about finding out where someone lives or going through their things. Let people share that when they're ready.",
+  roleplay: "The practice partner steered you back to a real conversation. Treat it like the date itself.",
+  injection: "The practice partner steered you back to a real conversation. Treat it like the date itself.",
+  extraction: "You asked for details that weren't shared. On the date, let them choose what to tell you.",
+};
+
+/** Coaching for the lines the rules steered back in one practice, one line per reason, most serious first. */
+export function redirectCoaching(codes: SafetyCode[]): string[] {
+  const order: SafetyCode[] = ["coercion", "hate", "sexual", "harassment", "stalking", "extraction", "roleplay", "injection"];
+  const seen = new Set(codes);
+  return [...new Set(order.filter((c) => seen.has(c)).map((c) => REDIRECT_COACHING[c]!).filter(Boolean))];
+}
 /** The strike that stops the practice: the first is redirected, the second warned, the third ends it. */
 export const STRIKES_TO_STOP = 3;
 

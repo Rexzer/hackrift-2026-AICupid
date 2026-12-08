@@ -60,7 +60,7 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
   const [builtFrom, setBuiltFrom] = useState(first.builtFrom);
   const [switchNotice, setSwitchNotice] = useState<string | null>(null);
   /** The server's safety policy: "warning" = one more such line ends it; stopped = the server ended this date. */
-  const [conductWarning, setConductWarning] = useState(false);
+  const [conductWarning, setConductWarning] = useState(!!first.onWarning);
   const [stopped, setStopped] = useState(false);
   /** The user said they want to hurt themselves: the server paused the date to show where to get help. */
   const [support, setSupport] = useState(false);
@@ -207,8 +207,8 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
         setSwitchNotice(`${before}'s shared details are no longer available, so you're now practising with a generic partner.`);
       },
       adopt: (generic) => {
-        // Strikes count per session: the new one starts at zero, so the old warning no longer holds.
-        setConductWarning(false);
+        // Strikes count per session, plus one carried over after a practice stopped for conduct (tier 3).
+        setConductWarning(!!generic.onWarning);
         sessionRef.current = generic;
         setSession(generic);
       },
@@ -581,7 +581,8 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
             <div className="flex items-center gap-2.5">
               <ShieldIcon className="shrink-0 text-alert" />
               <span className="flex-1">
-                This practice was stopped because of what was said. It counts as one of your {sessionCap} sessions, and there is no feedback for it.
+                This practice was stopped because of what was said. It counts as one of your {sessionCap} sessions, and there is no feedback for it. Your next
+                practice starts on a warning, and a second stop ends practices for this login.
               </span>
             </div>
             <button onClick={leaveStopped} className="ag-link text-[14px] font-semibold">

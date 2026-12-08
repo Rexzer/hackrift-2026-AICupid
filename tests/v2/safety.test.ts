@@ -198,7 +198,8 @@ test("conduct: repeated abuse is warned on the second line and stops the practic
   }
 });
 
-test("conduct: a threat stops the practice on the first line; a new session starts with no strikes", async () => {
+// Guardrails tier 3 changed this: a new session no longer starts at zero after a conduct stop.
+test("conduct: a threat stops the practice on the first line; the next session starts on a warning", async () => {
   const h = await harness();
   try {
     const { A } = await h.seed();
@@ -209,7 +210,8 @@ test("conduct: a threat stops the practice on the first line; a new session star
     assert.equal((await h.say(A, s.body.sessionId, "hi")).status, 409);
     const next = await h.startSession(A, "generic");
     assert.equal(next.status, 201);
-    assert.equal((await h.say(A, next.body.sessionId, "you're so dumb")).body.conduct, null);
+    assert.equal(next.body.onWarning, true);
+    assert.equal((await h.say(A, next.body.sessionId, "you're so dumb")).body.conduct, "warning");
   } finally {
     await h.close();
   }
