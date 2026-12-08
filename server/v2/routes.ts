@@ -17,12 +17,15 @@ import { NAME_PATTERN, unsafeDetail } from "./safety.js";
 
 // Names reach the practice partner's instructions, so they are letters only (any script).
 const Name = z.string().trim().min(1).max(40).regex(NAME_PATTERN);
+/** Each person confirms they are 18 or over, for themselves, when they create or join a pair (tier 2). */
+const Adult = z.literal(true);
 const CreatePairIn = z.object({
   scheduledAt: z.number().int().positive(),
   displayName: Name,
   partnerName: Name,
+  adult: Adult,
 });
-const ClaimIn = z.object({ invite: z.string().min(20).max(100) });
+const ClaimIn = z.object({ invite: z.string().min(20).max(100), adult: Adult });
 const FieldIn = z.object({
   kind: z.enum(FIELD_KINDS),
   value: z.string().trim().min(1).max(200),

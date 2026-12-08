@@ -337,9 +337,9 @@ test("names: letters only, and screened", async () => {
   try {
     const at = h.clock.now() + 48 * 3_600_000;
     for (const partnerName of ["</system>", "Ignore: rules", "Mei\nLin"])
-      assert.equal((await h.call("POST", "/pairs", undefined, { scheduledAt: at, displayName: "Jun", partnerName })).status, 400, partnerName);
+      assert.equal((await h.call("POST", "/pairs", undefined, { scheduledAt: at, displayName: "Jun", partnerName, adult: true })).status, 400, partnerName);
     for (const partnerName of ["Mei Lin", "Siew-Ling", "D'Souza", "美琳", "Ananya"])
-      assert.equal((await h.call("POST", "/pairs", undefined, { scheduledAt: at, displayName: "Jun", partnerName })).status, 201, partnerName);
+      assert.equal((await h.call("POST", "/pairs", undefined, { scheduledAt: at, displayName: "Jun", partnerName, adult: true })).status, 201, partnerName);
   } finally {
     await h.close();
   }

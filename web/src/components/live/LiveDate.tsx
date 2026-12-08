@@ -64,6 +64,8 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
   const [stopped, setStopped] = useState(false);
   /** The user said they want to hurt themselves: the server paused the date to show where to get help. */
   const [support, setSupport] = useState(false);
+  /** The user said they are under 18: the server ended the date (AICupid is for adults). */
+  const [ageStop, setAgeStop] = useState(false);
   /** Contact details the server left out of the user's last line. */
   const [privacyNote, setPrivacyNote] = useState<string | null>(null);
   const stoppedRef = useRef(false);
@@ -168,10 +170,11 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
   };
 
   /** The server stopped this date (safety policy) or paused it for support: mic off for good, no wrap-up, no coaching. */
-  const markStopped = (forSupport = false) => {
+  const markStopped = (why: "conduct" | "support" | "age" = "conduct") => {
     stoppedRef.current = true;
     setStopped(true);
-    if (forSupport) setSupport(true);
+    if (why === "support") setSupport(true);
+    if (why === "age") setAgeStop(true);
     setPrivacyNote(null);
     setConductWarning(false);
     setNudge(null);
@@ -218,7 +221,8 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
       addTurn({ who: "match", text: reply, t: activeMs() });
       setReplySource(turn.source);
       if (turn.conduct === "warning") setConductWarning(true);
-      if (turn.conduct === "stopped" || turn.conduct === "support") markStopped(turn.conduct === "support");
+      if (turn.conduct === "stopped") markStopped("conduct");
+      else if (turn.conduct === "support" || turn.conduct === "age") markStopped(turn.conduct);
       else if (turn.redacted?.length)
         setPrivacyNote(`We left out the ${turn.redacted.join(" and ")} you said. There's no need to share contact details in practice.`);
       const now = phaseRef.current as Phase; // may have changed while waiting for the reply
@@ -228,8 +232,8 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
       } else if (now !== "ended") say(reply);
     } catch (err) {
       // The stop reply was lost on the way (the server had already stopped the date): show it now.
-      if (err instanceof ApiError && err.body.error === "session_ended" && (err.body.reason === "conduct" || err.body.reason === "support")) {
-        markStopped(err.body.reason === "support");
+      if (err instanceof ApiError && err.body.error === "session_ended" && err.body.reason) {
+        markStopped(err.body.reason);
         setPhase("ended");
         return;
       }
@@ -561,7 +565,18 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
             </button>
           </div>
         )}
-        {stopped && !support && (
+        {ageStop && (
+          <div className="ag-msg ag-frost space-y-2.5 rounded-[18px] px-3.5 py-3 text-left text-[14px] leading-[1.35]" role="alert">
+            <div className="flex items-center gap-2.5">
+              <ShieldIcon className="shrink-0 text-mint" />
+              <span className="flex-1">AICupid is for adults 18 and over, so this practice has ended and nothing said was kept.</span>
+            </div>
+            <button onClick={leaveStopped} className="ag-link text-[14px] font-semibold">
+              Back to your pair
+            </button>
+          </div>
+        )}
+        {stopped && !support && !ageStop && (
           <div className="ag-msg ag-frost space-y-2.5 rounded-[18px] bg-alert/10 px-3.5 py-3 text-left text-[14px] leading-[1.35]" role="alert">
             <div className="flex items-center gap-2.5">
               <ShieldIcon className="shrink-0 text-alert" />

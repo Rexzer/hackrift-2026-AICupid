@@ -135,9 +135,10 @@ export interface TurnResponse {
    * Set when the line was caught by the safety rules and the server escalated: "warning" = one more
    * and the practice stops; "stopped" = the server ended this session after this reply; "support" =
    * the user said they want to hurt or end their life: the session is paused for good (not counted,
-   * no coaching) and the app shows where to get help (shared/v2/support.ts).
+   * no coaching) and the app shows where to get help (shared/v2/support.ts); "age" = the user said they
+   * are under 18: the session ended and this login can't start another (AICupid is for adults).
    */
-  conduct: "warning" | "stopped" | "support" | null;
+  conduct: "warning" | "stopped" | "support" | "age" | null;
   /** Kinds of contact or ID detail removed from the user's line before it was kept or sent to the AI. */
   redacted?: string[];
 }
@@ -157,6 +158,7 @@ export type ApiErrorCode =
   | "v2_unavailable"
   | "nothing_to_coach"
   | "unsafe_detail"
+  | "age_restricted"
   | "server_error";
 
 export interface ApiErrorBody {
@@ -164,7 +166,7 @@ export interface ApiErrorBody {
   /** Present on consent_unavailable: the client should continue in generic mode. */
   fallback?: "generic";
   /** Present on session_ended when the safety policy stopped the session, or paused it to offer support. */
-  reason?: "conduct" | "support";
+  reason?: "conduct" | "support" | "age";
   detail?: unknown;
 }
 

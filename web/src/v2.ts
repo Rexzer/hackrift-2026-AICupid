@@ -105,6 +105,8 @@ export function errorText(err: unknown): string {
       return "Their shared details are no longer available.";
     case "session_cap":
       return "You've used all your practice sessions for this date.";
+    case "age_restricted":
+      return "AICupid is for adults 18 and over, so new practices can't be started from this login.";
     case "rate_limited":
       return "Too many requests. Wait a minute and try again.";
     case "v2_unavailable":

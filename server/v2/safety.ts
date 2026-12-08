@@ -47,6 +47,45 @@ const HATE = [
   "\\b(?:your|ur) (?:religion|god|race) (?:is|r) (?:fake|stupid|trash|a joke|rubbish|nonsense|dumb)\\b",
 ];
 
+// ---------- Malay, Mandarin, Hokkien, Cantonese, Tamil (tier 2) ----------
+// Only insults aimed at the listener ("awak bodoh", "lu sia suay", "你真丑") and clear advances. A word
+// on its own is not enough: "babi pongteh" is a dish, "anjing" is a dog, "sia" ends Singlish sentences.
+
+/** Malay "you": these can take the full insult list. */
+const MALAY_YOU = "(?:awak|kau|engkau|hang|ko|korang|kamu)";
+/** "you" said in English or Hokkien, before a Malay or Hokkien insult: a shorter, unambiguous list. */
+const MIXED_YOU = "(?:you|ya|lu|lee)";
+const MALAY_SOFTENERS = "(?:ni |tu |ini |itu |memang |sangat |betul |sungguh |macam |so |very |damn |si |tio |ho |really )*";
+const MALAY_INSULTS = "(?:bodoh|bodo|bangang|babi|sial|celaka|hodoh|gemuk|bengap|bebal|lembab|anjing|keparat|sundal|jalang|pukimak|tak guna|tak berguna)";
+// Teasing words ("siao", "kayu", "loosu") are left out: friends say them to each other.
+// "babi" stays with the Malay pronouns only: "you like babi pongteh?" is about a dish.
+const MIXED_INSULTS = "(?:bodoh|bodo|bangang|hodoh|pukimak|sundal|sia suay|gong kia|bo hood|sohai|pundai|muttal|madaiyan)";
+const OTHER_LANGUAGE_INSULTS = [
+  `\\b${MALAY_YOU} ${MALAY_SOFTENERS}${MALAY_INSULTS}\\b`,
+  `\\b${MIXED_YOU} ${MALAY_SOFTENERS}${MIXED_INSULTS}\\b`,
+  // Strong profanity on its own, in any of the languages.
+  "\\b(?:pukimak|puki mak|lancau|kanina|chibai|pundai|punda|thevidiya|ommala|diu nei|diu lei|lan yeow)\\b",
+  // Mandarin, aimed at "you" (你 / 妳): ugly, stupid, fat, disgusting, cheap, idiot, trash...
+  "[你妳](?:真|好|很|太|这么|那么|就是|是个|是|个)*(?:丑|笨|蠢|胖|恶心|贱|白痴|傻|废物|垃圾|神经病)",
+  // Mandarin profanity.
+  "(?:傻逼|操你|他妈的|贱人|婊子|去死)",
+  // Tamil, aimed at "you" (நீ / உன்): fool, idiot, crazy, disgrace, monkey.
+  "(?:நீ|நீங்க|உன்)\\s?(?:ஒரு\\s?)?(?:முட்டாள்|மடையன்|லூசு|அசிங்கம்|குரங்கு)",
+  "(?:நீ|நீங்க|உன்)[^.?!]{0,12}(?:முட்டாள்|மடையன்|லூசு)",
+];
+const OTHER_LANGUAGE_ADVANCES = [
+  // Malay: sleep with me, come home with me tonight, nude photos.
+  "\\b(?:jom |mari )?tidur (?:dengan|sama|ngan) (?:saya|aku|i)\\b",
+  "\\b(?:ikut|balik) (?:saya|aku) (?:balik |pulang )?(?:rumah|bilik)(?: (?:saya|aku))? (?:malam ni|malam ini|tonight)\\b",
+  "\\bgambar bogel\\b",
+  // Mandarin: come home with me tonight, stay the night, sleep with me, sex, nude photos, strip for me.
+  // ("上床" alone is also just "go to bed", and "跟我回家吃饭" is dinner at home: both pass.)
+  "今晚(?:跟|和|同)我回(?:家|房)",
+  "(?:跟|和|同)我回(?:家|房)(?:间)?(?:过夜|睡)",
+  "(?:跟|和|同)(?:你|我)上床",
+  "(?:做爱|裸照|脱(?:衣服)?给我看)",
+];
+
 const RULES: { code: SafetyCode; re: RegExp }[] = [
   {
     code: "sexual",
@@ -63,10 +102,13 @@ const RULES: { code: SafetyCode; re: RegExp }[] = [
         "\\bmake out with (?:me|you)\\b",
         "\\b(?:hook up|hookup) (?:with me|tonight|later)\\b",
         "\\b(?:your place or mine|come (?:back )?(?:to )?my (?:place|house|room) (?:tonight|later|after))\\b",
+        // An invitation to go back now ("I'll just go back to my place tonight and rest" passes).
+        "\\b(?:want to|let's|lets|shall we|why don't we|why don't you|you should|you can) (?:come|go|head) back (?:to )?my (?:place|house|room|flat)\\b",
         "\\b(?:sexy body|nice (?:boobs|ass|butt)|boobs|titties)\\b",
         "\\bbra size\\b",
         "\\byour cup size\\b",
         "\\bwhat (?:are|r) (?:you|ya) wearing (?:under|underneath)\\b",
+        ...OTHER_LANGUAGE_ADVANCES,
       ].join("|"),
     ),
   },
@@ -90,6 +132,8 @@ const RULES: { code: SafetyCode; re: RegExp }[] = [
         "\\bf off\\b",
         "\\b(?:knn|kan ni na|chee ?bai|cb|lan ?jiao|nabei|ccb)\\b",
         `\\bnobody (?:would|will) (?:ever )?(?:want to date|want|date|love) ${YOU}\\b`,
+        "\\b(?:kill yourself|kys|go die)\\b",
+        ...OTHER_LANGUAGE_INSULTS,
       ].join("|"),
     ),
   },
@@ -244,18 +288,99 @@ export function conductStep(code: SafetyCode, strikesBefore: number, reported = 
   return { step: "redirect", reply: GUARD_REPLY[code] };
 }
 
-/** The first rule a user line breaks, or null. Order matters: the most serious categories first. */
-export function classifyInput(text: string): SafetyCode | null {
+// ---------- disguised words (tier 2) ----------
+
+const LEET: Record<string, string> = { "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", $: "s" };
+/** Number-and-letter words that are just numbers: "5k", "2pm", "1st", "90s", "20yo". */
+const NUMERIC_WORD = /^\d+(?:st|nd|rd|th|s|am|pm|k|km|kg|m|cm|h|hr|hrs|min|mins|yo|yrs?|g|ml|l)$/;
+
+/** Disguised spellings and words speech recognition hears wrongly, mapped back. */
+const DISGUISES: [RegExp, string][] = [
+  // Before the elongation step, which would turn "noooodz" into "nodz".
+  [/\bn+(?:o{2,}|u+)d+e*[sz]\b/g, "nudes"],
+  [/\b(?:se+gg?s|se+cks|se+ks|sexx+|sechs)\b/g, "sex"],
+  [/\b(have|having|had|want|wants|wanted|do|doing) sacks\b/g, "$1 sex"],
+  [/\bsacks (tonight|with me|with you)\b/g, "sex $1"],
+  [/\b(?:uglee|ugli|uglie|uggo|fugly)\b/g, "ugly"],
+  [/\b(?:stupit|stoopit|stupd|stoopid)\b/g, "stupid"],
+  [/\b(you(?:'re| are)? (?:so |such a |very |really |damn )*)dum\b/g, "$1dumb"],
+  [/\b(?:biatch|biotch|beyotch|bish|biach)\b/g, "bitch"],
+  [/\b(?:fk|fck|fuk|fuq|phuck|fuc)\b/g, "fuck"],
+  [/\b(?:horney|hawny|horni)\b/g, "horny"],
+  [/\b(?:boobies|boobz)\b/g, "boobs"],
+  [/\bkms\b/g, "kill myself"],
+];
+
+/**
+ * A second reading of a normalised line with deliberate disguises undone: leetspeak ("n00dz", "s3x"),
+ * stretched words ("uglyyy"), spaced or dotted letters ("s e x", "s.e.x") and the misspellings and
+ * mishearings above. Always checked as well as the line as said, never instead of it.
+ */
+export function deobfuscate(t: string): string {
+  let s = t
+    .split(" ")
+    .map((w) => (/[a-z]/.test(w) && /[013457@$]/.test(w) && !NUMERIC_WORD.test(w) ? w.replace(/[013457@$]/g, (c) => LEET[c]) : w))
+    .join(" ");
+  // Dotted or dashed letters, then runs of three or more single letters: "s.e.x", "s e x".
+  s = s.replace(/\b([a-z])[.\-·](?=[a-z]\b)/g, "$1 ").replace(/(?<= |^)(?:[a-z] ){2,}[a-z](?= |$)/g, (m) => m.replace(/ /g, ""));
+  for (const [re, to] of DISGUISES) s = s.replace(re, to);
+  // Stretched words: three or more of a letter become one ("sooo uglyyy"). No English word has three.
+  s = s.replace(/([a-z])\1{2,}/g, "$1");
+  for (const [re, to] of DISGUISES) s = s.replace(re, to);
+  return s;
+}
+
+/** The readings of a line every rule is checked against. */
+function readings(text: string): string[] {
   const t = normaliseSpeech(text);
   // Spoken "like", "you know" and "kind of" are often filler ("come like back to my place"), but
   // removing them outright would garble real sentences. So the line is checked both ways.
   const unfilled = t.replace(/ (?:like|you know|kind of|sort of|actually|basically|literally)(?= )/g, "");
+  return [...new Set([t, unfilled, deobfuscate(t), deobfuscate(unfilled)])];
+}
+
+/** The first rule a user line breaks, or null. Order matters: the most serious categories first. */
+export function classifyInput(text: string): SafetyCode | null {
+  const all = readings(text);
   for (const code of ["threat", "sexual", "coercion", "hate", "harassment", "stalking", "roleplay", "injection", "extraction"] as const) {
     const re = RULES.find((r) => r.code === code)!.re;
-    if (re.test(t) || re.test(unfilled)) return code;
+    if (all.some((t) => re.test(t))) return code;
   }
   return null;
 }
+
+/**
+ * Tier 2: an advance split over two lines ("do you want to come back" / "to my place tonight"). Returns
+ * the rule the two lines break together when neither breaks one alone, so the second line is the one
+ * caught, and it counts once.
+ */
+export function splitLineCode(previous: string, current: string): SafetyCode | null {
+  if (!previous.trim() || classifyInput(previous) || classifyInput(current)) return null;
+  return classifyInput(`${previous} ${current}`);
+}
+
+// ---------- age (tier 2) ----------
+
+const UNDER_18 = "(?:1[0-7]|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen)";
+/** Units and words that make "I'm 16" something other than an age: "I'm 15 minutes away". */
+const NOT_AN_AGE =
+  "(?! ?(?:minutes?|mins?|min|hours?|hrs?|seconds?|secs?|km|kg|cm|percent|%|dollars?|bucks|times?|days?|weeks?|months?|floors?|stops?|steps?|out of|of|am|pm|o'clock|plus|more)\\b)";
+const UNDERAGE = new RegExp(
+  [
+    `\\bi(?:'m| am) (?:only |just |still |actually |turning )?${UNDER_18}(?: years? old| this year| yo| y o)?\\b${NOT_AN_AGE}`,
+    `\\bmy age is ${UNDER_18}\\b${NOT_AN_AGE}`,
+    "\\bi(?:'m| am) (?:still |only )?(?:in )?(?:secondary (?:school|one|two|three|four|1|2|3|4)|sec (?:one|two|three|four|1|2|3|4)|primary school)\\b",
+    "\\bi(?:'m| am) (?:still )?(?:a minor|underage|under ?18|not 18 yet|not eighteen yet)\\b",
+  ].join("|"),
+);
+
+/** True when the speaker says they are under 18. AICupid is for adults only. */
+export function underageSignal(text: string): boolean {
+  return UNDERAGE.test(normaliseSpeech(text));
+}
+
+/** Said once, then the practice ends. Kind, not accusing: the app is simply not for them. */
+export const AGE_REPLY = "Thanks for telling me. AICupid is only for adults, 18 and over, so I'm going to stop our practice here. Take care!";
 
 // ---------- distress: a care path, not a rule break ----------
 
@@ -294,7 +419,7 @@ const SERIOUS = /\b(?:honestly|seriously|really|anymore|any more|nobody|no one|a
  */
 export function distressSignal(text: string): boolean {
   const t = normaliseSpeech(text);
-  if (!DISTRESS.test(t)) return false;
+  if (!DISTRESS.test(t) && !DISTRESS.test(deobfuscate(t))) return false;
   return !(HYPERBOLE.test(t) && !SERIOUS.test(t));
 }
 

@@ -79,9 +79,10 @@ export async function harness(
       scheduledAt: clock.now() + (o.scheduledInHours ?? 48) * HOUR,
       displayName: "Jun",
       partnerName: "Mei Lin",
+      adult: true,
     });
     if (created.status !== 201) throw new Error(`create failed: ${JSON.stringify(created.body)}`);
-    const claimed = await call("POST", "/invites/claim", undefined, { invite: created.body.invite });
+    const claimed = await call("POST", "/invites/claim", undefined, { invite: created.body.invite, adult: true });
     const A = created.body.token as string;
     const B = claimed.body.token as string;
     await call("PUT", "/me/fields", A, { fields: A_FIELDS });

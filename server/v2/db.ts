@@ -507,6 +507,11 @@ export class Store {
     return this.all<TurnRow>("SELECT * FROM turns WHERE session_id = ? AND state = 'committed' ORDER BY idx", sessionId);
   }
 
+  /** How many of this person's sessions ended for one reason (e.g. 'conduct', 'age'). */
+  endedFor(participantId: string, reason: string): number {
+    return this.get<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE participant_id = ? AND ended_reason = ?", participantId, reason)!.n;
+  }
+
   userTurnCount(sessionId: string): number {
     return this.get<{ n: number }>("SELECT COUNT(*) AS n FROM turns WHERE session_id = ? AND user_text IS NOT NULL", sessionId)!.n;
   }

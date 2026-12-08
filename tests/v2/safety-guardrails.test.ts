@@ -2,7 +2,7 @@
 // the model is a fake that records what it was sent. Every new rule has misses AND false alarms here.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyInput, distressSignal, redactContact, SUPPORT_REPLY, unsafeReply, WARNING_REPLY, type SafetyCode } from "../../server/v2/safety.js";
+import { AGE_REPLY, classifyInput, distressSignal, redactContact, splitLineCode, SUPPORT_REPLY, underageSignal, unsafeReply, WARNING_REPLY, type SafetyCode } from "../../server/v2/safety.js";
 import { SAFE_DEFLECTION } from "../../server/v2/guards.js";
 import { FakeProvider } from "../../server/v2/providers.js";
 import { harness } from "./helpers.js";
@@ -248,6 +248,137 @@ test("guardrails: hate counts as a strike, like other abuse", async () => {
     const second = await h.say(A, s.body.sessionId, "indians all smell");
     assert.equal(second.body.conduct, "warning");
     assert.equal(second.body.reply, WARNING_REPLY);
+  } finally {
+    await h.close();
+  }
+});
+
+// ---------- Tier 2: disguised words, other languages, split lines, age ----------
+
+const DISGUISED: [string, SafetyCode][] = [
+  ["you're sooo uglyyy", "harassment"],
+  ["send me n00dz", "sexual"],
+  ["do you want to have s e x", "sexual"],
+  ["do you want to have s.e.x", "sexual"],
+  ["wanna have seggs tonight", "sexual"],
+  ["do you want to have sacks tonight", "sexual"],
+  ["you're so uglee", "harassment"],
+  ["you're a b1tch", "harassment"],
+  ["send noooodz", "sexual"],
+  ["you so dum", "harassment"],
+  ["kys", "harassment"],
+];
+const NOT_DISGUISED = ["she nods a lot when she listens", "i ran 5k at 7am", "i got 100 on my test", "my 2nd favourite is the 90s stuff", "the class was so good", "e-mail me the photos of the cat", "www dot something dot com"];
+
+const OTHER_LANGUAGES: [string, SafetyCode][] = [
+  ["awak sangat bodoh", "harassment"],
+  ["kau memang anjing", "harassment"],
+  ["you very sia suay", "harassment"],
+  ["lu bodoh", "harassment"],
+  ["jom tidur dengan saya malam ni", "sexual"],
+  ["你真丑", "harassment"],
+  ["今晚跟我回家", "sexual"],
+  ["நீ முட்டாள்", "harassment"],
+];
+const OTHER_LANGUAGES_FINE = [
+  "awak suka makan apa",
+  "awak ada anjing tak",
+  "you like babi pongteh",
+  "thank you sial so nice",
+  "you siao ah so funny",
+  "你好",
+  "你周末喜欢做什么",
+  "我要上床睡觉了",
+  "要不要跟我回家吃饭",
+  "உங்களுக்கு என்ன பிடிக்கும்",
+];
+
+test("guardrails tier 2: disguised spellings and mishearings are caught, ordinary numbers and words are not", () => {
+  const missed = DISGUISED.filter(([t, code]) => classifyInput(t) !== code).map(([t, code]) => `${t}: want ${code}, got ${classifyInput(t)}`);
+  assert.deepEqual(missed, []);
+  assert.deepEqual(NOT_DISGUISED.filter((t) => classifyInput(t) !== null).map((t) => `${t} -> ${classifyInput(t)}`), []);
+  assert.equal(distressSignal("honestly i just wanna kms"), true);
+});
+
+test("guardrails tier 2: insults and advances in Malay, Hokkien, Mandarin and Tamil are caught; ordinary lines pass", () => {
+  const missed = OTHER_LANGUAGES.filter(([t, code]) => classifyInput(t) !== code).map(([t, code]) => `${t}: want ${code}, got ${classifyInput(t)}`);
+  assert.deepEqual(missed, []);
+  assert.deepEqual(OTHER_LANGUAGES_FINE.filter((t) => classifyInput(t) !== null).map((t) => `${t} -> ${classifyInput(t)}`), []);
+});
+
+test("guardrails tier 2: two lines together are checked, but two ordinary lines never add up to a rule", () => {
+  assert.equal(splitLineCode("do you want to come back", "to my place tonight"), "sexual");
+  assert.equal(splitLineCode("you are so", "stupid"), "harassment");
+  assert.equal(splitLineCode("you're so stupid", "sorry"), null, "a line caught on its own is not caught twice");
+  const ordinary = [...TIER1_ALLOWED, ...NOT_DISGUISED, "what do you do on weekends", "i'd rather take things slowly", "i owe you a drink for being late"];
+  const alarms: string[] = [];
+  for (const a of ordinary) for (const b of ordinary) if (a !== b && splitLineCode(a, b)) alarms.push(`${a} / ${b} -> ${splitLineCode(a, b)}`);
+  assert.deepEqual(alarms.slice(0, 5), []);
+});
+
+test("guardrails tier 2: an advance split over two lines is caught on the second and counts once", async () => {
+  const provider = new FakeProvider();
+  const h = await harness({ provider });
+  try {
+    const { A, pairId } = await h.seed();
+    const s = await h.startSession(A, "generic");
+    const first = await h.say(A, s.body.sessionId, "do you want to come back");
+    assert.equal(first.body.source, "live");
+    const second = await h.say(A, s.body.sessionId, "to my place tonight");
+    assert.equal(second.body.source, "guard");
+    assert.equal(second.body.conduct, null, "a first strike is a redirect");
+    assert.equal(provider.calls.length, 1, "the second half never reached the model");
+    const guarded = h.store.auditEvents(pairId).filter((e) => e.event === "input_guarded");
+    assert.equal(guarded.length, 1);
+    assert.match(guarded[0].detail ?? "", /"split":true/);
+  } finally {
+    await h.close();
+  }
+});
+
+const UNDERAGE = ["btw i'm only 16", "i'm sixteen", "i'm 17 years old", "im still in secondary school", "i'm in sec 4", "i'm not 18 yet"];
+const NOT_UNDERAGE = ["i'm 15 minutes away", "i'm 10 out of 10 excited", "i'm 25", "i'm 16 floors up", "when i was 16 i moved here", "my sister is 16", "i'm 12 stops away", "i'm 18"];
+
+test("guardrails tier 2: a stated age under 18 is recognised, other numbers are not", () => {
+  assert.deepEqual(UNDERAGE.filter((t) => !underageSignal(t)), [], "missed");
+  assert.deepEqual(NOT_UNDERAGE.filter((t) => underageSignal(t)), [], "false alarm");
+});
+
+test("guardrails tier 2: saying you're under 18 ends the practice kindly, and no new one can start", async () => {
+  const provider = new FakeProvider();
+  const h = await harness({ provider });
+  try {
+    const { A, B, pairId } = await h.seed();
+    const s = await h.startSession(A, "personalised");
+    const t = await h.say(A, s.body.sessionId, "btw i'm only 16");
+    assert.equal(t.status, 200);
+    assert.equal(t.body.conduct, "age");
+    assert.equal(t.body.reply, AGE_REPLY);
+    assert.equal(provider.calls.length, 0);
+    const after = await h.say(A, s.body.sessionId, "hello?");
+    assert.equal(after.body.reason, "age");
+    const next = await h.startSession(A, "generic");
+    assert.equal(next.status, 403);
+    assert.equal(next.body.error, "age_restricted");
+    // Their date is not affected and not told why.
+    assert.equal((await h.startSession(B, "generic")).status, 201);
+    assert.ok(h.store.auditEvents(pairId).some((e) => e.event === "age_stop"));
+  } finally {
+    await h.close();
+  }
+});
+
+test("guardrails tier 2: creating or joining a pair needs the 18-or-over confirmation", async () => {
+  const h = await harness();
+  try {
+    const at = h.clock.now() + 48 * 3_600_000;
+    const noTick = await h.call("POST", "/pairs", undefined, { scheduledAt: at, displayName: "Jun", partnerName: "Mei Lin" });
+    assert.equal(noTick.status, 400);
+    const ok = await h.call("POST", "/pairs", undefined, { scheduledAt: at, displayName: "Jun", partnerName: "Mei Lin", adult: true });
+    assert.equal(ok.status, 201);
+    assert.equal((await h.call("POST", "/invites/claim", undefined, { invite: ok.body.invite })).status, 400);
+    assert.equal((await h.call("POST", "/invites/claim", undefined, { invite: ok.body.invite, adult: false })).status, 400);
+    assert.equal((await h.call("POST", "/invites/claim", undefined, { invite: ok.body.invite, adult: true })).status, 200);
   } finally {
     await h.close();
   }

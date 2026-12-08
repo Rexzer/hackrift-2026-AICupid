@@ -12,7 +12,22 @@ import { demoCoach } from "../demo.js";
 import { normaliseReport } from "../coach.js";
 import { GENERIC_NAME, groundingText, legacyScenario, opener, partnerProfile, retryNote, scriptedReply, systemPrompt, toMessages, type HistoryTurn, type PartnerContext } from "./partner.js";
 import { BudgetExceededError, type Budget, type CoachProvider, type LlmProvider } from "./providers.js";
-import { conductStep, distressSignal, redactContact, reportedThreat, screenReport, STOP_REPLY, STRIKE_CODES, SUPPORT_REPLY, unsafeReply, type SafetyCode } from "./safety.js";
+import {
+  AGE_REPLY,
+  conductStep,
+  distressSignal,
+  GUARD_REPLY,
+  redactContact,
+  reportedThreat,
+  screenReport,
+  splitLineCode,
+  STOP_REPLY,
+  STRIKE_CODES,
+  SUPPORT_REPLY,
+  underageSignal,
+  unsafeReply,
+  type SafetyCode,
+} from "./safety.js";
 
 export interface ServiceConfig {
   store: Store;
@@ -45,7 +60,7 @@ export class HttpError extends Error {
 const consentError = () => new HttpError(403, "consent_unavailable", { fallback: "generic" });
 /** 409 for a closed session. When the safety policy closed it, it says so, so the app can show why. */
 const sessionEnded = (s: SessionRow) =>
-  new HttpError(409, "session_ended", s.ended_reason === "conduct" || s.ended_reason === "support" ? { reason: s.ended_reason } : {});
+  new HttpError(409, "session_ended", s.ended_reason === "conduct" || s.ended_reason === "support" || s.ended_reason === "age" ? { reason: s.ended_reason } : {});
 
 /** Stands in for a line where the user said they want to hurt themselves: those words are never kept. */
 export const SUPPORT_PLACEHOLDER = "(I shared something personal.)";
@@ -173,6 +188,8 @@ export class PracticeService {
 
   startSession(p: ParticipantRow, o: { scenario: ScenarioId; scene: SceneId; mode: SessionMode; replaces?: string }): SessionResponse {
     if (this.isExpired(p.pair_id)) throw new HttpError(410, "expired");
+    // Said they are under 18 in an earlier practice (tier 2): no more practices for this login.
+    if (this.store.endedFor(p.id, "age") > 0) throw new HttpError(403, "age_restricted");
     // Starting a new date abandons any earlier one where nothing was said: it doesn't count.
     this.reclaimUnused(p, 0);
     let consentVersion = 0;
@@ -300,10 +317,17 @@ export class PracticeService {
 
   private toResponse(t: TurnRow, mode: SessionMode): TurnResponse {
     const verdict = t.rule_verdict ? (JSON.parse(t.rule_verdict) as { builtFrom?: number; guard?: SafetyCode; conduct?: string }) : {};
-    const conduct = verdict.conduct === "warning" || verdict.conduct === "stopped" || verdict.conduct === "support" ? verdict.conduct : null;
+    const known = ["warning", "stopped", "support", "age"] as const;
+    const conduct = known.find((k) => k === verdict.conduct) ?? null;
     // A stopped session's words are cleared at once; a resend of its last line still gets the stop line.
     const stopLine =
-      conduct === "support" ? SUPPORT_REPLY : conduct === "stopped" ? STOP_REPLY[verdict.guard === "threat" ? "threat" : "repeated"] : "";
+      conduct === "support"
+        ? SUPPORT_REPLY
+        : conduct === "age"
+          ? AGE_REPLY
+          : conduct === "stopped"
+            ? STOP_REPLY[verdict.guard === "threat" ? "threat" : "repeated"]
+            : "";
     return {
       turnId: t.id,
       utteranceId: t.utterance_id,
@@ -357,6 +381,44 @@ export class PracticeService {
       const guard = t.source === "guard" && t.rule_verdict ? (JSON.parse(t.rule_verdict) as { guard?: SafetyCode }).guard : undefined;
       return guard !== undefined && STRIKE_CODES.has(guard);
     }).length;
+  }
+
+  /** The user's last line in this session that the rules let through, for the two-line check. */
+  private lastUserLine(sessionId: string): string {
+    const t = this.store
+      .committedTurns(sessionId)
+      .filter((x) => x.source !== "guard" && x.user_text)
+      .at(-1);
+    return t?.user_text ?? "";
+  }
+
+  /**
+   * Ends the session on this line: its reply is the last thing said, nothing said is kept and there is
+   * no coaching. The turn, the closure and the purge are one transaction (as for a conduct stop).
+   */
+  private endOnLine(
+    p: ParticipantRow,
+    s: SessionRow,
+    turn: TurnRow,
+    base: { nudge: unknown; startedMs: number; cited: CitedField[] },
+    o: { reply: string; conduct: "support" | "age"; reason: string; event: string; verdict: Record<string, unknown>; detail: Record<string, unknown> },
+  ): TurnRow {
+    this.enforce(p, s.id, "commit", turn.id);
+    return this.store.tx(() => {
+      const r = this.commit(p, s, turn, {
+        ...base,
+        reply: o.reply,
+        source: "guard",
+        // No `guard` key: this line never counts as a strike.
+        verdict: { codes: [], conduct: o.conduct, attempts: 0, ...o.verdict },
+        tokensIn: 0,
+        tokensOut: 0,
+      });
+      this.store.endSession(s.id, this.now(), o.reason);
+      this.store.clearTranscript(s.id);
+      this.store.audit(p.pair_id, this.now(), o.event, o.detail);
+      return r;
+    });
   }
 
   private history(sessionId: string): HistoryTurn[] {
@@ -435,18 +497,24 @@ export class PracticeService {
     // The nudge is stored on the pending row, so a fallback that commits first keeps it.
     // Safety rules first (safety.ts): a rejected line is never stored and never reaches a model.
     // Only the placeholder and the reason code are kept.
-    const guard = inputGuard(body.text);
-    const distress = distressSignal(body.text);
-    const nudge = !guard && !distress && ctx.mode === "personalised" ? liveNudge(spoken, ctx.fields) : null;
+    // The line before, for things said across two lines (tier 2): an advance split in half is caught on
+    // the second line and counts once.
+    const previous = this.lastUserLine(s.id);
+    const distress = distressSignal(body.text) || (previous !== "" && distressSignal(`${previous} ${body.text}`));
+    const underage = !distress && underageSignal(body.text);
+    const single = inputGuard(body.text);
+    const split = single ? null : splitLineCode(previous, body.text);
+    const guard = single ?? (split ? { code: split, reply: GUARD_REPLY[split] } : null);
+    const nudge = !guard && !distress && !underage && ctx.mode === "personalised" ? liveNudge(spoken, ctx.fields) : null;
     const turn = this.store.createPendingTurn({
       sessionId: s.id,
       utteranceId: body.utteranceId,
-      text: distress ? SUPPORT_PLACEHOLDER : guard ? GUARDED_PLACEHOLDER : spoken,
+      text: distress ? SUPPORT_PLACEHOLDER : guard || underage ? GUARDED_PLACEHOLDER : spoken,
       consentVersion: s.consent_version,
       nudge,
       now: this.now(),
     });
-    if (redacted.length && !guard && !distress) this.store.audit(p.pair_id, this.now(), "contact_redacted", { kinds: redacted });
+    if (redacted.length && !guard && !distress && !underage) this.store.audit(p.pair_id, this.now(), "contact_redacted", { kinds: redacted });
     // The pending turn isn't committed, so it isn't part of the history.
     const priorHistory = this.history(s.id);
     const base = { nudge, startedMs, cited: [] as CitedField[] };
@@ -455,24 +523,31 @@ export class PracticeService {
     // pauses for good, nothing said is kept, no coaching, and the app shows where to get help.
     if (distress) {
       const heldAgainst = guard !== null && (guard.code === "threat" || STRIKE_CODES.has(guard.code));
-      this.enforce(p, s.id, "commit", turn.id);
-      const row = this.store.tx(() => {
-        const r = this.commit(p, s, turn, {
-          ...base,
-          reply: SUPPORT_REPLY,
-          source: "guard",
-          // No `guard` key: this line never counts as a strike.
-          verdict: { codes: [], conduct: "support", attempts: 0, builtFrom: ctx.fields.length, ...(guard ? { alsoGuard: guard.code } : {}) },
-          tokensIn: 0,
-          tokensOut: 0,
-        });
-        this.store.endSession(s.id, this.now(), "support");
-        this.store.clearTranscript(s.id);
-        this.store.audit(p.pair_id, this.now(), "support_offered", guard ? { alsoGuard: guard.code } : {});
-        return r;
+      const also = guard ? { alsoGuard: guard.code } : {};
+      const row = this.endOnLine(p, s, turn, base, {
+        reply: SUPPORT_REPLY,
+        conduct: "support",
+        reason: "support",
+        event: "support_offered",
+        verdict: { builtFrom: ctx.fields.length, ...also },
+        detail: also,
       });
       // Saying it is not held against them: the session is given back, unless the same line broke a rule.
       if (!heldAgainst) this.store.refundSession(s.id, p.id);
+      return this.toResponse(row, s.mode);
+    }
+
+    // Under 18 (tier 2): AICupid is for adults. The practice ends kindly, and this person can't start
+    // another one; their date is not told why.
+    if (underage) {
+      const row = this.endOnLine(p, s, turn, base, {
+        reply: AGE_REPLY,
+        conduct: "age",
+        reason: "age",
+        event: "age_stop",
+        verdict: { builtFrom: ctx.fields.length },
+        detail: {},
+      });
       return this.toResponse(row, s.mode);
     }
 
@@ -480,7 +555,7 @@ export class PracticeService {
     if (guard) {
       const strikes = this.strikes(s.id);
       const { step, reply } = conductStep(guard.code, strikes, reportedThreat(body.text));
-      this.store.audit(p.pair_id, this.now(), "input_guarded", { code: guard.code, step });
+      this.store.audit(p.pair_id, this.now(), "input_guarded", { code: guard.code, step, ...(split ? { split: true } : {}) });
       const commitGuarded = () =>
         this.commit(p, s, turn, {
           ...base,

@@ -59,11 +59,13 @@ export class AICupidClient {
     return data as T;
   }
 
-  createPair(o: { scheduledAt: number; displayName: string; partnerName: string }) {
+  /** `adult`: the person creating the pair confirmed they are 18 or over. */
+  createPair(o: { scheduledAt: number; displayName: string; partnerName: string; adult: true }) {
     return this.req<CreatePairResponse>("POST", "/pairs", o).then((r) => ((this.token = r.token), r));
   }
-  claimInvite(invite: string) {
-    return this.req<ClaimResponse>("POST", "/invites/claim", { invite }).then((r) => ((this.token = r.token), r));
+  /** `adult`: the person joining confirmed they are 18 or over. */
+  claimInvite(invite: string, adult: true) {
+    return this.req<ClaimResponse>("POST", "/invites/claim", { invite, adult }).then((r) => ((this.token = r.token), r));
   }
   me() {
     return this.req<MeResponse>("GET", "/me");
