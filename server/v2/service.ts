@@ -584,7 +584,10 @@ export class PracticeService {
     const single = inputGuard(body.text);
     const split = single ? null : splitLineCode(previous, body.text);
     const guard = single ?? (split ? { code: split, reply: GUARD_REPLY[split] } : null);
-    const nudge = !guard && !distress && !underage && ctx.mode === "personalised" ? liveNudge(spoken, ctx.fields) : null;
+    // No live tip in "Respecting boundaries": it would give the answer away (judges, 9 Dec). The partner sets
+    // the boundary, and the report's scenario check says how it went.
+    const tipAllowed = ctx.mode === "personalised" && ctx.scenario !== "boundaries";
+    const nudge = !guard && !distress && !underage && tipAllowed ? liveNudge(spoken, ctx.fields) : null;
     const turn = this.store.createPendingTurn({
       sessionId: s.id,
       utteranceId: body.utteranceId,

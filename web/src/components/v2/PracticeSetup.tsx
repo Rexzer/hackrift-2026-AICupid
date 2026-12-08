@@ -27,7 +27,7 @@ const SCENARIO_HINTS: Record<ScenarioId, string> = {
   silences: "They go quiet now and then. Keep it going without filling every gap. The mic waits until you let go, so silence is safe.",
   short_answers: "They answer briefly at first. Open questions and real interest warm them up.",
   differing_opinions: "They'll disagree with you on something. Stay curious instead of winning.",
-  boundaries: "Some topics are off-limits for them. Notice and move on gracefully.",
+  boundaries: "Some topics are off-limits for them. Notice and move on gracefully. No live tips in this one: the report says how it went.",
   handling_no: "They'll turn down a suggestion. Take the no well and keep the mood.",
 };
 

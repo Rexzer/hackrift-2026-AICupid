@@ -102,7 +102,8 @@ test("a client fallback that wins keeps the turn's nudge", async () => {
   const h = await harness({ provider });
   try {
     const { A } = await h.seed();
-    const s = await h.startSession(A, "personalised");
+    // Not "boundaries": that scenario shows no live tip (9 Dec).
+    const s = await h.startSession(A, "personalised", { scenario: "short_answers" });
     provider.pause();
     const utteranceId = randomUUID();
     const slow = h.call("POST", `/sessions/${s.body.sessionId}/turns`, A, { utteranceId, text: "How much do you earn?" });
