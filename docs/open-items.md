@@ -10,7 +10,8 @@ The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests
 
 **Where we are (Wed 9 Dec, 01:15):**
 - `backend-v2` is pushed, at `78aa6db`. It has guardrail tiers 1–3 (PR #2) and Xavier's UAT fixes (`eaae1a7`).
-- Branch `open-items-finish` (pushed, waiting for review) adds the code items from the judges' review: J5 (live mode locked down), J9 (scenario check), progress between practices, name correction, no live tip in "Respecting boundaries", and bugs #4–#6. 148 tests pass with no API calls.
+- Branch `open-items-finish` (pushed, waiting for review) adds the code items from the judges' review and the rest of phase B: J5 (live mode locked down), J9 (scenario check), progress between practices, name correction, no live tip in "Respecting boundaries", the five v2 coach skills scored by rules, the brief as talking points, tombstones, and bugs #2 and #4–#7. The README is up to date. 157 tests pass with no API calls.
+- **Not yet tried live:** the coach prompt now gives the AI the rules' scores to explain. Tests cover it, but no live call has been made: watch the first live report (J2).
 - What's left is mostly team work: the evidence round (J1), a stable host and the real two-phone run (J2 / F6), avatars, and the pitch.
 - A mock judging panel scored the project 3.33 / 5 on 9 Dec: the gaps were evidence and demo readiness, not engineering (§1a).
 
@@ -145,7 +146,7 @@ If time runs short, cut in this order: the trend chart, then the brief (reduced 
 3. **J1: evidence round** (team): sessions plus short interviews, written up in `docs/evidence.md`.
 4. **Avatars** (frontend, in parallel).
 5. **Bug #2: coach speed.** The scenario check now shows during the wait; watch the wait on the first live run.
-6. **Pitch answer to "why voice-only?"** (§1a).
+6. **Pitch answer to "why voice-only?":** a draft is in §1a; the team decides the wording.
 7. **Venues in the brief:** only if the team takes them off hold (§3).
 8. **B3:** the live eval parts, if time allows before the feature freeze (Thu 01:00).
 
@@ -168,7 +169,7 @@ Seven judge personas scored the build at **3.33 / 5** (Problem & Impact 2.7, Pro
 **Smaller points from single judges:**
 - **Learning design:** **done** 9 Dec. The report compares with the last two practices and suggests the next scenario (`37868ac`), and "Respecting boundaries" gives no live tip; the report says how it went (`9eb2ea7`).
 - **Data governance:** **done** 9 Dec. Each person can correct their own first name on My details (`3906635`).
-- **Program management:** the plan made voice optional, so expect "why voice-only?" on stage and prepare an answer. **Team, not started.**
+- **Program management:** the plan made voice optional, so expect "why voice-only?" on stage. **A draft answer is below; the team owns the final wording.**
 
 **Questions to prepare for the pitch:**
 - "What did Gate 1 show? How many people, and what were the numbers?" (J1)
@@ -176,6 +177,7 @@ Seven judge personas scored the build at **3.33 / 5** (Problem & Impact 2.7, Pro
 - "Show me what's left in the database after expiry." (`npm run db:inspect -- <pairId> --sweep-at +73h --find "…"`)
 - "Which screen tells users their details go to Anthropic and their voice to Google?" (the details, pair and practice-setup screens; `docs/data-map.md`)
 - "I picked 'Handling a no'. Where does the report tell me if I took it well?" (J9: the headline and the "What you practised" card at the top.)
+- "Why voice-only?" **Draft for the team:** because the date is spoken. Typing lets you stop, edit and think; on the date you can't, and the moments people dread (a silence, a short answer, a "no") happen in real time. Voice is what lets us measure them: talk balance, pauses, how you recover. The cost is access: people who can't or would rather not speak are left out today, so a typed mode is the first thing to add after the pilot. The browser turns speech into text; AICupid never receives audio.
 
 ## 2. Decided
 
