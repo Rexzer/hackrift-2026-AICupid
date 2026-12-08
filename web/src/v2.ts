@@ -109,6 +109,8 @@ export function errorText(err: unknown): string {
       return "Too many requests. Wait a minute and try again.";
     case "v2_unavailable":
       return "Practice pairs need the live AICupid server. This copy of the app can't run them.";
+    case "unsafe_detail":
+      return "That can't be used. Names are letters only, and details are facts about you: never instructions, nothing explicit or unkind.";
     case "bad_request":
       return "Something in that form isn't right. Check it and try again.";
     default:

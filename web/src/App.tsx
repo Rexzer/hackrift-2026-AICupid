@@ -42,6 +42,10 @@ export default function App() {
   const [reportError, setReportError] = useState<string | null>(null);
   /** Bumped whenever the person leaves the setup screen, so a slow "start" that comes back late is dropped. */
   const startRun = useRef(0);
+  /** The session whose coaching is on screen. A report that arrives for any other session is dropped. */
+  const coachFor = useRef<string | null>(null);
+  /** One line shown on the pair's home screen, e.g. why a transcript was cleared. */
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     api
@@ -52,13 +56,54 @@ export default function App() {
 
   const toHome = useCallback(() => {
     startRun.current++;
+    coachFor.current = null;
     setScreen({ name: "home" });
   }, []);
   const signedOut = useCallback((message: string) => {
     startRun.current++;
+    coachFor.current = null;
+    setReport(null);
     clearLogin();
     setScreen({ name: "welcome", message });
   }, []);
+
+  /** The pair has ended or the login is gone: drop everything on screen and sign this tab out. */
+  const endedOrGone = (err: unknown) => {
+    if (err instanceof ApiError && (err.body.error === "expired" || err.body.error === "unauthorized")) {
+      signedOut(errorText(err));
+      return true;
+    }
+    return false;
+  };
+
+  // At the pair's expiry, nothing from it stays on screen, whichever screen that is.
+  const expiresAt = "me" in screen ? screen.me.pair.expiresAt : null;
+  useEffect(() => {
+    if (expiresAt === null) return;
+    const id = window.setTimeout(() => signedOut(errorText(new ApiError(410, { error: "expired" }))), Math.max(0, expiresAt - Date.now()));
+    return () => window.clearTimeout(id);
+  }, [expiresAt, signedOut]);
+
+  // After a personalised date, the transcript and report on screen came from the other person's
+  // details. If they withdraw, both are cleared here too, as they are on the server.
+  const watchConsent = (screen.name === "ended" || screen.name === "report") && screen.summary.personalised ? screen.summary.partnerName : null;
+  useEffect(() => {
+    if (!watchConsent) return;
+    const id = window.setInterval(() => {
+      api
+        .me()
+        .then((me) => {
+          if (me.partner.personalisedAvailable) return;
+          coachFor.current = null;
+          setReport(null);
+          setNotice(`${watchConsent} withdrew their details, so that practice and its transcript were cleared from this screen.`);
+          toHome();
+        })
+        .catch((err) => void endedOrGone(err));
+    }, 4000);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watchConsent, toHome]);
 
   const startPractice = async (me: MeResponse, choice: PracticeChoice) => {
     const run = ++startRun.current;
@@ -73,7 +118,7 @@ export default function App() {
       }
       setScreen({ name: "live", me, choice, session, practiceNo: Math.min(me.sessionsUsed + 1, me.sessionCap) });
     } catch (err) {
-      if (run !== startRun.current) return;
+      if (run !== startRun.current || endedOrGone(err)) return;
       setStartError(
         err instanceof ApiError && err.switchToGeneric
           ? `${me.partner.displayName}'s shared details are no longer available. Choose a generic partner instead.`
@@ -97,6 +142,7 @@ export default function App() {
     try {
       return await api.say(sessionId, text);
     } catch (err) {
+      if (endedOrGone(err)) throw err;
       if (!(err instanceof ApiError && err.switchToGeneric)) throw err;
       hooks.consentLost(); // before anything else can fail
       const generic = await api.startSession({ scenario: choice.scenario, scene: choice.scene, mode: "generic", replaces: sessionId });
@@ -106,19 +152,24 @@ export default function App() {
   };
 
   const getCoaching = (s: Extract<Screen, { name: "ended" }>, fidelity: number[]) => {
+    coachFor.current = s.sessionId;
     setReport(null);
     setReportError(null);
     setScreen({ name: "report", me: s.me, choice: s.choice, summary: s.summary, turns: s.turns });
+    const mine = () => coachFor.current === s.sessionId; // still the coaching on screen
     api
       .coach(s.sessionId, fidelity)
-      .then(setReport)
-      .catch((err) =>
-        setReportError(
-          err instanceof ApiError && err.switchToGeneric
-            ? `${s.summary.partnerName} withdrew their details, so this practice and its transcript were deleted. There is nothing to coach.`
-            : errorText(err),
-        ),
-      );
+      .then((r) => {
+        if (mine()) setReport(r);
+      })
+      .catch((err) => {
+        if (!mine() || endedOrGone(err)) return;
+        if (err instanceof ApiError && err.switchToGeneric) {
+          // The server deleted this transcript: so does this screen.
+          setScreen((cur) => (cur.name === "report" ? { ...cur, turns: [], summary: { ...cur.summary, nudgeTopics: [] } } : cur));
+          setReportError(`${s.summary.partnerName} withdrew their details, so this practice and its transcript were deleted. There is nothing to coach.`);
+        } else setReportError(errorText(err));
+      });
   };
 
   const leave = () => {
@@ -156,6 +207,14 @@ export default function App() {
             )}
             <Welcome invite={inviteInUrl()} onReady={toHome} />
           </>
+        )}
+        {screen.name === "home" && notice && (
+          <p className="mx-auto mt-6 flex max-w-xl items-start justify-between gap-3 px-4 text-[15px] text-muted" role="status">
+            <span>{notice}</span>
+            <button onClick={() => setNotice(null)} className="shrink-0 text-[14px] hover:text-fg" aria-label="Dismiss">
+              Dismiss
+            </button>
+          </p>
         )}
         {screen.name === "home" && (
           <PairHome
@@ -223,12 +282,13 @@ export default function App() {
             report={report}
             error={reportError}
             turns={screen.turns}
-            onAgain={() =>
-              api
+            onAgain={() => {
+              coachFor.current = null;
+              return api
                 .me()
                 .then((me) => setScreen({ name: "setup", me, choice: screen.choice }))
-                .catch(toHome)
-            }
+                .catch(toHome);
+            }}
             onMatches={toHome}
             backLabel="Back to our pair"
           />

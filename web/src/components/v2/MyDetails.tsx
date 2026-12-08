@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { FieldInput, FieldKind } from "../../../../shared/v2/types";
 import { FIELD_KINDS, FIELD_KIND_LABELS } from "../../../../shared/v2/types";
 import type { SamplePerson } from "../../../../shared/v2/samples";
+import { ApiError } from "../../../../shared/v2/client";
 import { api, errorText } from "../../v2";
 import { CloseIcon, ShieldIcon } from "../ui";
 
@@ -65,7 +66,18 @@ export default function MyDetails({ partnerName, onDone }: Props) {
       const fields = rows
         .filter((r) => r.value.trim())
         .map(({ kind, value, partnerPractice, mutualBrief }) => ({ kind, value: value.trim().slice(0, 200), partnerPractice, mutualBrief }));
-      await api.setFields(fields);
+      try {
+        await api.setFields(fields);
+      } catch (err) {
+        // Point at the detail the safety rules refused, so it can be reworded.
+        const i = err instanceof ApiError && err.body.error === "unsafe_detail" ? (err.body.detail as { index?: number } | undefined)?.index : undefined;
+        setError(
+          i !== undefined && fields[i]
+            ? `"${fields[i].value.slice(0, 60)}" can't be used. Details are facts about you: never instructions, nothing explicit or unkind. Reword or remove it.`
+            : errorText(err),
+        );
+        return;
+      }
       onDone();
     } catch (err) {
       setError(errorText(err));

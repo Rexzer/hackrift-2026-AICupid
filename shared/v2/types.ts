@@ -149,6 +149,7 @@ export type ApiErrorCode =
   | "rate_limited"
   | "v2_unavailable"
   | "nothing_to_coach"
+  | "unsafe_detail"
   | "server_error";
 
 export interface ApiErrorBody {

@@ -11,13 +11,16 @@ import { AnthropicCoach, AnthropicProvider, Budget, type CoachProvider, type Llm
 import { profileToFields, type SamplePerson } from "../../shared/v2/samples.js";
 import type { Profile } from "../../shared/types.js";
 import { HttpError, PracticeService, type ServiceConfig } from "./service.js";
+import { NAME_PATTERN, unsafeDetail } from "./safety.js";
 
 // ---------- input schemas ----------
 
+// Names reach the practice partner's instructions, so they are letters only (any script).
+const Name = z.string().trim().min(1).max(40).regex(NAME_PATTERN);
 const CreatePairIn = z.object({
   scheduledAt: z.number().int().positive(),
-  displayName: z.string().trim().min(1).max(40),
-  partnerName: z.string().trim().min(1).max(40),
+  displayName: Name,
+  partnerName: Name,
 });
 const ClaimIn = z.object({ invite: z.string().min(20).max(100) });
 const FieldIn = z.object({
@@ -55,12 +58,28 @@ export interface V2 {
   router: Router;
   service: PracticeService;
   store: Store;
+  /** Deletes expired pairs now; also runs every 10 minutes. Returns how many were deleted. */
+  sweep: () => number;
+  /** Stops the sweep timer (tests, shutdown). */
+  stop: () => void;
 }
+
+/** How often expired pairs are deleted (B1). Access already ends at expiry; this removes the data. */
+const SWEEP_EVERY_MS = 10 * 60_000;
 
 export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[] } = {}): V2 {
   const { store, clock } = cfg;
   const service = new PracticeService(cfg);
   const router = express.Router();
+
+  const sweep = () => {
+    const n = store.sweepExpired(clock.now());
+    if (n) cfg.log?.("pairs_deleted", { n });
+    return n;
+  };
+  sweep();
+  const timer = setInterval(sweep, SWEEP_EVERY_MS);
+  timer.unref();
 
   // Per-token (or per-IP before auth) rate limit.
   const hits = new Map<string, { n: number; reset: number }>();
@@ -101,6 +120,7 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[] 
   router.post("/pairs", (req, res) => {
     limit(`ip:${req.ip}`, 20);
     const b = parse(CreatePairIn, req.body);
+    for (const name of [b.displayName, b.partnerName]) if (unsafeDetail(name)) throw new HttpError(400, "unsafe_detail", { detail: { name } });
     const now = clock.now();
     const exp = expiresAt(now, b.scheduledAt);
     if (exp <= now) throw new HttpError(400, "bad_request", { detail: "the date is already over" });
@@ -143,6 +163,10 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[] 
   router.put("/me/fields", auth, (req, res) => {
     const p = who(req);
     const b = parse(FieldsIn, req.body);
+    // Text someone writes about themselves is screened with the same rules as speech (no AI), so the
+    // partner can't be instructed, or handed something unsafe to repeat, through a profile.
+    const bad = b.fields.findIndex((f) => unsafeDetail(f.value));
+    if (bad >= 0) throw new HttpError(400, "unsafe_detail", { detail: { index: bad } });
     // A worry is only ever for your own coaching: never shared, whatever the request says.
     const fields = b.fields.map((f) => (f.kind === "worry" ? { ...f, partnerPractice: false, mutualBrief: false } : f));
     // Edit, version bump and discard of what the other person derived from it: one transaction.
@@ -192,7 +216,7 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[] 
     res.status(500).json({ error: "server_error" });
   });
 
-  return { router, service, store };
+  return { router, service, store, sweep, stop: () => clearInterval(timer) };
 }
 
 // ---------- config from the environment ----------

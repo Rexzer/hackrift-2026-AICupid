@@ -100,6 +100,7 @@ export async function harness(
     new Promise<void>((r) => {
       server.closeAllConnections?.();
       server.close(() => r());
+      v2.stop();
       store.close();
     });
 

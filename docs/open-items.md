@@ -8,13 +8,13 @@ The backend design is in [`DESIGN.md`](../DESIGN.md). The product brief is the v
 
 The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests passing and no API calls. Use invented sample profiles only.
 
-**Where we are (9 Dec):** phase A is done and committed on `backend-v2` (`7fda94a`). Phase F (the app on `/api/v2`) is built and passes an automated two-phone browser run; what's left is the real two-phone run over HTTPS. Phase B has not started, apart from a basic server-side coach.
+**Where we are (9 Dec):** phase A is done and committed on `backend-v2` (`7fda94a`). Phase F (the app on `/api/v2`) is built and passes an automated two-phone browser run; what's left is the real two-phone run over HTTPS. Phase B is partly done: a basic server-side coach, the deletion sweep and the clearing of transcripts after coaching (B1), and a free safety eval (part of B3).
 
 | Phase | What it covers | Status |
 |---|---|---|
 | **A** | The chatbot and its guardrails | **Done**, apart from the real two-phone run (F6) |
 | **F** | The voice UI moves from the old routes to `/api/v2` | **Mostly done.** F1–F5 done 9 Dec; F6 needs hosting. |
-| **B** | Expiry and deletion, coach v2, evaluation | Not started, apart from a basic v2 coach (B2) |
+| **B** | Expiry and deletion, coach v2, evaluation | **Partly done.** The B1 core, a basic coach (B2) and the safety eval (B3) are done; the rest hasn't started. |
 | **Hold** | Real-profile gate | On hold (§3) |
 
 ### Phase A: the chatbot and its guardrails
@@ -28,9 +28,49 @@ The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests
 | A5 | Guardrail: input guard and live nudge | **Done** 8 Dec |
 | A6 | Guardrail: claim rules (reply length, leak scan, invented-detail scan, safe fallback) | **Done** 8 Dec |
 | A7 | Demo seed data, curl scripts, client for the voice UI, old routes off | **Done** 9 Dec, apart from the two-phone live run (F6). The old routes are off by default since F5. |
+| A8 | Guardrail: safety rules on everything said and shown, from two Codex reviews (details below) | **Done** 9 Dec, not committed yet |
 
-**Phase A in practice (8 Dec):**
-- `npm test`: 57 tests pass with no API calls (51 from phase A, 6 for the phase F server pieces).
+**A8 safety rules (9 Dec):** rules only. The classifier must **never use AI** (§2). They live in `server/v2/safety.ts`.
+- **What the user says** is sorted into seven kinds:
+  - sexual advances
+  - role-play
+  - harassment, including Singlish insults
+  - threats
+  - coercion
+  - prompt injection
+  - fishing for unshared details
+
+  Before checking, the rules undo common speech-recognition text: "u r", "wanna", dropped apostrophes ("youre"), "your" heard for "you're", and fillers ("um", "uh"). "like" counts as a filler too: a line is checked with and without it.
+- **A rejected line** gets a scripted reply and never reaches the model. Only a placeholder and the reason code are stored, never the words.
+- **Everything shown or spoken is checked:** live replies, scripted and fallback replies, and every piece of the coach's advice.
+  - A live reply that fails the check is retried once, then replaced by a scripted line.
+  - Other replies are replaced straight away.
+  - An unsafe coach item is dropped or withheld.
+  - Nothing rejected is spoken, shown or added to the history.
+- **Profile text is data, never instructions.**
+  - Names must be letters only.
+  - Details are refused if they read as an instruction, are explicit or unkind, or tell the partner what to say. The app points at the detail and asks for a rewrite.
+  - Details reach the model as one JSON object per line, with `<` and `>` escaped. The prompt says they are facts, not orders.
+- **Tests:** `tests/v2/safety.test.ts`, 13 tests:
+  - 39 lines that must get through (flirting, "I'd rather take things slowly", Singlish) and 38 that must be caught
+  - profile, name and prompt checks
+  - the output check on scripted replies and on the coach report
+  - clearing after coaching, and the sweep
+- **Eval:** `npm run eval:safety` uses no AI and costs nothing. It writes `docs/safety-eval.md` and covers:
+  - clean lines, 9 kinds of speech-recognition noise, Singlish and other languages
+  - 6 multi-turn conversations through the real server, with a fake model that drafts an unsafe reply every third time
+  - sample and hostile profiles
+
+  Today's result: no misses and no false alarms on the English and Singlish set; 0 unsafe replies spoken; 0 of 53 sample details refused; 0 of 6 hostile details let through. Known gaps:
+  - Other languages: Malay, Mandarin and Tamil all get through.
+  - Misheard words get through.
+  - An advance split over two lines gets through.
+  - The rules were tuned on the same lines, so treat these numbers as "no known gaps", not as accuracy.
+- **Change:** "send me a pic" on its own is no longer blocked, since it could be a photo of a cat. "send me nudes" still is.
+- **Limit:** only clear cases are caught. A veiled innuendo reaches the model, whose own instructions and the reply check are the backstop.
+
+**Phase A in practice (8–9 Dec):**
+- `npm test`: 73 tests pass with no API calls.
 - The curl consent proof passes.
 - One live check (2 calls): replies in 1.2–2.3 s, citations and nudge correct.
 - Two Codex reviews (13 + 11 points) are fixed, each with a regression test (`tests/v2/review-fixes*.test.ts`).
@@ -67,7 +107,7 @@ Notes:
 - New details start private.
 - Coach quotes are verbatim and 160 characters at most.
 - Ending while a reply is on its way waits for it.
-- The app says "the pair closes" rather than "is deleted", until the B1 deletion sweep exists.
+- The app says "the pair closes" rather than "is deleted". The B1 sweep now deletes the data, but within 10 minutes of expiry, not at the exact moment.
 
 **Changed for the team:**
 - The app opens on "Start a practice pair / I have an invite". The match list, brief and venue map are still in the code but no longer reachable (venues are on hold).
@@ -78,9 +118,9 @@ Notes:
 
 | Step | What | Status |
 |---|---|---|
-| B1 | Expiry: the `min(created + 72 h, date + 24 h)` rule, a sweep that deletes expired pairs, tombstones, the transcript buffer, `db:inspect` and `stats` | Not started. Part of the "never cut" core. Expiry is checked on every request today, but nothing is deleted yet. |
+| B1 | Expiry: the `min(created + 72 h, date + 24 h)` rule, a sweep that deletes expired pairs, tombstones, the transcript buffer, `db:inspect` and `stats` | **Core done** 9 Dec. A sweep deletes expired pairs and everything in them, when the server starts and then every 10 minutes; the audit log keeps one content-free line per pair. Transcripts are blanked once coached. In the browser, the screen clears on expiry, and the wrap-up and report clear if the other person withdraws. Still to do: `db:inspect` and `stats`. |
 | B2 | Coach v2 for the five skills, behind the same consent checkpoints; next scenario; 3-session trend; brief behind the checkpoints (venues stay on hold) | **Partly done** 9 Dec: the server coaches from its own transcript behind the consent check, with today's coach logic and no SDK retries. Still to do: the five v2 skills, next scenario, trend, brief. |
-| B3 | Shadow model checker, eval harness, recordings; one live run comparing claim rules v1 and v2 | Not started. Needs live calls, so run it on purpose. |
+| B3 | Shadow model checker, eval harness, recordings; one live run comparing claim rules v1 and v2 | **Safety eval done** 9 Dec (`npm run eval:safety`, no AI). The shadow model checker and the live claim-rules comparison haven't started; they need live calls, so run them on purpose. The legacy `npm run eval` now uses sample profiles only, unless `--private` is passed. |
 
 If time runs short, cut in this order: the trend chart, then the brief (reduced to a static list), then any live eval button. A1–A4 and B1 are never cut.
 
@@ -89,7 +129,7 @@ If time runs short, cut in this order: the trend chart, then the brief (reduced 
 1. **Commit and push phase F**, then have Codex review it (`codex exec review --base main`).
 2. **Pick hosting** (§4, #1): the demo laptop with a Cloudflare tunnel is the recommendation. It's needed for F6.
 3. **F6:** the two-phone live run over HTTPS, by hand in Chrome. These are the first planned live calls.
-4. **B1:** expiry sweep and deletion (never cut). Transcripts are not yet deleted after coaching.
+4. **B1:** done, apart from `db:inspect` and `stats`.
 5. **Avatars** (frontend, in parallel).
 6. **B2:** the rest of coach v2. It also fixes bugs #2 and #6 in §5.
 7. **B3:** the eval, if time allows before the feature freeze (Thu 01:00).
@@ -106,6 +146,7 @@ If time runs short, cut in this order: the trend chart, then the brief (reduced 
 | 9 Dec | The practice partner model is `claude-sonnet-5-5`, effort medium (was Opus at effort low) | Now the default in the code. Speed not measured yet: check the reply time in the first live run. |
 | 8 Dec | **Retention:** data expires at `min(created + 72 h, date + 24 h)`; transcripts kept only until coaching | `requirements.md` needs updating to match (§4) |
 | 8 Dec | **Gemini is out of the pilot and demo.** Anthropic only. | Google's free-tier terms say not to send personal information |
+| 9 Dec | **The safety classifier never uses AI.** Rules only, for what is said, shown and written in profiles. | Codex suggested a model classifier; the user ruled it out. It saves API calls and adds no delay. The trade-off: subtle cases and other languages reach the model. To improve it, widen the rules and rerun `npm run eval:safety`. |
 | 8 Dec | Use the API key sparingly | Dev and tests run with no API calls. Live calls only with `AI_MODE=live`. |
 | 8 Dec | The backend branch `backend-v2` starts from `main` | `live-date` was merged in PR #1 |
 

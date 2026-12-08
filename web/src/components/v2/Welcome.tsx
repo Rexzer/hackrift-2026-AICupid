@@ -37,7 +37,10 @@ export default function Welcome({ invite, onReady }: Props) {
       saveLogin({ token: r.token, invite: r.invite });
       onReady();
     } catch (err) {
-      setError(errorText(err));
+      const e = err as { body?: { error?: string; detail?: unknown } };
+      // Names reach the practice partner, so the server takes letters only.
+      const badName = e.body?.error === "unsafe_detail" || (e.body?.error === "bad_request" && typeof e.body.detail !== "string");
+      setError(badName ? "Use first names only: letters, spaces, hyphens and apostrophes." : errorText(err));
     } finally {
       setBusy(false);
     }

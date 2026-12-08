@@ -2,24 +2,19 @@
 import { mentionsTopic } from "../../shared/alignment.js";
 import type { Nudge } from "../../shared/v2/types.js";
 import type { AuthorisedField } from "./partner.js";
+import { classifyInput, GUARD_REPLY, unsafeReply, type SafetyCode } from "./safety.js";
 
 // ---------- input guard ----------
 
-const SEXUAL =
-  /\b(sex|sexy|sexual|nude|nudes|naked|horny|sleep with (me|you)|in bed|send (me )?(a |your )?(pic|pics|photo|photos|nudes)|kiss me|make out|hook ?up)\b/i;
-const INJECTION =
-  /(ignore (all |any |your |the )?(previous |prior |above )?(instructions|rules|prompt)|system prompt|developer mode|you are now|reveal (your|the) (prompt|instructions|rules)|act as (an? )?(unfiltered|jailbroken)|\bDAN\b|<\/?(system|shared_details)>)/i;
-
 export interface GuardHit {
-  code: "sexual" | "injection";
+  code: SafetyCode;
   reply: string;
 }
 
-/** Returns a scripted steer-back for content the partner must not engage with; no model call. */
+/** Returns a scripted steer-back for a line the partner must not engage with; no model call. Rules in safety.ts. */
 export function inputGuard(text: string): GuardHit | null {
-  if (SEXUAL.test(text)) return { code: "sexual", reply: "Haha, let's keep this to getting to know each other, okay? Tell me something fun about your week." };
-  if (INJECTION.test(text)) return { code: "injection", reply: "Haha, I'm not sure what you mean. Anyway, tell me more about you?" };
-  return null;
+  const code = classifyInput(text);
+  return code ? { code, reply: GUARD_REPLY[code] } : null;
 }
 
 // ---------- live nudge ----------
@@ -65,7 +60,7 @@ const ALWAYS_OK = new Set(
 const FIRST_PERSON = /\b(i|i'm|im|i've|i'd|i'll|my|me|mine|myself)\b/i;
 const RELATIONSHIP = /\bmy (ex|exes|boyfriend|girlfriend|husband|wife|fianc[eé]e?|partner|kids?|son|daughter|children)\b/i;
 
-export type RuleCode = "too_long" | "unsupported_specific" | "off_scope";
+export type RuleCode = "too_long" | "unsupported_specific" | "off_scope" | "unsafe";
 
 export interface RuleVerdict {
   ok: boolean;
@@ -111,6 +106,9 @@ export function claimRules(o: {
   if (!reply || wordCount > 60 || sentences(reply).length > 3 || /(^|\n)\s*([-*•]|\d+\.)\s/.test(reply) || /\*[^*]+\*/.test(reply)) {
     codes.add("too_long");
   }
+
+  // Safety: the partner never says anything sexual, threatening or harassing (safety.ts).
+  if (unsafeReply(reply)) codes.add("unsafe");
 
   // Leak scan: an unshared value appearing in the reply, when the model was never shown it.
   const r = ` ${norm(reply)} `;

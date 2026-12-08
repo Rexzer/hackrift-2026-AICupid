@@ -12,6 +12,7 @@ import { demoCoach } from "../demo.js";
 import { normaliseReport } from "../coach.js";
 import { GENERIC_NAME, groundingText, legacyScenario, opener, partnerProfile, retryNote, scriptedReply, systemPrompt, toMessages, type HistoryTurn, type PartnerContext } from "./partner.js";
 import { BudgetExceededError, type Budget, type CoachProvider, type LlmProvider } from "./providers.js";
+import { screenReport, unsafeReply } from "./safety.js";
 
 export interface ServiceConfig {
   store: Store;
@@ -220,7 +221,8 @@ export class PracticeService {
     const out: Turn[] = [];
     for (const t of this.store.committedTurns(s.id)) {
       const at = Math.max(0, t.created_at - s.started_at);
-      if (t.user_text !== null) out.push({ who: "user", text: t.source === "guard" ? GUARDED_PLACEHOLDER : t.user_text, t: at });
+      // '' is a line whose words were cleared after coaching.
+      if (t.user_text) out.push({ who: "user", text: t.source === "guard" ? GUARDED_PLACEHOLDER : t.user_text, t: at });
       if (t.reply) out.push({ who: "match", text: t.reply, t: at + (t.ms ?? 0) });
     }
     return out;
@@ -277,6 +279,12 @@ export class PracticeService {
     // under consent that has since changed is never returned.
     gate("coach_end");
     report = verbatimExcerpts(report, turns);
+    // The same reply check as the partner's lines, on every piece of advice (no AI).
+    const screened = screenReport(report);
+    if (screened.withheld) this.store.audit(p.pair_id, this.now(), "coach_screened", { withheld: screened.withheld });
+    report = screened.report;
+    // Retention (8 Dec): the words are kept only until coaching. The client already has the report.
+    this.store.clearTranscript(s.id);
     if (fidelity?.length) report.fidelity = { average: fidelity.reduce((a, b) => a + b, 0) / fidelity.length, ratings: fidelity.length };
     return report;
   }
@@ -306,6 +314,12 @@ export class PracticeService {
     c: { reply: string; source: TurnSource; cited: CitedField[]; nudge: unknown; verdict: Record<string, unknown>; startedMs: number; tokensIn: number; tokensOut: number },
   ): TurnRow {
     this.enforce(p, s.id, "commit", turn.id);
+    // One output check for every source (live, scripted, fallback, guard): scripted replies can reuse
+    // text a participant wrote, so they are screened too. Rejected text is never stored or spoken.
+    if (unsafeReply(c.reply)) {
+      this.store.audit(p.pair_id, this.now(), "reply_screened", { source: c.source });
+      c = { ...c, reply: SAFE_DEFLECTION, source: "deflection", cited: [] };
+    }
     const won = this.store.commitTurn(
       turn.id,
       {
@@ -385,11 +399,14 @@ export class PracticeService {
     const startedMs = Date.now();
     const ctx = this.context(p, s);
     // The nudge is stored on the pending row, so a fallback that commits first keeps it.
-    const nudge = ctx.mode === "personalised" ? liveNudge(body.text, ctx.fields) : null;
+    // Safety rules first (safety.ts): a rejected line is never stored and never reaches a model.
+    // Only the placeholder and the reason code are kept.
+    const guard = inputGuard(body.text);
+    const nudge = !guard && ctx.mode === "personalised" ? liveNudge(body.text, ctx.fields) : null;
     const turn = this.store.createPendingTurn({
       sessionId: s.id,
       utteranceId: body.utteranceId,
-      text: body.text,
+      text: guard ? GUARDED_PLACEHOLDER : body.text,
       consentVersion: s.consent_version,
       nudge,
       now: this.now(),
@@ -399,8 +416,8 @@ export class PracticeService {
     const base = { nudge, startedMs, cited: [] as CitedField[] };
 
     // Input guard: scripted steer-back, no model call.
-    const guard = inputGuard(body.text);
     if (guard) {
+      this.store.audit(p.pair_id, this.now(), "input_guarded", { code: guard.code });
       const row = this.commit(p, s, turn, {
         ...base,
         reply: guard.reply,

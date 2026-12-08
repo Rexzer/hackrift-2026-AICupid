@@ -531,6 +531,30 @@ export class Store {
   // ---------- audit and anonymous stats ----------
 
   /** Ids, codes and counts only: never field values or utterances. */
+  /**
+   * Deletes every pair past its expiry, with everything in it (participants, details, consent,
+   * sessions, turns: ON DELETE CASCADE). The audit log keeps one content-free line per pair.
+   */
+  sweepExpired(now: number): number {
+    const gone = this.all<{ id: string }>("SELECT id FROM pairs WHERE expires_at <= ?", now);
+    if (!gone.length) return 0;
+    this.tx(() => {
+      for (const { id } of gone) {
+        this.run("DELETE FROM pairs WHERE id = ?", id);
+        this.audit(id, now, "pair_deleted", { reason: "expired" });
+      }
+    });
+    return gone.length;
+  }
+
+  /**
+   * After coaching, the words are no longer needed (retention, 8 Dec): blank them, keeping the row so
+   * the session still counts as used. Nudges and citations go too, as they describe the other person.
+   */
+  clearTranscript(sessionId: string) {
+    this.run("UPDATE turns SET user_text = CASE WHEN user_text IS NULL THEN NULL ELSE '' END, reply = '', cited_fields = NULL, nudge = NULL WHERE session_id = ?", sessionId);
+  }
+
   audit(pairId: string | null, at: number, event: string, detail?: unknown) {
     this.run("INSERT INTO audit (pair_id, at, event, detail) VALUES (?,?,?,?)", pairId, at, event, detail === undefined ? null : JSON.stringify(detail));
   }

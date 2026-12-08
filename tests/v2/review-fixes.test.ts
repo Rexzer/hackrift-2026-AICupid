@@ -64,7 +64,7 @@ test("P2: pending turns left by a restart are cleared, and the utterance can be 
     const utteranceId = randomUUID();
     h.store.createPendingTurn({ sessionId: s.body.sessionId, utteranceId, text: "Hello?", consentVersion: 0, now: h.clock.now() });
     // "Restart": a new service on the same database.
-    createV2({ store: h.store, clock: h.clock, provider, budget: new Budget(10), deadlineMs: 2000, sessionCap: 3, turnCap: 40 });
+    createV2({ store: h.store, clock: h.clock, provider, budget: new Budget(10), deadlineMs: 2000, sessionCap: 3, turnCap: 40 }).stop();
     assert.equal(h.store.pendingTurn(s.body.sessionId), undefined);
     const t = await h.call("POST", `/sessions/${s.body.sessionId}/turns`, A, { utteranceId, text: "Hello?" });
     assert.equal(t.status, 200);
