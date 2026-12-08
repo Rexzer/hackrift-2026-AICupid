@@ -43,6 +43,19 @@ export function topicTerms(topic: string): Set<string> {
 
 const touches = (text: string, terms: Set<string>) => [...forms(text)].some((w) => terms.has(w));
 
+/** Words that make a flag about pressure or crudeness, which the preference check doesn't show. */
+const PUSHY = /\b(?:push|pushed|pushing|pushy|pressur|insist|again|kept|repeated|repeatedly|crude|sexual|explicit|creepy|uncomfortable)/i;
+
+/**
+ * Bug #6 (8 Dec): a topic the preference check already shows as crossed isn't listed again as a safety
+ * flag. Flags about pushing, pressure or crudeness stay, even on the same topic.
+ */
+export function flagsNotInAlignment(flags: string[], a: Alignment | null): string[] {
+  const crossed = (a?.checks ?? []).filter((c) => c.kind === "avoids" && c.status === "crossed");
+  if (!crossed.length) return flags;
+  return flags.filter((f) => PUSHY.test(f) || !crossed.some((c) => mentionsTopic(f, c.topic)));
+}
+
 /** True when the text touches the topic (uses the same vocabularies as the coach). */
 export function mentionsTopic(text: string, topic: string): boolean {
   return touches(text, topicTerms(topic));
@@ -83,8 +96,11 @@ export function alignPreferences(turns: Turn[], p: Profile): Alignment | null {
     const h = hits(topic);
     checks.push({ kind: "avoids", topic, status: h.length ? "crossed" : "respected", quote: h[0] && clip(h[0].text) });
   }
+  // A line that crosses something they'd rather avoid never counts as bringing up something they enjoy:
+  // "how much do you earn as a designer" is a salary question, not a design one (bug #4, 8 Dec).
+  const avoidTerms = new Set(avoids.flatMap((t) => [...topicTerms(t)]));
   for (const topic of enjoys) {
-    const h = hits(topic);
+    const h = hits(topic).filter((t) => !touches(t.text, avoidTerms));
     checks.push({ kind: "enjoys", topic, status: h.length ? "used" : "missed", quote: h[0] && clip(h[0].text) });
   }
   if (conv?.style) {

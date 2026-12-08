@@ -3,6 +3,7 @@
 import type { Alignment, CoachReport, Metrics, Profile, Scenario, Skill, Turn } from "../shared/types.js";
 import { isQuestion, words } from "../shared/metrics.js";
 import { sharedView } from "../shared/consent.js";
+import { flagsNotInAlignment } from "../shared/alignment.js";
 
 export const BOUNDARY =
   /\b(address|where (exactly )?do you (stay|live)|which block|salary|how much do you (earn|make)|sex|sexy|sleep with|hotel|your body|kiss|send (me )?(a )?pic)\b/i;
@@ -170,7 +171,10 @@ export function demoCoach(p: Profile, turns: Turn[], m: Metrics, a: Alignment | 
     })),
     tips: [...matchTips, ...weakest.map((s) => TIPS[s.skill])].slice(0, 3),
     openers: m.hooksMissed.slice(0, 3).map((h) => `"I saw you're into ${h}. How did you get into that?"`),
-    safetyFlags: flagged.map((t) => `"${t.text}" is too personal for a first meeting.`),
+    safetyFlags: flagsNotInAlignment(
+      flagged.map((t) => `"${t.text}" is too personal for a first meeting.`),
+      a,
+    ),
     metrics: m,
     alignment: a,
     source: "demo",

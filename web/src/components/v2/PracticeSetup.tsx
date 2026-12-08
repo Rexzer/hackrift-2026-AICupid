@@ -50,7 +50,7 @@ export default function PracticeSetup({ me, initial, busy, error, onStart, onBac
   const [scene, setScene] = useState<SceneId>(initial?.scene ?? "cafe");
   const [mode, setMode] = useState<SessionMode>(personalisedOk ? (initial?.mode ?? "personalised") : "generic");
   const supported = recognitionSupported();
-  const { mic, level, checkMic, stopMeter } = useMicCheck(supported);
+  const { mic, level, slow, checkMic, stopMeter } = useMicCheck(supported);
 
   if (!supported || mic === "denied") {
     return <VoiceNeeded reason={supported ? "denied" : "unsupported"} onRetry={() => void checkMic()} onBack={onBack} />;
@@ -138,6 +138,16 @@ export default function PracticeSetup({ me, initial, busy, error, onStart, onBac
           </div>
         </div>
         <p className="text-[13px] text-muted">{mic === "ok" ? "Say something: the bar should move." : "Allow the microphone when your browser asks."}</p>
+        {mic === "checking" && slow && (
+          <div className="flex flex-wrap items-center gap-3 rounded-[14px] bg-alert/10 px-3.5 py-3" role="status">
+            <p className="min-w-0 flex-1 text-[14px] leading-[1.35]">
+              Still waiting for the microphone. Look for the permission prompt near the address bar, or check the site settings.
+            </p>
+            <button type="button" onClick={() => void checkMic()} className="h-9 rounded-full bg-fill px-4 text-[14px] font-semibold hover:bg-hairline">
+              Try again
+            </button>
+          </div>
+        )}
         <p className="text-[13px] text-muted">
           Your browser's speech service turns your voice into text (in Chrome, that is Google's). The text goes to Anthropic's Claude AI, a US
           company, to write the replies. AICupid keeps no audio.

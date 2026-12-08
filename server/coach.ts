@@ -2,6 +2,7 @@
 import { z } from "zod";
 import type { Alignment, CoachReport, Metrics, Profile, Scenario, Turn } from "../shared/types.js";
 import { SKILLS, VENUES } from "../shared/types.js";
+import { flagsNotInAlignment } from "../shared/alignment.js";
 import { profileBlock } from "./persona.js";
 
 export const CoachSchema = z.object({
@@ -37,7 +38,9 @@ export const CoachSchema = z.object({
     .describe("Where the conversation lost momentum. Use the stall candidates given, plus any you see."),
   tips: z.array(z.string()).describe("Three concrete tips for the real conversation with this person."),
   openers: z.array(z.string()).describe("Up to three openers built on shared details the user didn't use."),
-  safetyFlags: z.array(z.string()).describe("Only if the user was pushy, crude, sexual or too personal. Otherwise empty."),
+  safetyFlags: z
+    .array(z.string())
+    .describe("Only if the user was pushy, crude or sexual. Not for a topic the match would rather avoid: the preference check already shows that. Otherwise empty."),
 });
 export type CoachLLM = z.infer<typeof CoachSchema>;
 
@@ -56,6 +59,7 @@ Coach against what this match said matters. You get rule-based checks of the cha
 - If the user spent a big share of the chat on something the match didn't ask for (often work) while topics the match enjoys never came up, say that, with the measured percentage.
 - The headline names the single biggest gap between the chat and what the match said matters, or the biggest win if there's no gap.
 - Don't contradict the rule-based checks.
+- Don't repeat a crossed topic in safetyFlags: the preference check already shows it. safetyFlags are for pushiness, crudeness or sexual remarks only.
 
 Rules:
 - Quote the user's own words verbatim in bestMoment, rewrites and stalls. Never invent a quote.
@@ -130,7 +134,7 @@ export function normaliseReport(llm: CoachLLM, fallback: CoachReport, metrics: M
     stalls: llm.stalls.slice(0, 3),
     tips: llm.tips.slice(0, 3),
     openers: llm.openers.slice(0, 3),
-    safetyFlags: llm.safetyFlags,
+    safetyFlags: flagsNotInAlignment(llm.safetyFlags, fallback.alignment),
     metrics,
     alignment: fallback.alignment,
     source,
