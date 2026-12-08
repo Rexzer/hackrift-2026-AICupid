@@ -73,6 +73,10 @@ export class AICupidClient {
   me() {
     return this.req<MeResponse>("GET", "/me");
   }
+  /** Corrects your own first name (the other person's phone shows it on its next refresh). */
+  setName(displayName: string) {
+    return this.req<{ displayName: string }>("PUT", "/me/name", { displayName });
+  }
   fields() {
     return this.req<{ fields: FieldOut[] }>("GET", "/me/fields");
   }

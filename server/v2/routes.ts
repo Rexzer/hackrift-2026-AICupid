@@ -27,6 +27,7 @@ const CreatePairIn = z.object({
   adult: Adult,
 });
 const ClaimIn = z.object({ invite: z.string().min(20).max(100), adult: Adult });
+const NameIn = z.object({ displayName: Name });
 const FieldIn = z.object({
   kind: z.enum(FIELD_KINDS),
   value: z.string().trim().min(1).max(200),
@@ -175,6 +176,17 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[];
     const locked = service.lockReason(p);
     if (locked) body.practiceLocked = locked;
     res.json(body);
+  });
+
+  // Each person can correct their own first name: the creator typed the other's (judges, 9 Dec). Same
+  // rules as at creation. The name isn't a shared detail, so consent and practices carry on unchanged.
+  router.put("/me/name", auth, (req, res) => {
+    const p = who(req);
+    const b = parse(NameIn, req.body);
+    if (unsafeDetail(b.displayName)) throw new HttpError(400, "unsafe_detail", { detail: { name: b.displayName } });
+    store.setDisplayName(p.id, b.displayName);
+    store.audit(p.pair_id, clock.now(), "name_corrected", { role: p.role });
+    res.json({ displayName: b.displayName });
   });
 
   router.get("/me/fields", auth, (req, res) => {

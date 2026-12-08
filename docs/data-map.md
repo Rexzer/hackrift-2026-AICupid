@@ -9,7 +9,7 @@ Every piece of data AICupid handles: what it's for, who sees it, which company p
 | Data | Why it's kept | Who sees it | Sent to anyone else? | Deleted |
 |---|---|---|---|---|
 | Pair: date and time of the date, created and expiry times | Sets the expiry; shown in the app | Both people | No | When the pair closes |
-| Display name of each person | Shown to the other person; the partner uses it as its name | Both people | In a personalised practice, the other person's display name goes to Anthropic as the partner's name. A generic practice uses a made-up name | When the pair closes |
+| Display name of each person. The creator types both; each person can correct their own on My details | Shown to the other person; the partner uses it as its name | Both people | In a personalised practice, the other person's display name goes to Anthropic as the partner's name. A generic practice uses a made-up name | When the pair closes |
 | Invite link | One-time join for the second person | Whoever holds the link | No. Stored only as a hash | Used once, then useless; deleted with the pair |
 | Login token | Proves which phone is which | That person's phone | No. Stored only as a hash | When the pair closes |
 | Details (interest, enjoys, avoids, style, work or studies, short bio, value, neighbourhood, dietary or cultural need, looking for), one value each | Shape the other person's practice partner and coaching | The owner. The other person sees only coaching lines, such as "they marked salary as a topic to avoid" | **Only details switched on for practice**, and only while consent is granted: to Anthropic (below). Private details are never sent | When the pair closes, or when the owner edits or removes them |

@@ -714,6 +714,11 @@ export class Store implements BudgetLedger {
     };
   }
 
+  /** A person correcting their own first name. */
+  setDisplayName(participantId: string, name: string) {
+    this.run("UPDATE participants SET display_name = ? WHERE id = ?", name, participantId);
+  }
+
   // ---------- progress between practices (B2) ----------
 
   /** Numbers only (a PracticeSummary as JSON): never words. */
