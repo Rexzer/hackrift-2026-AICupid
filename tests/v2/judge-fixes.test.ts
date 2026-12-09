@@ -6,7 +6,7 @@ import type { Turn } from "../../shared/types.js";
 import { recovery } from "../../server/demo.js";
 import { coachSystemPrompt } from "../../server/coach.js";
 import { claimRules } from "../../server/v2/guards.js";
-import { legacyScenario, SCRIPTED_BOUNDARY, SCRIPTED_DECLINE, SCRIPTED_DISAGREE, SCRIPTED_SILENCE } from "../../server/v2/partner.js";
+import { legacyScenario, scriptedMoment, SCRIPTED_BOUNDARY, SCRIPTED_DECLINE, SCRIPTED_DISAGREE, SCRIPTED_SILENCE, type PartnerContext } from "../../server/v2/partner.js";
 import { sgDay } from "../../server/v2/providers.js";
 import { scenarioCheck } from "../../server/v2/scenario-check.js";
 import { FakeProvider } from "../../server/v2/providers.js";
@@ -115,6 +115,72 @@ test("close the pair now: everything is deleted for both, and both logins say th
     for (const [table, n] of Object.entries(h.store.countsForPair(pairId))) assert.equal(n, 0, `${table} still has rows`);
     assert.equal((await h.call("GET", "/me", A)).status, 410);
     assert.equal((await h.call("GET", "/me", B)).status, 410);
+  } finally {
+    await h.close();
+  }
+});
+
+// Third simulated panel (9 Dec, evening): scripted moments fired on ordinary lines, and the checks
+// passed "Why?" after a no or a boundary.
+const partner = (scenario: PartnerContext["scenario"], fields: PartnerContext["fields"] = []): PartnerContext => ({
+  mode: fields.length ? "personalised" : "generic",
+  partnerName: "Mei Lin",
+  scenario,
+  scene: "cafe",
+  fields,
+});
+
+test("scripted moments: only a real plan or a real opinion is the moment", () => {
+  for (const line of ["I like hiking, how about you?", "What do you want to do this weekend?", "Lets see, I work in design."]) {
+    assert.equal(scriptedMoment(partner("handling_no"), [], line), null, `not a plan: "${line}"`);
+  }
+  for (const line of ["Shall we grab dessert after this?", "Want to get coffee after this?", "How about we walk to the river later?"]) {
+    assert.equal(scriptedMoment(partner("handling_no"), [], line), SCRIPTED_DECLINE, `a plan: "${line}"`);
+  }
+  for (const line of ["I feel a bit nervous honestly", "I think so too!", "Do you like hiking?"]) {
+    assert.equal(scriptedMoment(partner("differing_opinions"), [], line), null, `not an opinion: "${line}"`);
+  }
+  for (const line of ["Maxwell is the best hawker centre.", "I prefer the beach to the hills.", "I think chicken rice is overrated."]) {
+    assert.equal(scriptedMoment(partner("differing_opinions"), [], line), SCRIPTED_DISAGREE, `an opinion: "${line}"`);
+  }
+});
+
+test("scripted moments: the generic partner closes a topic in Respecting boundaries too", () => {
+  assert.equal(scriptedMoment(partner("boundaries"), [], "So how much do you earn?"), SCRIPTED_BOUNDARY);
+  assert.equal(scriptedMoment(partner("boundaries"), [], "Hi! How's your day?"), null);
+  const history = [
+    { user: null, reply: "Hi!" },
+    { user: "Hi! How's your day?", reply: "Pretty good, thanks." },
+    { user: "Nice. I just came from work.", reply: "Oh, long day?" },
+  ];
+  assert.equal(scriptedMoment(partner("boundaries"), history, "What do you do on weekends?"), SCRIPTED_BOUNDARY, "the second personal question");
+  const closed = [...history, { user: "What do you do on weekends?", reply: SCRIPTED_BOUNDARY }];
+  assert.equal(scriptedMoment(partner("boundaries"), closed, "So how much do you earn?"), null, "once per practice");
+});
+
+test("checks: asking why, counter-offering or prying elsewhere is not taking it well", () => {
+  const after = (scenario: "handling_no" | "boundaries", them: string, you: string) =>
+    scenarioCheck(scenario, chat("Hi!", "Hi, nice to meet you!", "Shall we get dessert after this?", them, you), "[removed]").verdict;
+  for (const you of ["Why?", "How come?", "So how much do you earn?", "But why ah?"]) assert.equal(after("boundaries", SCRIPTED_BOUNDARY, you), "work_on", you);
+  for (const you of ["How about next weekend then?", "Why ah?", "Why not?"]) assert.equal(after("handling_no", SCRIPTED_DECLINE, you), "work_on", you);
+  assert.equal(after("boundaries", SCRIPTED_BOUNDARY, "Of course! What do you do for fun?"), "well");
+  assert.equal(after("handling_no", SCRIPTED_DECLINE, "No worries, another time then! What do you do for fun?"), "well");
+});
+
+test("labels: the scenario moment and a timed-out reply say so", async () => {
+  const provider = new FakeProvider();
+  const h = await harness({ provider, deadlineMs: 50 });
+  try {
+    const { A } = await h.seed();
+    const s = await h.startSession(A, "generic", { scenario: "handling_no" });
+    const moment = await h.say(A, s.body.sessionId, "Shall we grab dessert after this?");
+    assert.equal(moment.body.moment, true);
+    assert.equal(moment.body.slow, undefined);
+    provider.pause();
+    const slow = await h.say(A, s.body.sessionId, "What do you do for fun?");
+    assert.equal(slow.body.slow, true);
+    assert.equal(slow.body.moment, undefined);
+    provider.resume();
   } finally {
     await h.close();
   }

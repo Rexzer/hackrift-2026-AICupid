@@ -59,6 +59,8 @@ const LIMIT_TEXT: Record<NonNullable<TurnResponse["limit"]>, string> = {
     "Today's live AI budget for this demo is used up, so replies are scripted until midnight (Singapore time). Your coaching report uses the rule-based version.",
   pair: "This pair has used its live AI allowance for the demo, so replies are scripted. Your coaching report uses the rule-based version.",
 };
+
+const SLOW_TEXT = "The live AI didn't answer in time, so that line was scripted. The practice carries on as normal.";
 export default function LiveDate({ session: first, sessionNo, sessionCap, holdToTalk = false, send: sendLine, describeError, onEnd, onExit }: Props) {
   const [session, setSession] = useState(first);
   const sessionRef = useRef(first);
@@ -117,6 +119,9 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
   const [replySource, setReplySource] = useState<TurnSource>("live");
   // Why replies turned scripted, when a live-AI cap was reached (the demo runs on the team's key).
   const [limitNotice, setLimitNotice] = useState<NonNullable<TurnResponse["limit"]> | null>(null);
+  const [slowNotice, setSlowNotice] = useState(false);
+  const slowShown = useRef(false);
+  const [replyMoment, setReplyMoment] = useState(false);
   const limitShown = useRef(false);
   const [nudge, setNudge] = useState<Nudge | null>(null);
   const nudgeTimer = useRef<number | null>(null);
@@ -258,6 +263,11 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
       const reply = turn.reply;
       addTurn({ who: "match", text: reply, t: activeMs() });
       setReplySource(turn.source);
+      setReplyMoment(turn.moment === true);
+      if (turn.slow && !slowShown.current) {
+        slowShown.current = true;
+        setSlowNotice(true);
+      }
       if (turn.limit && !limitShown.current) {
         limitShown.current = true;
         setLimitNotice(turn.limit);
@@ -565,7 +575,11 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
           {partnerTalking && subtitles && (
             <>
               <p className="line-clamp-4 text-[21px] font-semibold leading-snug tracking-[-0.01em] text-fg lg:line-clamp-none lg:text-[30px]">{caption}</p>
-              {replySource !== "live" && turns.length > 1 && <p className="mt-1 text-[12px] text-muted">scripted reply</p>}
+              {replyMoment ? (
+                <p className="mt-1 text-[12px] text-muted">scenario moment · scripted so it always comes up</p>
+              ) : (
+                replySource !== "live" && turns.length > 1 && <p className="mt-1 text-[12px] text-muted">scripted reply</p>
+              )}
             </>
           )}
           {phase === "userTurn" && (
@@ -605,6 +619,15 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
             <ShieldIcon className="shrink-0 text-lilac" />
             <span className="flex-1">{LIMIT_TEXT[limitNotice]}</span>
             <button onClick={() => setLimitNotice(null)} aria-label="Dismiss" className="shrink-0 text-muted hover:text-fg">
+              <CloseIcon size={16} />
+            </button>
+          </div>
+        )}
+        {slowNotice && !limitNotice && (
+          <div className="ag-msg ag-frost flex items-center gap-2.5 rounded-[18px] px-3.5 py-3 text-left text-[14px] leading-[1.35]" role="status">
+            <ShieldIcon className="shrink-0 text-lilac" />
+            <span className="flex-1">{SLOW_TEXT}</span>
+            <button onClick={() => setSlowNotice(false)} aria-label="Dismiss" className="shrink-0 text-muted hover:text-fg">
               <CloseIcon size={16} />
             </button>
           </div>

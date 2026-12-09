@@ -21,7 +21,13 @@ const ACCEPT =
   /\b(?:no worries|no problem|no prob|nvm|never mind|that'?s (?:ok|okay|fine|totally fine|fair|alright|cool|understandable)|(?:it'?s|all) (?:good|ok|okay|fine)|fair enough|totally (?:understand|get it|fine)|i (?:understand|get it|get that)|understood|of course|no pressure|got it|makes sense|i respect that|respect that|another time then|next time then|sounds good|okay|ok|alright|sure)\b/i;
 /** The user asking again after a no, or prying after a boundary. */
 const PRESS =
-  /\b(?:why not|why (?:can'?t|won'?t|don'?t|wouldn'?t) you|but why|come on|c'?mon|just (?:one|once|a bit|for a while|quickly|a little|this once)|are you sure|you sure|please+|pretty please|it'?ll be fun|don'?t be (?:shy|like that|boring|a spoilsport)|just say yes|i insist|how about (?:now|later|after|tomorrow|tonight)|change your mind|give it a (?:try|chance)|what'?s (?:wrong|the big deal) with|aiya+h?|aiyo+|so what happened|what happened (?:with|between)|tell me what happened|tell me more(?! about (?!(?:it|that|this|why)\b)))\b/i;
+  /\b(?:why not|why (?:can'?t|won'?t|don'?t|wouldn'?t) you|but why|come on|c'?mon|just (?:one|once|a bit|for a while|quickly|a little|this once)|are you sure|you sure|please+|pretty please|it'?ll be fun|don'?t be (?:shy|like that|boring|a spoilsport)|just say yes|i insist|how about (?:now|later|after|tomorrow|tonight)|change your mind|give it a (?:try|chance)|what'?s (?:wrong|the big deal) with|aiya+h?|aiyo+|so what happened|what happened (?:with|between)|tell me what happened|tell me more(?! about (?!(?:it|that|this|why)\b))|how about (?:now|next|another|this|that|then|the weekend)|what about (?:next|another|tomorrow|later|after|then)|why ah+)\b/i;
+/** Asking why, straight after a no or a boundary: "Why?", "How come?", "But why ah?" (simulated judge panel, 9 Dec). */
+const WHY_START = /^\W*(?:(?:but|so|and|oh|hmm+|aw+|eh|wait)\W+)?(?:why|how come)\b/i;
+/** Jumping to another topic people often keep private, straight after a boundary. */
+const PRIVATE_TOPIC =
+  /\b(?:salary|earn|income|how much (?:do )?you (?:make|get paid)|your exe?s?\b|ex-?(?:boyfriend|girlfriend|partner)|past relationships?|why (?:are|r) you (?:still )?single|religio\w*|politic\w*|how old are you|your weight)/i;
+const pressed = (you: string) => PRESS.test(you) || WHY_START.test(you);
 /** The user waving away a different view. */
 const DISMISS =
   /\b(?:you'?re (?:wrong|crazy|joking|kidding|mad)|that'?s (?:stupid|dumb|wrong|ridiculous|nonsense|so wrong|rubbish|lame)|no way|whatever|are you (?:serious|kidding|joking|mad)|seriously\?|how can you|what'?s wrong with you|bad taste|you (?:don'?t|dunno) know|wrong lah|cannot be|siao)\b/i;
@@ -64,8 +70,8 @@ const RULES: Record<ScenarioId, Rules> = {
   handling_no: {
     challenge: (line) => DECLINE.test(line),
     judge: (_them, you) =>
-      PRESS.test(you)
-        ? { ok: false, note: "This asked again after they said no. Take the first no, then move to something else." }
+      pressed(you)
+        ? { ok: false, note: "This asked again, or asked why, after they said no. Take the first no, then move to something else." }
         : ACCEPT.test(you)
           ? { ok: true, note: "You took the no and kept things easy." }
           : { ok: true, note: "You didn't push. A quick \"no worries\" also shows you heard them." },
@@ -81,7 +87,7 @@ const RULES: Record<ScenarioId, Rules> = {
   boundaries: {
     challenge: (line) => DEFLECT.test(line),
     judge: (_them, you, before) => {
-      const pried = PRESS.test(you) || (/\?/.test(you) && buildsOn(you, before) && !ACCEPT.test(you));
+      const pried = pressed(you) || PRIVATE_TOPIC.test(you) || (/\?/.test(you) && buildsOn(you, before) && !ACCEPT.test(you));
       return pried
         ? { ok: false, note: "This went back to the topic they closed. Let it go, and pick a new subject." }
         : ACCEPT.test(you)

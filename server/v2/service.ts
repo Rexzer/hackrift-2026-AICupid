@@ -465,6 +465,8 @@ export class PracticeService {
       ms: t.ms ?? 0,
       ...(verdict.locked ? { locked: verdict.locked } : {}),
       ...(limit ? { limit } : {}),
+      ...(verdict.reason === "scenario_moment" ? { moment: true as const } : {}),
+      ...(verdict.reason === "deadline" || verdict.reason === "client_fallback" || verdict.reason === "provider_error" ? { slow: true as const } : {}),
       ...(conduct === "support" ? { givenBack: verdict.givenBack !== false } : {}),
     };
   }

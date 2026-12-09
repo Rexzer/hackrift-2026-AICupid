@@ -166,6 +166,13 @@ The same seven judge personas, on `avatar-clips`, scored **3.21 / 5** (Problem &
 | K7 | **Close this pair now:** withdrawing kept the details up to 72 h | Code | **Done** 9 Dec. A button on the pair page deletes the whole pair for both people at once (`POST /api/v2/pair/close`). |
 | K8 | Evidence round with the gate's ratings, and the hosted two-phone run (J1, J2) | Team | **Not started.** Still the biggest gain. |
 
+**Third simulated panel (9 Dec, evening)**, modelled on the seven judges in the handover's §10 briefing: **3.09 / 5**, for the same reason (no evidence, no hosted demo, no deck). Code fixes done the same evening (tests in `tests/v2/judge-fixes.test.ts`):
+- The scripted "no" and disagreement fired on ordinary lines ("how about you?", "I feel nervous"): they now need a real plan or a real opinion.
+- "Why?", "How come?", a counter-offer ("How about next weekend then?") or prying into another private topic now count as pressing after a no or a boundary.
+- "Respecting boundaries" with the generic partner (no stated topics to avoid) now has its moment too: the partner closes a sensitive question, or the user's second personal question.
+- The scripted moment is labelled "scenario moment · scripted so it always comes up" instead of "scripted reply"; a reply scripted because the live AI timed out or failed shows a one-line note.
+- Still open from that panel: the avatar's mouth follows the stage, not the voice; `npm run stats` per finished practice, reply times and fallback reasons; the data map on Anthropic retention and browser read-aloud voices; the handover's §9 demo path still describes v1.
+
 ## 1a. Mock judging panel (9 Dec)
 
 Seven judge personas scored the build at **3.33 / 5** (Problem & Impact 2.7, Prototype 4.0, Innovation 3.9, Feasibility 3.0, Demo & Pitch 2.9). They all liked the server-side consent checks and the honest safety eval. They all marked down the missing user evidence, the dead public demo and the out-of-date README.

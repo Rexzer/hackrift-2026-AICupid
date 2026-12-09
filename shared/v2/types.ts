@@ -181,6 +181,10 @@ export interface TurnResponse {
    * this pair has used its allowance.
    */
   limit?: "practice" | "today" | "pair";
+  /** The scenario's moment (the no, the different view, the silence, the boundary): scripted on purpose, so it always happens. */
+  moment?: true;
+  /** Scripted because the live AI didn't answer in time or failed (not a cap): the practice carries on. */
+  slow?: true;
   /** Kinds of contact or ID detail removed from the user's line before it was kept or sent to the AI. */
   redacted?: string[];
   /** The stage's avatar as of this line (as in SessionResponse), so a change or removal shows mid-practice. */
