@@ -1,5 +1,6 @@
 // Set the scene: choose the setting and vibe, check the microphone, then start the date.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { useMicCheck } from "../mic";
 import type { Profile, Scenario, Venue, Vibe } from "../../../shared/types";
 import { SESSION_CAP, VENUE_LABELS, VIBES } from "../../../shared/types";
 import { sessionsUsed } from "../sessions";
@@ -15,8 +16,6 @@ interface Props {
   onBrief: () => void;
   onBack: () => void;
 }
-
-type MicState = "checking" | "ok" | "denied";
 
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -34,69 +33,11 @@ export default function SceneSetup({ match, initial, initialFidelity = false, on
   const [venue, setVenue] = useState<Venue>(initial?.venue ?? "chat");
   const [vibe, setVibe] = useState<Vibe>(initial?.vibe ?? "easy");
   const [fidelityMode, setFidelityMode] = useState(initialFidelity);
-  const [mic, setMic] = useState<MicState>("checking");
-  const [level, setLevel] = useState(0);
   const used = sessionsUsed(match);
   const capped = used >= SESSION_CAP;
   const supported = recognitionSupported();
 
-  const stream = useRef<MediaStream | null>(null);
-  const ctx = useRef<AudioContext | null>(null);
-  const raf = useRef<number | null>(null);
-
-  /** Stop the meter and release the microphone, so speech recognition can have it. */
-  const stopMeter = useCallback(() => {
-    if (raf.current !== null) cancelAnimationFrame(raf.current);
-    raf.current = null;
-    stream.current?.getTracks().forEach((t) => t.stop());
-    stream.current = null;
-    void ctx.current?.close().catch(() => {});
-    ctx.current = null;
-  }, []);
-
-  /** Each check gets a number. A check that finishes after a newer one started, or after this screen closed, is stale. */
-  const token = useRef(0);
-
-  const checkMic = useCallback(async () => {
-    const mine = ++token.current;
-    stopMeter();
-    setMic("checking");
-    try {
-      const s = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (mine !== token.current) {
-        // Stale (StrictMode's second run, Back before the prompt resolved): release the mic right away.
-        s.getTracks().forEach((t) => t.stop());
-        return;
-      }
-      stream.current = s;
-      const ac = new AudioContext();
-      ctx.current = ac;
-      const an = ac.createAnalyser();
-      an.fftSize = 512;
-      ac.createMediaStreamSource(s).connect(an);
-      const buf = new Uint8Array(an.fftSize);
-      const tick = () => {
-        if (mine !== token.current) return;
-        an.getByteTimeDomainData(buf);
-        let sum = 0;
-        for (const v of buf) sum += ((v - 128) / 128) ** 2;
-        setLevel(Math.min(1, Math.sqrt(sum / buf.length) * 4));
-        raf.current = requestAnimationFrame(tick);
-      };
-      tick();
-      setMic("ok");
-    } catch {
-      if (mine === token.current) setMic("denied");
-    }
-  }, [stopMeter]);
-
-  useEffect(() => {
-    if (supported && !capped) void checkMic();
-    return () => {
-      token.current++; // invalidates any check still waiting for the permission prompt
-      stopMeter();
-    };
-  }, [supported, capped, checkMic, stopMeter]);
+  const { mic, level, checkMic, stopMeter } = useMicCheck(supported && !capped);
 
   if (!capped && (!supported || mic === "denied")) {
     return <VoiceNeeded reason={supported ? "denied" : "unsupported"} onRetry={() => void checkMic()} onBrief={onBrief} onBack={onBack} />;

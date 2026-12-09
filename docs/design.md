@@ -1,5 +1,7 @@
 # Design: AICupid
 
+> **Superseded in part (9 Dec 2026).** This is the v1 document (FirstDate-style match, venues, brief). The v2 app follows the repo-root `DESIGN.md`, and status lives in `docs/open-items.md`. Where they disagree, `DESIGN.md` wins.
+
 Implements `requirements.md`. IDs in brackets.
 
 ## 1. Architecture
@@ -129,7 +131,7 @@ One entry per spot (`Spot` in `shared/types.ts`):
 - **Not tested before the first deploy:** Vercel's own routing and its Node launcher.
 - **Before Wed testers:** set the key's spend limit, then check the live URL on a phone (voice needs HTTPS, which Vercel gives).
 
-## 7. Cost (claude-opus-5-5, US$4 / $20 per million tokens)
+## 7. Cost (v1 estimate, superseded: v2 uses claude-sonnet-5-5 and measures real cost with `npm run stats`)
 - **A 5-minute session:** about 15 partner calls (≈ 2.5k input + ≈ 400 output tokens each) plus a coach call plus a brief call, roughly **US$0.40**.
 - **Prompt caching** is on for the partner's system prompt.
 - **If cost matters more:** set `PERSONA_MODEL=claude-haiku-5-5` and re-run the eval to check that quality holds.

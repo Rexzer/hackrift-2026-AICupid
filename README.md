@@ -1,84 +1,93 @@
-# AICupid: practise before your FirstDate (HackRift 2026)
+# AICupid: practise the conversation, not the person (HackRift 2026)
 
-FirstDate gives you **one match and 72 hours**. AICupid lets you rehearse that first conversation with a simulation built **only from the details your match chose to share**. The practice is a **live, voice-only date**: the match appears as the stand-in face they picked at sign-up, speaks with subtitles, and you answer by speaking. Then you get coached **against what your match said matters**, and a date-ready brief with real spots on a map: **SG Culture Pass** programmes, **independent local businesses** and public places from **data.gov.sg**. Nothing about the match is kept after 72 hours.
+Two people with a first date coming up each rehearse it **by voice** with an AI practice partner. Each person decides which of their own details may shape the *other* person's practice, and **the server enforces it**: every line is checked against current consent, withdrawing stops the very next line, and everything is deleted when the pair closes.
 
-Live demo (demo mode, no AI key): https://hackrift-2026-aicupid.vercel.app
+**Status (9 Dec 2026):** the v2 backend and the voice app are on branch `backend-v2`. Practice pairs need one long-running server (below). The Vercel link (https://hackrift-2026-aicupid.vercel.app) only serves the app shell, which shows "Needs the live server".
+
+## What it does
+
+1. **Pair and invite.** One person creates a pair with the date's time and sends a one-time invite link. The phone keeps only its own login token.
+2. **Details and consent.** Each person writes short details about themselves: interests, topics they enjoy, topics they'd rather avoid on a first date, conversation style, work, values. Every detail is **private** unless its owner switches it on for the other person's practice. They then grant consent, decline (which looks the same as no reply), or withdraw at any time. An interest can also be marked as a talking point: the ones both people marked that match show on both pair pages. Each person can correct the first name their date typed for them.
+3. **Voice practice.** Pick one of five scenarios (awkward silences, short answers, differing opinions, respecting boundaries, handling a "no") and a scene. The partner is built **only** from what the other person switched on, and is always labelled "Practice partner, not your date". Without consent you get a generic partner who knows nothing about them. A live tip appears when you touch a topic they'd rather avoid (not in "Respecting boundaries", where the report says how it went). Three sessions per person.
+4. **Coach report** after each session. It opens with how the practised moment went ("You took the no well"), quoting both lines. Then five skills (curiosity, listening, balance, recovery from silence, comfort and respect), the other person's stated preferences next to your own lines, rewrites, this practice next to your last two, and what to practise next. The rules set every score; the AI only words the advice. The first part shows while the rest is written.
+5. **Deletion.** A transcript is cleared once coached, or 30 minutes after its last line. The whole pair is deleted at `min(created + 72 h, date + 24 h)`.
+
+## Guardrails (all on the server; details in `DESIGN.md` and `docs/open-items.md` §A8–A9)
+
+- **Consent** is re-checked before a session starts, before and after every AI call, and when a reply is saved. A withdrawal or edit mid-reply throws the reply away and deletes what was built from the old details.
+- **What the AI sees:** only the details marked for practice, passed as data, never as instructions. Private details never leave the server.
+- **Reply checks:** a reply that invents a personal fact, mentions something not shared, runs too long or is unsafe is retried once, then replaced by a scripted line.
+- **Safety rules, no AI:** seven kinds of harmful line (sexual, role-play, harassment, threats, coercion, prompt injection, fishing for details) get a scripted reply and never reach the model. A threat the user makes stops the practice. Repeated abuse is warned, then stopped. Every reply and every piece of coaching is screened. Profile text is screened too, including NRIC, phone numbers, emails and addresses.
+- **Measured:** `npm test` (157 tests, no API calls) and `npm run eval:safety` (writes `docs/safety-eval.md`, including its known gaps).
 
 ## Run it
 
 ```bash
 npm install
-cp .env.example .env    # add GEMINI_API_KEY (free) or ANTHROPIC_API_KEY for live AI; without one you get demo mode
-npm run dev             # web on http://localhost:5173, API on :8787
+cp .env.example .env          # leave AI_MODE unset: demo mode, scripted replies, no API calls
+npm run build && npm start    # app and API on http://localhost:8787
 ```
 
-On Windows use Command Prompt (`copy .env.example .env`), or `npm.cmd` in PowerShell.
+On Windows use Command Prompt (`copy .env.example .env`), or `npm.cmd` in PowerShell. Use **Chrome** and allow the microphone: practice is voice-only.
 
-Open http://localhost:5173 in **Chrome** and allow the microphone. There is no typing mode: the date needs the browser's speech recognition (Chrome works best; Edge can work). Headphones help, so her voice is not picked up as yours.
+- **Live AI:** set `ANTHROPIC_API_KEY` **and** `AI_MODE=live`. A key alone never turns it on. A Gemini key stops the server from starting (Gemini is not used). `AI_MAX_CALLS` caps model calls per Singapore day (default 300), and `AI_MAX_CALLS_PER_PAIR` per pair (default 150); both are kept in the database, so a restart doesn't reset them. Past a cap, replies turn scripted.
+- **Before sharing a public live link:** set `PAIR_CREATE_KEY` in `.env`. Creating a pair then needs that key (the app asks once and remembers it); joining by invite doesn't.
+- **Two phones:** the mic needs HTTPS. Run `cloudflared tunnel --url http://localhost:8787` and open the `https://…trycloudflare.com` address on both phones.
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Web + API with hot reload |
-| `npm run build && npm start` | Production build served on http://localhost:8787 |
+| `npm run dev` | Web + API with hot reload (web on :5173) |
+| `npm run build && npm start` | Production build served on :8787 |
+| `npm test` | 157 tests. Fakes only, no API calls |
 | `npm run typecheck` | TypeScript check |
-| `npm run eval` | Partner eval: grounding, boundary and honesty probes. **Uses the API and costs money.** |
-| `npm run killtest:coach` | Kill Test, coach half: does the coach flag a chat that breaks the match's stated preferences? Free, no key. Must stay 10/10. |
-| `npm run import:open-data` | Re-download the hawker centres and heritage sites from data.gov.sg into `data/open-data-spots.json` |
-| `npm run deploy` | Build and deploy to Vercel production (see below) |
+| `npm run eval:safety` | Safety-rule eval, no AI. Rewrites `docs/safety-eval.md` |
+| `npm run seed:demo` | Makes a demo pair on a running server and prints the tokens for the curl proof. Sends `PAIR_CREATE_KEY` from `.env` if the server needs one |
+| `npm run db:inspect` | Deletion proof: rows per table for each pair, counts only. `-- <pairId> --sweep-at +73h --find "<a detail>"` runs the expiry sweep as if 73 h had passed, then searches the raw database file for that detail |
+| `npm run stats` | Cost per session in US$ and S$, from anonymous token counters |
+| `npm run evidence` | Generic vs personalised practice for the evidence round (J1): rules-set scores, numbers only. `-- --since 2026-12-09T10:00` limits it to one round. Run it before the pairs expire |
+| `npm run deploy` | Vercel: the app shell only (demo mode, no key) |
 
-## Deploy (Vercel, free Hobby plan)
-One-time setup on the deploying laptop:
+### Demo proofs
+
 ```bash
-npx vercel@latest login
-npx vercel@latest link --yes --project hackrift-2026-aicupid
+npm start                                   # terminal 1
+npm run seed:demo                           # copy the export line it prints
+bash scripts/demo/consent-proof.sh          # 401 without a token; the live tip fires; B withdraws; A's next line gets 403
+npm run db:inspect -- <pairId> --sweep-at +73h --find "<one of the details>"   # rows gone, value gone from the file
 ```
-Then, each time you want the live site updated: `npm run deploy`.
 
-- `npm run build:vercel` writes `.vercel/output`: the web app plus one bundled API function, with sample data only (`data/private/` is never included). The deploy uploads exactly that folder.
-- **Why deploy from a laptop instead of auto-deploying from GitHub:** the Hobby plan only builds a private repo's commits when the account owner made them, so teammates' pushes wouldn't deploy. Also, Vercel's TypeScript step needs the compiler API that TypeScript 7 dropped, so we bundle the API ourselves.
-- **Live AI:** add `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` under Vercel → Project → Settings → Environment Variables, then redeploy. If both are set, Claude is used unless `AI_PROVIDER=gemini`. Anyone with the URL can then spend that key, so set a spend limit first (Anthropic Console or Google AI Studio). Without a key the site runs in demo mode and costs nothing.
+## Data and privacy
 
-## How it works
-1. **Stand-in face:** at sign-up each person picks a realistic stand-in face and voice from a library. It is only ever shown in their match's practice, labelled as a stand-in, never their photo.
-2. **Match card:** a mock FirstDate-style match with the 72-hour window.
-3. **Consent from both sides:** each person chooses what to share (interests, values, conversation preferences, topics to avoid, dietary or cultural needs…). The server strips everything else before the AI sees it.
-4. **Live date:** set the scene, then talk. The match's stand-in face speaks with subtitles and listens while you answer, with hands-free turn-taking and a live nudge if you touch a topic they'd rather avoid. Always labelled "Simulation, not your match". No romance or sexual role-play. Capped at 3 sessions per match.
-5. **Match-aligned coach:** the match's own words next to your line: topics they'd rather avoid that you crossed, topics they enjoy that you used or missed, and where your words went (e.g. "You spent 83% of the chat on work, but…"). Plus talk balance, questions, stalls, skill scores and rewrites.
-6. **Date-ready brief:** talking points, topics to avoid, and 3 spots on a map, filtered for both people's dietary needs, budget and the independent-business rule.
-7. **Deletion:** when the 72-hour window ends, the match's details, the transcript and the session count are deleted, and the app shows what was deleted.
+`docs/data-map.md` lists every piece of data: what it's for, who sees it, which company processes it and where, and how long it's kept. In short:
+
+- Details marked for practice go to **Anthropic** (Claude, a US company) to write replies.
+- Speech is turned into text by the browser's speech service (in Chrome, Google's). AICupid never receives audio.
+- Everything else stays on the AICupid server and is deleted when the pair closes.
 
 ## What's here
 
 | Path | What it is |
 |---|---|
-| `web/`, `server/`, `shared/`, `data/`, `scripts/` | The app |
-| `web/src/components/live/` | The live date stage and stand-in video |
-| `web/public/stand-ins/face-b/` | Sample face B: `talk.mp4`, `listen.mp4`, `poster.jpg` (fictional, made with Gemini) |
-| `.kiro/specs/live-date/` | Requirements, design, task list, QA feedback and real-device test checklist for the live date |
-| `.kiro/steering/` | Product rules, tech stack and folder map |
-| `docs/design/` | Screens, tokens and live-stage details |
-| `docs/gemini-face-prompts.md` | How to make more stand-in face clips in the Gemini app |
-
-## Your own test data (git-ignored)
-- Matches: `data/private/profiles/<name>.json` (copy `data/profile-template.json`)
-- You: `data/private/me.json`
-- Spots: `data/private/date-spots.json` (overrides `data/date-spots.json`)
-
-Sample people are fictional. The 20 data.gov.sg places are real; the other sample spots (except National Gallery and Esplanade) are placeholders marked "Sample, verify": replace them with verified entries (`docs/design.md` §4).
-
-**Data credits:** hawker centres from NEA and heritage sites from NHB via [data.gov.sg](https://data.gov.sg), under the [Singapore Open Data Licence](https://data.gov.sg/open-data-licence). Map tiles from [OneMap](https://www.onemap.gov.sg/), © Singapore Land Authority.
+| `server/v2/` | The v2 backend: routes, practice service, consent checkpoints, safety rules, store (SQLite) |
+| `shared/v2/` | API types and the typed client the app uses |
+| `web/src/` | The app: pair screens (`components/v2/`) and the live voice date (`components/live/`) |
+| `tests/v2/` | API, consent, safety, coach and retention tests |
+| `scripts/` | `seed-demo`, `db-inspect`, `stats`, `safety-eval`, and `demo/consent-proof.sh` |
+| `data/` | Invented sample people only. `data/private/` (git-ignored) holds the database |
 
 ## Docs
-- **`docs/hackrift-2026-warm-up-team-handover.md`: start here** (what is built, what is next per role, how we work)
-- `.kiro/specs/live-date/`: the live date spec (supersedes the text-chat practice in the docs below)
-- `docs/requirements.md`: problem, persona, selling point and competitors, requirements, trust and safety
-- `docs/design.md`: architecture, AI roles, spot sources and rules, consent and deletion, cost
-- `docs/tasks.md`: timeline to submission, Kill Test, cut order
-- `docs/team-roles.md`: who owns what
-- `docs/planning-brief.md`: the original product brief
+
+- `DESIGN.md`: the v2 design (consent model, checkpoints, retention, API)
+- `docs/open-items.md`: **status and next steps**, per phase
+- `docs/data-map.md`: data, purpose, processors and retention
+- `docs/safety-eval.md`: what the safety rules catch and miss
+- Older v1 docs (`docs/design.md`, `docs/requirements.md`, `docs/hackrift-2026-aicupid-team-handover.md`, `.kiro/specs/`) describe the earlier FirstDate-style app. Where they disagree with `DESIGN.md`, `DESIGN.md` wins.
+
+**On hold (team decision, 8 Dec):** date-spot recommendations and the map, the mutual brief, and avatars to replace the stand-in faces. The data.gov.sg spot data in `data/` is from that work: hawker centres (NEA) and heritage sites (NHB) under the [Singapore Open Data Licence](https://data.gov.sg/open-data-licence).
 
 ## Hackathon
+
 HackRift 2026, SITech Developers Club (SIT), 7–11 Dec 2026.
-- **Submit by Thu 10 Dec 11:00** per the Idea Brief; earlier kickoff details said 09:00, so confirm with the organisers and treat 09:00 as the hard stop until then. Code freeze Thu 07:40.
+- **Submit by Thu 10 Dec 11:00** per the Idea Brief. Earlier kickoff details said 09:00: confirm with the organisers, and treat 09:00 as the hard stop until then.
 - Finals: Fri 11 Dec.
 - Rubric: Problem & Impact 25 · Prototype & Tech 25 · Innovation 20 · Feasibility 15 · Demo & Pitch 15.

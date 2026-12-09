@@ -121,10 +121,56 @@ export interface Alignment {
   crossed: number;
 }
 
-export const SKILLS = ["Curiosity", "Listening", "Balance", "Using what they shared", "Comfort & respect"] as const;
+/**
+ * The five v2 coach skills (DESIGN.md §11): questions asked, follow-ups, talk balance, recovery from
+ * silence, boundary respect. Rules set every score (server/demo.ts); the AI coach only words the why.
+ * Using what they shared is shown by the alignment card and the openers instead.
+ */
+export const SKILLS = ["Curiosity", "Listening", "Balance", "Recovery from silence", "Comfort & respect"] as const;
 export type Skill = (typeof SKILLS)[number];
 
+/** J9: how the user handled the moment their practice scenario was about. Rules only, no AI. */
+export interface ScenarioCheck {
+  /** The v2 scenario id: silences, short_answers, differing_opinions, boundaries or handling_no. */
+  scenario: string;
+  label: string;
+  /** not_reached: the moment didn't come up (no "no", no silence…), which is not a failure. */
+  verdict: "well" | "mixed" | "work_on" | "not_reached";
+  headline: string;
+  /** Up to three: the partner's line and the user's very next line, verbatim. */
+  moments: { theySaid: string; youSaid: string; ok: boolean; note: string }[];
+  tip: string;
+}
+
+/** B2: one coached practice, as numbers only (never words), kept so later reports can compare. */
+export interface PracticeSummary {
+  /** The v2 scenario id. */
+  scenario: string;
+  /** 1–10 */
+  overall: number;
+  verdict: ScenarioCheck["verdict"] | null;
+  questions: number;
+  userTurns: number;
+  followUps: number;
+  /** 0–1: the user's share of the words */
+  talkShare: number;
+}
+
+/** B2: this practice next to the earlier ones, and what to practise next. */
+export interface Progress {
+  /** Up to two earlier coached practices by this person in this pair, oldest first. */
+  earlier: PracticeSummary[];
+  /** This practice, in the same shape, for the comparison. */
+  now: PracticeSummary;
+  /** Null when no practices are left for this date. */
+  next: { scenario: string; label: string; why: string } | null;
+}
+
 export interface CoachReport {
+  /** v2 only: the report's headline when the moment came up. */
+  scenarioCheck?: ScenarioCheck;
+  /** v2 only: comparison with earlier practices and the next scenario to try. */
+  progress?: Progress;
   headline: string;
   overall: number; // 1–10
   skills: { skill: Skill; score: number; why: string }[];

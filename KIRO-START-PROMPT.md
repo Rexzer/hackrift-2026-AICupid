@@ -4,7 +4,7 @@ Paste everything between the lines into Kiro's chat (Vibe or Spec mode both work
 
 ---
 
-You're building the "Live Date" feature for Warm-Up, our HackRift 2026 project. Submission is Thu 10 Dec 2026, 11:00 SGT, and the live date must work end to end by Wed 9 Dec, 01:30 SGT, because real testers use it on Wednesday morning.
+You're building the "Live Date" feature for AICupid, our HackRift 2026 project. Submission is Thu 10 Dec 2026, 11:00 SGT, and the live date must work end to end by Wed 9 Dec, 01:30 SGT, because real testers use it on Wednesday morning.
 
 This workspace already contains a working app: React 19 + Vite + Tailwind v4 front end in `web/`, an Express API in `server/`, shared logic in `shared/`. It has the match card, consent from both sides with server-side consent stripping, a practice partner, the match-aligned coach, the date brief with a OneMap map, 72-hour deletion, a 3-session cap, demo mode, browser speech in and out, the "Afterglow" visual style, and a Gemini or Claude provider switch. Build on it; don't rewrite what works.
 

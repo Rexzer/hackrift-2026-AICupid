@@ -1,5 +1,7 @@
 # Requirements: AICupid
 
+> **Superseded in part (9 Dec 2026).** This is the v1 document (FirstDate-style match, venues, brief). The v2 app follows the repo-root `DESIGN.md`, and status lives in `docs/open-items.md`. Where they disagree, `DESIGN.md` wins.
+
 Rehearse a confirmed first date with an AI built only from what your match chose to share, then get coached against what that match said matters, and get a date-ready brief with real spots on a map. Nothing about the match survives the 72-hour window.
 
 Source of truth: the team's Idea Brief (the team's Idea Brief, 7 Dec, outside the repo). Specs are spec-driven: requirements → design → tasks. IDs (R1, R2…) are referenced in `design.md` and `tasks.md`. **ASSUMED** = to be confirmed by interviews. **VERIFY** = re-check the source before pitching.
@@ -90,7 +92,7 @@ The AI does three jobs rules cannot: it builds a believable partner from a few c
 - **R2.1** Each person SHALL choose what to share: interests, values, conversation preferences (what they enjoy talking about, topics they'd rather avoid, their conversation style), dietary or cultural needs, date style, budget, and so on. Nothing is taken from anywhere else.
 - **R2.2** THE SERVER SHALL strip every unshared detail before any AI call, coach report or brief. Consent is enforced in code, not only in the prompt.
 - **R2.3** IF the match has not opted in, THEN THE SYSTEM SHALL offer only a generic practice partner, the coach SHALL skip match-aligned checks, and the brief SHALL use the user's side only.
-- **R2.4** WHEN the 72-hour window ends, THE SYSTEM SHALL delete the match's shared details, the practice transcript and the session count, SHALL show what was deleted, and the server SHALL refuse practice, coaching and briefs for that match (HTTP 410). The server stores nothing.
+- **R2.4** WHEN the 72-hour window ends, THE SYSTEM SHALL delete the match's shared details, the practice transcript and the session count, SHALL show what was deleted, and the server SHALL refuse practice, coaching and briefs for that match (HTTP 410). The server stores shared details only until the window ends, and transcripts only until coaching (or 30 minutes after the last line). (v2: the window is `min(created + 72 h, date + 24 h)`, DESIGN.md §7.)
 
 ### R3. Practice partner (Hero)
 - **R3.1** THE partner SHALL use only the match's shared details. WHEN asked about anything else, it SHALL stay vague or redirect, and SHALL NOT invent specifics.
@@ -154,4 +156,4 @@ The AI does three jobs rules cannot: it builds a believable partner from a few c
 ## 7. Out of scope
 - A real FirstDate or Singpass integration (pitch it as a module FirstDate could plug in if GovTech widens the pilot beyond public officers, then other dating platforms).
 - Photos and faces of the match (FirstDate is faceless by design).
-- Storing transcripts.
+- Keeping transcripts after coaching.

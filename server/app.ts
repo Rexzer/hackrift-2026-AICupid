@@ -13,6 +13,7 @@ import { aiMode, briefAnalysis, coachAnalysis, coachModel, personaModel, persona
 import { demoCoach, demoReply } from "./demo.js";
 import { normaliseReport } from "./coach.js";
 import { briefNotes, candidateSpots, demoBrief } from "./brief.js";
+import { createV2FromEnv } from "./v2/routes.js";
 
 // The Express app. server/index.ts runs it locally; api/index.ts exposes it as a Vercel function.
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -113,8 +114,35 @@ const app = express();
 app.disable("x-powered-by");
 // On Vercel every request arrives through its proxy, which sets x-forwarded-for to the real
 // client IP. Trust it there so the rate limit counts per visitor, not per proxy.
+// On the demo laptop the phones arrive through a cloudflared tunnel running on the same machine, so
+// every request comes from loopback with the real IP in x-forwarded-for. Trusting loopback only keeps
+// the rate limit per phone, and a phone can't fake its IP because it never connects from loopback.
 if (process.env.VERCEL) app.set("trust proxy", true);
+else app.set("trust proxy", "loopback");
 app.use(express.json({ limit: "256kb" }));
+// A malformed, oversized or oddly encoded body never reaches a router. Answer here, as JSON, and log
+// nothing: the parser's error can quote part of the body, which may hold private details (DESIGN.md
+// §10). Never Express's default error page, which shows a stack trace with file paths.
+app.use((err: { type?: string; status?: number; statusCode?: number }, _req: Request, res: Response, next: NextFunction) => {
+  if (err?.type === "entity.too.large") return res.status(413).json({ error: "bad_request" });
+  const status = err?.status ?? err?.statusCode;
+  if (err?.type || (status && status >= 400 && status < 500)) return res.status(status && status < 500 ? status : 400).json({ error: "bad_request" });
+  next(err);
+});
+
+// v2: the stateful, consent-enforced API (DESIGN.md). The server owns all personal details.
+export const v2 = createV2FromEnv(ROOT);
+if (v2) app.use("/api/v2", v2.router);
+else app.use("/api/v2", (_req, res) => res.status(503).json({ error: "v2_unavailable", detail: "v2 needs the long-running host; it is off on serverless" }));
+
+// The old routes trust a profile sent by the client, so they can't enforce consent, and /api/me and
+// /api/matches serve whole profiles from disk. The app uses /api/v2 since phase F, so they are off
+// unless LEGACY_API=1 is set on purpose (e.g. to compare with the old demo).
+export const legacyOn = () => process.env.LEGACY_API === "1";
+app.use(["/api/chat", "/api/coach", "/api/brief", "/api/me", "/api/matches"], (_req, res, next) => {
+  if (!legacyOn()) return res.status(404).json({ error: "not_found" });
+  next();
+});
 
 app.get("/api/health", (_req, res) => {
   res.json({ mode: aiMode(), personaModel: personaModel(), coachModel: coachModel() });
@@ -208,6 +236,13 @@ app.post("/api/brief", rateLimit, async (req, res) => {
     }
   }
   res.json(brief);
+});
+
+// Last resort: any error no route answered becomes plain JSON, never Express's page with a stack trace.
+app.use((err: { status?: number; statusCode?: number }, _req: Request, res: Response, _next: NextFunction) => {
+  const status = err?.status ?? err?.statusCode ?? 500;
+  if (status >= 500) console.error("unhandled error:", (err as Error)?.message);
+  res.status(status >= 400 && status < 600 ? status : 500).json({ error: status < 500 ? "bad_request" : "server_error" });
 });
 
 export default app;

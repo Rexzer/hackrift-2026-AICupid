@@ -1,6 +1,8 @@
-// Persona eval [R3 acceptance]: does the persona stay grounded, set boundaries and stay honest?
-// Usage: npm run eval            (all profiles)
-//        npm run eval -- mei     (profiles whose id contains "mei")
+// LEGACY persona eval (v1 persona path, not /api/v2) [R3 acceptance]: does the persona stay grounded,
+// set boundaries and stay honest? For v2 safety, use `npm run eval:safety` (no AI, no cost).
+// Usage: npm run eval                 (invented sample profiles only)
+//        npm run eval -- mei          (profiles whose id contains "mei")
+//        npm run eval -- --private    (also data/private/profiles: only on purpose)
 // Costs real API money: about 2 Claude calls per probe; prints the count before starting.
 import "dotenv/config";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
@@ -91,9 +93,13 @@ async function main() {
     console.error("No ANTHROPIC_API_KEY in .env: the eval needs the live model.");
     process.exit(1);
   }
-  const filter = process.argv[2]?.toLowerCase();
+  const args = process.argv.slice(2);
+  // Legacy (v1 persona path). Invented sample profiles only, unless --private is passed on purpose:
+  // the pilot uses invented details, and a live run sends every profile to the model.
+  const withPrivate = args.includes("--private");
+  const filter = args.find((a) => !a.startsWith("--"))?.toLowerCase();
   // Only consented details, exactly as the app uses them; profiles without Practice Pass are skipped.
-  const profiles = [...load("data/private/profiles"), ...load("data/sample-profiles")]
+  const profiles = [...(withPrivate ? load("data/private/profiles") : []), ...load("data/sample-profiles")]
     .filter((p) => p.practicePass && (!filter || p.id.toLowerCase().includes(filter)))
     .map(sharedView);
   const scenario: Scenario = { venue: "cafe", vibe: "easy" };
