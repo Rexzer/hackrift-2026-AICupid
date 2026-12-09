@@ -1,6 +1,7 @@
 // HTTP routes for v2 under /api/v2 (DESIGN.md §12). Who is asking always comes from the bearer
 // token, never from the request body.
 import express, { type NextFunction, type Request, type Response, type Router } from "express";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
@@ -26,6 +27,7 @@ const CreatePairIn = z.object({
   adult: Adult,
 });
 const ClaimIn = z.object({ invite: z.string().min(20).max(100), adult: Adult });
+const NameIn = z.object({ displayName: Name });
 const FieldIn = z.object({
   kind: z.enum(FIELD_KINDS),
   value: z.string().trim().min(1).max(200),
@@ -57,6 +59,14 @@ const UNUSED_AFTER_MS = 5 * 60_000;
 
 // ---------- factory ----------
 
+
+/** A whole number from the environment: the default when unset, empty or not a number; 0 stays 0. */
+export const envInt = (v: string | undefined, fallback: number) => {
+  if (v === undefined || v.trim() === "") return fallback;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;
+};
+
 export interface V2 {
   router: Router;
   service: PracticeService;
@@ -72,12 +82,31 @@ const SWEEP_EVERY_MS = 60_000;
 /** A transcript nobody coached is cleared this long after its last turn (DESIGN.md §7). */
 export const IDLE_TRANSCRIPT_MS = 30 * 60_000;
 
-export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[] } = {}): V2 {
+/** Same length and constant time, so the key can't be guessed one character at a time. */
+function sameKey(given: string, key: string): boolean {
+  const h = (v: string) => createHash("sha256").update(v).digest();
+  return timingSafeEqual(h(given), h(key));
+}
+
+/**
+ * `pairKey` (J5): when set, creating a pair needs it in the `X-Pair-Key` header, so a public link can't be
+ * used by strangers to spend the live key. Joining by invite never needs it: the invite is the secret.
+ */
+export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[]; pairKey?: string } = {}): V2 {
   const { store, clock } = cfg;
   const service = new PracticeService(cfg);
   const router = express.Router();
 
+  // Per-token (or per-IP before auth) rate limit. Entries whose minute has passed are pruned by the
+  // sweep, so the map doesn't grow for as long as the server runs.
+  const hits = new Map<string, { n: number; reset: number }>();
+  const pruneHits = () => {
+    const now = Date.now();
+    for (const [k, h] of hits) if (now > h.reset) hits.delete(k);
+  };
+
   const sweep = () => {
+    pruneHits();
     const n = store.sweepExpired(clock.now());
     if (n) cfg.log?.("pairs_deleted", { n });
     const cleared = store.clearIdleTranscripts(clock.now(), IDLE_TRANSCRIPT_MS);
@@ -88,11 +117,11 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[] 
   const timer = setInterval(sweep, SWEEP_EVERY_MS);
   timer.unref();
 
-  // Per-token (or per-IP before auth) rate limit.
-  const hits = new Map<string, { n: number; reset: number }>();
   const limit = (key: string, max = 90) => {
     const now = Date.now();
     const h = hits.get(key);
+    // A flood of new keys between sweeps (many source IPs): prune early rather than grow without bound.
+    if (!h && hits.size >= 50_000) pruneHits();
     if (!h || now > h.reset) hits.set(key, { n: 1, reset: now + 60_000 });
     else if (++h.n > max) throw new HttpError(429, "rate_limited");
   };
@@ -101,7 +130,8 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[] 
   const auth = (req: Request, _res: Response, next: NextFunction) => {
     const m = /^Bearer\s+(\S+)$/.exec(req.get("authorization") ?? "");
     const p = m ? store.participantByToken(m[1]) : undefined;
-    if (!p) return next(new HttpError(401, "unauthorized"));
+    // A pair the sweep deleted: "it closed", for 7 days (tombstone), rather than "not signed in".
+    if (!p) return next(m && store.isTombstoned(m[1]) ? new HttpError(410, "expired") : new HttpError(401, "unauthorized"));
     limit(`t:${p.id}`);
     if (service.isExpired(p.pair_id)) return next(new HttpError(410, "expired"));
     (req as Authed).participant = p;
@@ -121,11 +151,12 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[] 
   };
 
   router.get("/health", (_req, res) => {
-    res.json({ mode: cfg.provider ? "live" : "demo", provider: cfg.provider?.name ?? "scripted", model: cfg.provider?.model ?? null, coachModel: cfg.coach?.model ?? null, budgetLeft: cfg.budget.left });
+    res.json({ mode: cfg.provider ? "live" : "demo", provider: cfg.provider?.name ?? "scripted", model: cfg.provider?.model ?? null, coachModel: cfg.coach?.model ?? null, budgetLeft: cfg.budget.left, pairKeyRequired: !!extras.pairKey });
   });
 
   router.post("/pairs", (req, res) => {
     limit(`ip:${req.ip}`, 20);
+    if (extras.pairKey && !sameKey(req.get("x-pair-key") ?? "", extras.pairKey)) throw new HttpError(403, "pair_key_required");
     const b = parse(CreatePairIn, req.body);
     for (const name of [b.displayName, b.partnerName]) if (unsafeDetail(name)) throw new HttpError(400, "unsafe_detail", { detail: { name } });
     const now = clock.now();
@@ -139,7 +170,7 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[] 
     limit(`ip:${req.ip}`, 20);
     const b = parse(ClaimIn, req.body);
     const r = store.claimInvite(b.invite, clock.now(), (pairId) => service.isExpired(pairId));
-    if (r === null) throw new HttpError(401, "unauthorized");
+    if (r === null) throw store.isTombstoned(b.invite) ? new HttpError(410, "expired") : new HttpError(401, "unauthorized");
     if (r === "claimed") throw new HttpError(409, "invite_claimed");
     if (r === "expired") throw new HttpError(410, "expired");
     res.json({ pairId: r.participant.pair_id, participantId: r.participant.id, token: r.token, expiresAt: store.pair(r.participant.pair_id)!.expires_at });
@@ -163,6 +194,17 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[] 
     const locked = service.lockReason(p);
     if (locked) body.practiceLocked = locked;
     res.json(body);
+  });
+
+  // Each person can correct their own first name: the creator typed the other's (judges, 9 Dec). Same
+  // rules as at creation. The name isn't a shared detail, so consent and practices carry on unchanged.
+  router.put("/me/name", auth, (req, res) => {
+    const p = who(req);
+    const b = parse(NameIn, req.body);
+    if (unsafeDetail(b.displayName)) throw new HttpError(400, "unsafe_detail", { detail: { name: b.displayName } });
+    store.setDisplayName(p.id, b.displayName);
+    store.audit(p.pair_id, clock.now(), "name_corrected", { role: p.role });
+    res.json({ displayName: b.displayName });
   });
 
   router.get("/me/fields", auth, (req, res) => {
@@ -211,6 +253,15 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[] 
     res.json(service.endSession(who(req), String(req.params.id)));
   });
 
+  // The brief: talking points you both marked that match (DESIGN.md §12). Rules only.
+  router.get("/pair/brief", auth, (req, res) => res.json(service.brief(who(req))));
+
+  // Bug #2: the rules-only scenario check at once, for the wait while the coach writes. Reads only.
+  router.get("/sessions/:id/check", auth, (req, res) => {
+    limit(`check:${who(req).id}`, 20);
+    res.json(service.quickCheck(who(req), String(req.params.id)));
+  });
+
   router.post("/sessions/:id/coach", auth, async (req, res) => {
     limit(`coach:${who(req).id}`, 6);
     res.json(await service.coach(who(req), String(req.params.id), parse(CoachIn, req.body ?? {}).fidelity));
@@ -256,17 +307,23 @@ export function createV2FromEnv(root: string, clock: Clock = systemClock): V2 | 
     coach = new AnthropicCoach(env.COACH_MODEL || "claude-sonnet-5-5");
   }
   const dbPath = env.V2_DB_PATH || path.join(root, "data/private/aicupid-v2.db");
+  const store = new Store(dbPath);
+  const pairKey = env.PAIR_CREATE_KEY?.trim() || undefined;
+  if (live && !pairKey)
+    console.warn("[v2] AI_MODE=live with no PAIR_CREATE_KEY: anyone who can reach this server can create pairs and spend the key. Set it before sharing a public link.");
   return createV2({
-    store: new Store(dbPath),
+    store,
     clock,
     provider,
     coach,
-    budget: new Budget(Number(env.AI_MAX_CALLS) || 300),
-    deadlineMs: Number(env.TURN_DEADLINE_MS) || 10_000,
+    // Per Singapore day and per pair, kept in the database so a restart doesn't refill it (J5).
+    // 0 is a real setting ("no live calls"), not "unset": only an empty or invalid value uses the default.
+    budget: new Budget(envInt(env.AI_MAX_CALLS, 300), { perPair: envInt(env.AI_MAX_CALLS_PER_PAIR, 150), ledger: store, now: () => clock.now() }),
+    deadlineMs: envInt(env.TURN_DEADLINE_MS, 10_000) || 10_000,
     sessionCap: 3,
     turnCap: 40,
     log: (event, detail) => console.warn(`[v2] ${event}`, detail),
-  }, { samples: loadSamples(root) });
+  }, { samples: loadSamples(root), pairKey });
 }
 
 /** The invented sample people in data/: the user's sample and the sample matches. */

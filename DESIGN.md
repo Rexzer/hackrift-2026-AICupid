@@ -165,7 +165,7 @@ Earlier partner replies, nudges and coach excerpts can contain B's details. So r
 - **Checked on every request:** `now < expires_at`, so expiry holds the instant it passes.
 - **Sweep every 60 seconds:** in one transaction, it deletes participants, fields, consents, sessions, turns, coach results, the brief and the pair's audit lines, after adding to the anonymous `stats`.
 - **After deletion:**
-  - **Tombstone (not built, 9 Dec):** before deleting, the sweep would write `tombstones(token_hash, expired_at)`, holding no personal data, so that for 7 days requests with that token get **`410 expired`**. Today a deleted pair's token simply gets `401`; the app already signs out at expiry.
+  - **Tombstone (built 9 Dec):** before deleting, the sweep writes `tombstones(hash, expired_at)` for each login token and each unused invite, holding no personal data, so that for 7 days requests with that token, or a claim of that invite, get **`410 expired`** and the app says the pair has ended. `db:inspect` shows the count.
   - After the tombstone is removed, the token is just unknown, which is **`401`**.
 - **Test clock:** all time comes from an injectable `clock.now()` (tests use `TestClock`). The HTTP test hooks were not built; `db:inspect --sweep-at` does the same job for the demo.
 - **Deleted means overwritten:** the store runs with `PRAGMA secure_delete = ON`, so deleted rows and cleared words are zeroed in the file, not just unlinked. The sweep also deletes the pair's audit lines and leaves one line that names no pair.
@@ -186,7 +186,7 @@ Earlier partner replies, nudges and coach excerpts can contain B's details. So r
 |---|---|
 | Explicit opt-in | Live calls happen only when `AI_MODE=live`. A key alone doesn't switch it on. Dev and tests run in `demo`. |
 | Providers | `anthropic`, `scripted` (demo replies) and `fake` (tests: scripted outputs, records every prompt, **can be paused** mid-call) |
-| Budget guard | `AI_MAX_CALLS` per process (a call count; a token ceiling is not built). When exceeded, replies are scripted and the health check shows it. |
+| Budget guard | `AI_MAX_CALLS` per Singapore day and `AI_MAX_CALLS_PER_PAIR` over a pair's life (call counts kept in SQLite since 9 Dec, J5, so a restart doesn't reset them; a token ceiling is not built). When exceeded, replies are scripted and the health check shows it. On a public live link, `PAIR_CREATE_KEY` limits who can create pairs. |
 | Caps | 3 sessions per person per pair, 40 turns per session, on the server |
 | Free guardrails first | The nudge, claim rules, leak scan and coach metrics are code |
 | Models | Set per role in env. Since 9 Dec the partner is `claude-sonnet-5-5` at effort medium (`PERSONA_MODEL`, `PERSONA_EFFORT`; before: Opus at effort low, about 2.3 s) and the coach is `claude-sonnet-5-5` at effort medium (about 12.5 s; lowering effort didn't help) |
@@ -270,7 +270,7 @@ turns        (id, session_id, utterance_id UNIQUE per session, state 'pending'|'
               consent_version, user_text, reply, source, cited_fields JSON, nudge JSON,
               rule_verdict JSON, ms, tokens_in, tokens_out, t_ms)  -- deleted after coaching
 coach_results(session_id, skills JSON, excerpts JSON, next_scenario, source)
-briefs       (pair_id, topics JSON, created_at)
+briefs       (not built: the brief is worked out on each request and never stored)
 audit        (id, pair_id, at, event, detail)                      -- ids and codes only
 tombstones   (token_hash, expired_at)                              -- no personal data, removed after 7 days
 stats        (day, pairs_created, pairs_expired, sessions, turns, fallbacks, tokens_in, tokens_out)
@@ -278,7 +278,7 @@ stats        (day, pairs_created, pairs_expired, sessions, turns, fallbacks, tok
 
 - **Storage:** the store uses Node's built-in `node:sqlite` behind a small `Store` interface. It works on the team's Node 22.16 and prints a harmless "experimental" warning.
 - **Scenarios:** `silences`, `short_answers`, `differing_opinions`, `boundaries`, `handling_no`. Scenes: `cafe`, `hawker`, `walk`. The UI's vibes map onto scenarios until it moves to the five (e.g. `shy` → `short_answers`).
-- **Coach skills:** questions asked, follow-up questions, talk balance, recovery from silence, boundary respect. They're computed from `metrics.ts` and `alignment.ts`, with one model call per session for the wording.
+- **Coach skills:** questions asked, follow-up questions, talk balance, recovery from silence, boundary respect (in the app: Curiosity, Listening, Balance, Recovery from silence, Comfort & respect). They're computed from `metrics.ts` and `alignment.ts`, with one model call per session for the wording. **Built 9 Dec:** the rules set every skill score and the overall; the live coach is given those scores and only explains them (`normaliseReport` keeps the rules' numbers whatever the model returns).
 
 ## 12. API
 
@@ -296,7 +296,7 @@ stats        (day, pairs_created, pairs_expired, sessions, turns, fallbacks, tok
 | `POST /api/sessions/:id/coach` | owner | *As built (9 Dec):* coach report from the server's own transcript, behind the consent check; ends the session if still open. `end` only ends it, and gives the session back if nothing was said. The transcript is not deleted yet (B1). |
 | `GET /api/samples` | anyone | *As built (9 Dec):* the invented sample people, for "fill with sample details" |
 | `GET /api/me/progress` | owner | Last 3 sessions' scores (the trend) |
-| `GET /api/pair/brief` | either | Mutual talking points |
+| `GET /api/pair/brief` | either | Mutual talking points (built 9 Dec as `/api/v2/pair/brief`): interests and enjoys both people marked as talking points that match, only while both have sharing on. Rules only, no AI, nothing stored. |
 | `GET /api/health` | anyone | Mode, provider, models, budget left |
 | `POST /api/_test/*` | test only | Clock and sweep (§7) |
 
@@ -331,11 +331,11 @@ Each step ends with its tests green and no API calls. **Current focus (8 Dec): p
 | B3 | Shadow model checker, eval harness and recordings; one live run of version 1 and version 2 | Results table and latency numbers; decide whether the model checker goes on the critical path |
 | *On hold* | *Real-profile gate: no real teammate or pilot profiles until A1–A7 and B1–B2 are green and deletion has run end to end on the pilot server* | *Resume when the team decides* |
 
-A1–A4 and B1 are the "never cut" core. If time runs short, cut in the brief's order: the trend chart, then the brief (reduced to a static list), then any live eval button.
+A1–A4 and B1 are the "never cut" core. B1 and B2 are built (9 Dec); if a demo needs trimming, hide in the brief's order: the practice comparison, then the talking points, then any live eval button.
 
 ## 14. Open items
 
-1. **Hosting.** The design assumes **one long-running Node process with persistent disk**: the sweep timer, the in-memory budget and SQLite. The current Vercel Functions deploy would need a shared database instead. Recommended: the demo laptop with a Cloudflare tunnel (HTTPS for the mic), with Vercel kept as the public demo-mode link. Decide before the pilot.
+1. **Hosting.** The design assumes **one long-running Node process with persistent disk**: the sweep timer and SQLite (which also holds the call budget since 9 Dec). The current Vercel Functions deploy would need a shared database instead. Recommended: the demo laptop with a Cloudflare tunnel (HTTPS for the mic), with Vercel kept as the public demo-mode link. Decide before the pilot.
 2. **Branch base. Resolved:** `live-date` was merged into `main` (PR #1, `2a85e66`), so `backend-v2` branches from `main`.
 3. **Persona framing** ("simulate Mei Lin" against "practice partner shaped by what they shared"). Held open. This design is neutral: it's one prompt template.
 4. **`requirements.md`** R2.4 and line 157 need the retention wording from §7.

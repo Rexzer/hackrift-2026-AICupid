@@ -7,9 +7,9 @@ Two people with a first date coming up each rehearse it **by voice** with an AI 
 ## What it does
 
 1. **Pair and invite.** One person creates a pair with the date's time and sends a one-time invite link. The phone keeps only its own login token.
-2. **Details and consent.** Each person writes short details about themselves: interests, topics they enjoy, topics they'd rather avoid on a first date, conversation style, work, values. Every detail is **private** unless its owner switches it on for the other person's practice. They then grant consent, decline (which looks the same as no reply), or withdraw at any time.
-3. **Voice practice.** Pick one of five scenarios (awkward silences, short answers, differing opinions, respecting boundaries, handling a "no") and a scene. The partner is built **only** from what the other person switched on, and is always labelled "Practice partner, not your date". Without consent you get a generic partner who knows nothing about them. A live tip appears when you touch a topic they'd rather avoid. Three sessions per person.
-4. **Coach report** after each session: the other person's stated preferences next to your own lines, plus talk balance, questions asked, and rewrites.
+2. **Details and consent.** Each person writes short details about themselves: interests, topics they enjoy, topics they'd rather avoid on a first date, conversation style, work, values. Every detail is **private** unless its owner switches it on for the other person's practice. They then grant consent, decline (which looks the same as no reply), or withdraw at any time. An interest can also be marked as a talking point: the ones both people marked that match show on both pair pages. Each person can correct the first name their date typed for them.
+3. **Voice practice.** Pick one of five scenarios (awkward silences, short answers, differing opinions, respecting boundaries, handling a "no") and a scene. The partner is built **only** from what the other person switched on, and is always labelled "Practice partner, not your date". Without consent you get a generic partner who knows nothing about them. A live tip appears when you touch a topic they'd rather avoid (not in "Respecting boundaries", where the report says how it went). Three sessions per person.
+4. **Coach report** after each session. It opens with how the practised moment went ("You took the no well"), quoting both lines. Then five skills (curiosity, listening, balance, recovery from silence, comfort and respect), the other person's stated preferences next to your own lines, rewrites, this practice next to your last two, and what to practise next. The rules set every score; the AI only words the advice. The first part shows while the rest is written.
 5. **Deletion.** A transcript is cleared once coached, or 30 minutes after its last line. The whole pair is deleted at `min(created + 72 h, date + 24 h)`.
 
 ## Guardrails (all on the server; details in `DESIGN.md` and `docs/open-items.md` §A8–A9)
@@ -18,7 +18,7 @@ Two people with a first date coming up each rehearse it **by voice** with an AI 
 - **What the AI sees:** only the details marked for practice, passed as data, never as instructions. Private details never leave the server.
 - **Reply checks:** a reply that invents a personal fact, mentions something not shared, runs too long or is unsafe is retried once, then replaced by a scripted line.
 - **Safety rules, no AI:** seven kinds of harmful line (sexual, role-play, harassment, threats, coercion, prompt injection, fishing for details) get a scripted reply and never reach the model. A threat the user makes stops the practice. Repeated abuse is warned, then stopped. Every reply and every piece of coaching is screened. Profile text is screened too, including NRIC, phone numbers, emails and addresses.
-- **Measured:** `npm test` (84 tests, no API calls) and `npm run eval:safety` (writes `docs/safety-eval.md`, including its known gaps).
+- **Measured:** `npm test` (157 tests, no API calls) and `npm run eval:safety` (writes `docs/safety-eval.md`, including its known gaps).
 
 ## Run it
 
@@ -30,19 +30,21 @@ npm run build && npm start    # app and API on http://localhost:8787
 
 On Windows use Command Prompt (`copy .env.example .env`), or `npm.cmd` in PowerShell. Use **Chrome** and allow the microphone: practice is voice-only.
 
-- **Live AI:** set `ANTHROPIC_API_KEY` **and** `AI_MODE=live`. A key alone never turns it on. A Gemini key stops the server from starting (Gemini is not used). `AI_MAX_CALLS` caps model calls per server process (default 300).
+- **Live AI:** set `ANTHROPIC_API_KEY` **and** `AI_MODE=live`. A key alone never turns it on. A Gemini key stops the server from starting (Gemini is not used). `AI_MAX_CALLS` caps model calls per Singapore day (default 300), and `AI_MAX_CALLS_PER_PAIR` per pair (default 150); both are kept in the database, so a restart doesn't reset them. Past a cap, replies turn scripted.
+- **Before sharing a public live link:** set `PAIR_CREATE_KEY` in `.env`. Creating a pair then needs that key (the app asks once and remembers it); joining by invite doesn't.
 - **Two phones:** the mic needs HTTPS. Run `cloudflared tunnel --url http://localhost:8787` and open the `https://…trycloudflare.com` address on both phones.
 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Web + API with hot reload (web on :5173) |
 | `npm run build && npm start` | Production build served on :8787 |
-| `npm test` | 84 tests. Fakes only, no API calls |
+| `npm test` | 157 tests. Fakes only, no API calls |
 | `npm run typecheck` | TypeScript check |
 | `npm run eval:safety` | Safety-rule eval, no AI. Rewrites `docs/safety-eval.md` |
-| `npm run seed:demo` | Makes a demo pair on a running server and prints the tokens for the curl proof |
+| `npm run seed:demo` | Makes a demo pair on a running server and prints the tokens for the curl proof. Sends `PAIR_CREATE_KEY` from `.env` if the server needs one |
 | `npm run db:inspect` | Deletion proof: rows per table for each pair, counts only. `-- <pairId> --sweep-at +73h --find "<a detail>"` runs the expiry sweep as if 73 h had passed, then searches the raw database file for that detail |
 | `npm run stats` | Cost per session in US$ and S$, from anonymous token counters |
+| `npm run evidence` | Generic vs personalised practice for the evidence round (J1): rules-set scores, numbers only. `-- --since 2026-12-09T10:00` limits it to one round. Run it before the pairs expire |
 | `npm run deploy` | Vercel: the app shell only (demo mode, no key) |
 
 ### Demo proofs
@@ -50,7 +52,7 @@ On Windows use Command Prompt (`copy .env.example .env`), or `npm.cmd` in PowerS
 ```bash
 npm start                                   # terminal 1
 npm run seed:demo                           # copy the export line it prints
-bash scripts/demo/consent-proof.sh          # 401 without a token; B withdraws; A's next line gets 403
+bash scripts/demo/consent-proof.sh          # 401 without a token; the live tip fires; B withdraws; A's next line gets 403
 npm run db:inspect -- <pairId> --sweep-at +73h --find "<one of the details>"   # rows gone, value gone from the file
 ```
 
@@ -79,7 +81,7 @@ npm run db:inspect -- <pairId> --sweep-at +73h --find "<one of the details>"   #
 - `docs/open-items.md`: **status and next steps**, per phase
 - `docs/data-map.md`: data, purpose, processors and retention
 - `docs/safety-eval.md`: what the safety rules catch and miss
-- Older v1 docs (`docs/design.md`, `docs/requirements.md`, `docs/hackrift-2026-warm-up-team-handover.md`, `.kiro/specs/`) describe the earlier FirstDate-style app. Where they disagree with `DESIGN.md`, `DESIGN.md` wins.
+- Older v1 docs (`docs/design.md`, `docs/requirements.md`, `docs/hackrift-2026-aicupid-team-handover.md`, `.kiro/specs/`) describe the earlier FirstDate-style app. Where they disagree with `DESIGN.md`, `DESIGN.md` wins.
 
 **On hold (team decision, 8 Dec):** date-spot recommendations and the map, the mutual brief, and avatars to replace the stand-in faces. The data.gov.sg spot data in `data/` is from that work: hawker centres (NEA) and heritage sites (NHB) under the [Singapore Open Data Licence](https://data.gov.sg/open-data-licence).
 

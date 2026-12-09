@@ -1,12 +1,16 @@
 // After the date: the coach report [R7, R10.1].
-import type { Alignment, CoachReport as Report, PreferenceCheck, Profile, Turn } from "../../../shared/types";
+import type { Alignment, CoachReport as Report, PracticeSummary, PreferenceCheck, Profile, Progress, ScenarioCheck, Turn } from "../../../shared/types";
+import { SCENARIO_LABELS, type ScenarioId } from "../../../shared/v2/types";
 
 interface Props {
   profile: Profile;
   report: Report | null;
+  /** While the report is written: the rules-only scenario check, if it has arrived (bug #2). */
+  early?: ScenarioCheck | null;
   error: string | null;
   turns: Turn[];
-  onAgain: () => void;
+  /** `scenario`: the one the report suggests practising next, if the person picks it. */
+  onAgain: (scenario?: ScenarioId) => void;
   /** Absent: no brief link (the brief is on hold in the v2 flow). */
   onBrief?: () => void;
   onMatches: () => void;
@@ -100,6 +104,91 @@ function MatchAlignment({ a }: { a: Alignment }) {
   );
 }
 
+const VERDICT: Record<ScenarioCheck["verdict"], { label: string; cls: string }> = {
+  well: { label: "Handled well", cls: "bg-mint/15 text-mint" },
+  mixed: { label: "Partly", cls: "bg-lilac/15 text-lilac" },
+  work_on: { label: "Work on this", cls: "bg-alert/15 text-alert" },
+  not_reached: { label: "Didn't come up", cls: "bg-fill text-muted" },
+};
+
+/** J9: the moment the practice was about, judged line by line (rules only). */
+function ScenarioMoments({ c, partner }: { c: ScenarioCheck; partner: string }) {
+  const v = VERDICT[c.verdict];
+  return (
+    <section className="ag-up ag-d1 rounded-[24px] bg-card p-[18px] md:p-6" aria-label={`What you practised: ${c.label}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-[13px] font-semibold text-muted">What you practised · {c.label}</h2>
+        <span className={`rounded-full px-2.5 py-1 text-[12px] font-semibold ${v.cls}`}>{v.label}</span>
+      </div>
+      {c.verdict === "not_reached" && <p className="mt-2 text-[16px] font-semibold">{c.headline}</p>}
+      {c.moments.length > 0 && (
+        <ul className="mt-3 space-y-3">
+          {c.moments.map((m, i) => (
+            <li key={i} className="space-y-1.5 rounded-[18px] bg-fill/60 p-3.5">
+              <p className="text-[14px] text-muted">
+                <span className="font-semibold">{partner}:</span> “{m.theySaid}”
+              </p>
+              <p className="text-[16px] font-semibold">
+                <span className="font-semibold text-muted">You:</span> “{m.youSaid}”
+              </p>
+              <p className={`text-[14px] ${m.ok ? "text-mint" : "text-alert"}`}>
+                {m.ok ? "✓ " : "✗ "}
+                {m.note}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-3 text-[15px] leading-[1.45]">
+        <b className="font-semibold text-mint">Next time:</b> {c.tip}
+      </p>
+    </section>
+  );
+}
+
+const scenarioLabel = (s: string) => SCENARIO_LABELS[s as ScenarioId] ?? s;
+const perTurn = (p: PracticeSummary) => (p.userTurns ? `${p.questions} in ${p.userTurns}` : "none");
+
+/** B2: this practice next to the earlier ones (numbers only), and what to practise next. */
+function PracticeProgress({ p }: { p: Progress }) {
+  if (!p.earlier.length && !p.next) return null;
+  const rows = [...p.earlier.map((e, i) => ({ e, name: `Practice ${i + 1}` })), { e: p.now, name: "This one" }];
+  const last = p.earlier.at(-1);
+  const delta = last ? p.now.overall - last.overall : 0;
+  return (
+    <section className="ag-up ag-d2 rounded-[24px] bg-card p-[18px] md:p-6">
+      <h2 className="text-[13px] font-semibold text-muted">Your practices</h2>
+      {p.earlier.length > 0 && (
+        <>
+          <ul className="mt-3 space-y-2">
+            {rows.map(({ e, name }) => (
+              <li key={name} className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0">
+                  <span className={`block text-[15px] ${name === "This one" ? "font-semibold" : "text-muted"}`}>
+                    {name} · {scenarioLabel(e.scenario)}
+                  </span>
+                  <span className="block text-[13px] text-muted">
+                    Questions {perTurn(e)} · follow-ups {e.followUps}
+                  </span>
+                </span>
+                <span className={`shrink-0 text-[15px] font-semibold ${name === "This one" ? "text-fg" : "text-muted"}`}>{e.overall}/10</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-[15px]">
+            {delta > 0 ? `Up ${delta} on last time.` : delta < 0 ? `Down ${-delta} on last time: a different scenario can score differently.` : "The same score as last time."}
+          </p>
+        </>
+      )}
+      {p.next && (
+        <p className="mt-3 text-[15px] leading-[1.45]">
+          <b className="font-semibold text-lilac">Practise next:</b> {p.next.label}. {p.next.why}
+        </p>
+      )}
+    </section>
+  );
+}
+
 function Stat({ label, value, note, good }: { label: string; value: string; note: string; good?: boolean }) {
   return (
     <div className="rounded-[24px] bg-card p-[18px]">
@@ -112,7 +201,7 @@ function Stat({ label, value, note, good }: { label: string; value: string; note
   );
 }
 
-export default function CoachReport({ profile, report: r, error, turns, onAgain, onBrief, onMatches, backLabel = "Back to match" }: Props) {
+export default function CoachReport({ profile, report: r, early, error, turns, onAgain, onBrief, onMatches, backLabel = "Back to match" }: Props) {
   if (error) {
     return (
       <div className="mx-auto max-w-md px-4 py-16 text-center">
@@ -120,6 +209,27 @@ export default function CoachReport({ profile, report: r, error, turns, onAgain,
         <button onClick={onMatches} className="ag-btn mt-6 w-full">
           {backLabel}
         </button>
+      </div>
+    );
+  }
+  if (!r && early) {
+    // The scenario check is ready (rules, at once); the rest is still being written.
+    return (
+      <div className="relative mx-auto max-w-3xl space-y-3 px-4 py-10 md:py-14">
+        <div className="ag-glow -right-20 -top-36" aria-hidden />
+        <header className="ag-up relative px-3 pb-3 text-center">
+          <div className="ag-eyebrow">Session recap · practice with {profile.practicePass ? profile.firstName : "a generic partner"}</div>
+          <h1 className="ag-headline mt-3 text-[28px] md:text-[34px]">{early.verdict === "not_reached" ? "Your coach is reviewing the chat…" : early.headline}</h1>
+          <p className="mt-2 flex items-center justify-center gap-2 text-[15px] text-muted" role="status">
+            <span className="tracking-widest text-lilac" aria-hidden>
+              <span className="thinking-dot">•</span>
+              <span className="thinking-dot">•</span>
+              <span className="thinking-dot">•</span>
+            </span>
+            Your coach is writing the rest of the report.
+          </p>
+        </header>
+        <ScenarioMoments c={early} partner={profile.practicePass ? profile.firstName : "Partner"} />
       </div>
     );
   }
@@ -142,6 +252,9 @@ export default function CoachReport({ profile, report: r, error, turns, onAgain,
   const share = Math.round(m.talkShare * 100);
   const partner = profile.practicePass ? profile.firstName : "Partner";
   const [tryNext, ...moreTips] = r.tips;
+  // J9: when the scenario's moment came up, how it went is the headline; the coach's own line goes under it.
+  const check = r.scenarioCheck;
+  const leadsWithCheck = !!check && check.verdict !== "not_reached";
 
   return (
     <div className="relative mx-auto max-w-3xl space-y-3 px-4 py-10 md:py-14">
@@ -152,11 +265,16 @@ export default function CoachReport({ profile, report: r, error, turns, onAgain,
           <span className="ag-gradient">{r.overall}</span>
           <span className="text-[24px] font-semibold tracking-[-0.02em] text-muted">/10</span>
         </div>
-        <h1 className="mx-auto mt-2 max-w-xl text-[26px] font-bold leading-[1.12] tracking-[-0.03em] md:text-[32px]">{r.headline}</h1>
+        <h1 className="mx-auto mt-2 max-w-xl text-[26px] font-bold leading-[1.12] tracking-[-0.03em] md:text-[32px]">{leadsWithCheck ? check.headline : r.headline}</h1>
+        {leadsWithCheck && <p className="mx-auto mt-1.5 max-w-xl text-[16px] text-muted">{r.headline}</p>}
         <div className="mt-2 text-[13px] text-muted">
           {r.source === "live" ? "Coached by AI + measured stats" : "Rule-based coach (demo mode)"}
         </div>
       </header>
+
+      {check && <ScenarioMoments c={check} partner={partner} />}
+
+      {r.progress && <PracticeProgress p={r.progress} />}
 
       {r.alignment ? (
         <MatchAlignment a={r.alignment} />
@@ -301,8 +419,8 @@ export default function CoachReport({ profile, report: r, error, turns, onAgain,
       </details>
 
       <div className="mx-auto flex max-w-md flex-col items-center gap-3.5 pb-6 pt-5">
-        <button onClick={onAgain} className="ag-btn w-full">
-          Practise again
+        <button onClick={() => onAgain(r.progress?.next?.scenario as ScenarioId | undefined)} className="ag-btn w-full">
+          {r.progress?.next ? `Practise next: ${r.progress.next.label}` : "Practise again"}
         </button>
         {onBrief && (
           <button onClick={onBrief} className="ag-link ag-more text-[16px]">

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { FieldInput, FieldKind } from "../../../../shared/v2/types";
 import { FIELD_KINDS, FIELD_KIND_LABELS } from "../../../../shared/v2/types";
+import { BRIEF_KINDS } from "../../../../shared/v2/brief";
 import type { SamplePerson } from "../../../../shared/v2/samples";
 import { ApiError } from "../../../../shared/v2/client";
 import { api, errorText } from "../../v2";
@@ -25,8 +26,20 @@ export default function MyDetails({ partnerName, onDone }: Props) {
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Your own first name: the creator typed the other person's, so each person can correct theirs. */
+  const [me, setMe] = useState<{ role: "A" | "B"; name: string } | null>(null);
+  const [name, setName] = useState("");
+  const [nameBusy, setNameBusy] = useState(false);
+  const [nameNote, setNameNote] = useState<string | null>(null);
 
   useEffect(() => {
+    api
+      .me()
+      .then((r) => {
+        setMe({ role: r.participant.role, name: r.participant.displayName });
+        setName(r.participant.displayName);
+      })
+      .catch(() => setMe(null));
     api
       .fields()
       .then((r) => setRows(r.fields.map(toRow)))
@@ -65,7 +78,8 @@ export default function MyDetails({ partnerName, onDone }: Props) {
     try {
       const fields = rows
         .filter((r) => r.value.trim())
-        .map(({ kind, value, partnerPractice, mutualBrief }) => ({ kind, value: value.trim().slice(0, 200), partnerPractice, mutualBrief }));
+        // A talking point can only be an interest or something they enjoy talking about.
+        .map(({ kind, value, partnerPractice, mutualBrief }) => ({ kind, value: value.trim().slice(0, 200), partnerPractice, mutualBrief: mutualBrief && BRIEF_KINDS.includes(kind) }));
       try {
         await api.setFields(fields);
       } catch (err) {
@@ -89,6 +103,24 @@ export default function MyDetails({ partnerName, onDone }: Props) {
     }
   };
 
+  const saveName = async () => {
+    const next = name.trim();
+    if (!me || !next || next === me.name) return;
+    setNameBusy(true);
+    setNameNote(null);
+    try {
+      const r = await api.setName(next);
+      setMe({ ...me, name: r.displayName });
+      setName(r.displayName);
+      setNameNote(`Saved. ${partnerName} sees "${r.displayName}" from now on.`);
+    } catch (err) {
+      const bad = err instanceof ApiError && (err.body.error === "unsafe_detail" || err.body.error === "bad_request");
+      setNameNote(bad ? "Use a first name only: letters, spaces, hyphens and apostrophes." : errorText(err));
+    } finally {
+      setNameBusy(false);
+    }
+  };
+
   const shared = rows?.filter((r) => r.partnerPractice && r.value.trim()).length ?? 0;
 
   return (
@@ -104,7 +136,45 @@ export default function MyDetails({ partnerName, onDone }: Props) {
           Switch a detail on to let {partnerName}'s practice partner use it. Everything switched off stays private: it never leaves the server.
           Details switched on are sent to Anthropic's Claude AI (a US company) to shape the practice replies.
         </p>
+        <p className="mt-2 text-[15px] leading-[1.4] text-muted">
+          An interest can also be a talking point. When you and {partnerName} both mark matching ones, they show on both your pair pages. No AI is
+          involved, and nothing that doesn't match is shown.
+        </p>
       </header>
+
+      {me && (
+        <section className="ag-up ag-d1 relative space-y-2 rounded-[24px] bg-card p-4">
+          <label className="block space-y-1.5">
+            <span className="text-[13px] font-semibold text-muted">Your first name</span>
+            <span className="flex gap-2">
+              <input
+                className="h-11 min-w-0 flex-1 rounded-[14px] border border-field bg-transparent px-4 text-[16px] text-fg focus:border-lilac focus:outline-none"
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setNameNote(null);
+                }}
+                maxLength={40}
+                autoComplete="given-name"
+              />
+              <button
+                type="button"
+                onClick={() => void saveName()}
+                disabled={nameBusy || !name.trim() || name.trim() === me.name}
+                className="h-11 shrink-0 rounded-full bg-fill px-4 text-[15px] font-semibold hover:bg-hairline disabled:opacity-50"
+              >
+                {nameBusy ? "Saving…" : "Save name"}
+              </button>
+            </span>
+          </label>
+          <p className="text-[13px] text-muted" role="status">
+            {nameNote ??
+              (me.role === "B"
+                ? `${partnerName} typed this when they made the pair. Correct it if it's not what you go by.`
+                : `This is the name ${partnerName} sees.`)}
+          </p>
+        </section>
+      )}
 
       {samples.length > 0 && (
         <label className="ag-up ag-d1 relative flex items-center justify-between gap-3 rounded-[24px] bg-lilac/12 px-4 py-3">
@@ -172,6 +242,21 @@ export default function MyDetails({ partnerName, onDone }: Props) {
                   aria-label={`Let ${partnerName}'s practice partner use: ${FIELD_KIND_LABELS[r.kind]}${r.value.trim() ? `, ${r.value.trim()}` : ""}`}
                 />
               </label>
+              {BRIEF_KINDS.includes(r.kind) && (
+                <label className="flex items-center justify-between gap-3 text-[14px]">
+                  <span className={r.mutualBrief ? "text-lilac" : "text-muted"}>
+                    {r.mutualBrief ? `Talking point, if ${partnerName} marks a matching one` : "Not a talking point"}
+                  </span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    className="ag-switch"
+                    checked={r.mutualBrief}
+                    onChange={(e) => update(r.key, { mutualBrief: e.target.checked })}
+                    aria-label={`Talking point for both of you: ${FIELD_KIND_LABELS[r.kind]}${r.value.trim() ? `, ${r.value.trim()}` : ""}`}
+                  />
+                </label>
+              )}
             </li>
           ))}
           {rows.length < MAX_ROWS && (

@@ -60,6 +60,7 @@ function report(title: string) {
   }
   const unlinked = count("SELECT COUNT(*) AS n FROM audit WHERE pair_id IS NULL");
   console.log(`  audit lines naming no pair: ${unlinked}`);
+  console.log(`  tombstones (hashes of closed pairs' logins, kept 7 days): ${count("SELECT COUNT(*) AS n FROM tombstones")}`);
 }
 
 if (sweepAt) {

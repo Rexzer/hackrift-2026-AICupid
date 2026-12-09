@@ -462,7 +462,8 @@ test("retention: the sweep deletes an expired pair and everything in it", async 
     assert.equal(h.store.countsForPair(pairId).audit, 0);
     const left = h.store.db.prepare("SELECT pair_id, detail FROM audit WHERE event = 'pairs_deleted'").all() as { pair_id: string | null; detail: string }[];
     assert.deepEqual(left.map((r) => [r.pair_id, JSON.parse(r.detail).n]), [[null, 1]]);
-    assert.equal((await h.call("GET", "/me", A)).status, 401);
+    // B1 tombstone: the deleted pair's token says "closed" (410) for 7 days, not "unknown" (tests/v2/tombstones.test.ts).
+    assert.equal((await h.call("GET", "/me", A)).status, 410);
   } finally {
     await h.close();
   }

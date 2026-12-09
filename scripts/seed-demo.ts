@@ -3,6 +3,8 @@
 //   npm run seed:demo                       (server on http://localhost:8787)
 //   npm run seed:demo -- http://host:port
 // Tokens are also written to data/private/demo-tokens.json (git-ignored) for the curl demo scripts.
+// If the server needs a pair key (PAIR_CREATE_KEY, J5), the same key is read from .env or the environment.
+import "dotenv/config";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,7 +21,14 @@ const match = read("data/sample-profiles/mei-lin.json");
 
 const a = new AICupidClient(BASE);
 const b = new AICupidClient(BASE);
-const pair = await a.createPair({ scheduledAt: Date.now() + 2 * 24 * 3_600_000, displayName: me.firstName, partnerName: match.firstName, adult: true });
+const pairKey = process.env.PAIR_CREATE_KEY?.trim() || undefined;
+const pair = await a
+  .createPair({ scheduledAt: Date.now() + 2 * 24 * 3_600_000, displayName: me.firstName, partnerName: match.firstName, adult: true }, pairKey)
+  .catch((err: { body?: { error?: string } }) => {
+    if (err.body?.error === "pair_key_required")
+      throw new Error("The server needs a pair key: set PAIR_CREATE_KEY in .env (the same value as the server's), then run this again.");
+    throw err;
+  });
 await b.claimInvite(pair.invite, true);
 await a.setFields(toFields(me));
 await b.setFields(toFields(match));

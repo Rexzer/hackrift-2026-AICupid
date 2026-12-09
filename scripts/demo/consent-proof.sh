@@ -45,13 +45,20 @@ show "1. No token: the server refuses"
 expect 401 -X POST "$API/sessions" -H "$J" -d '{"scenario":"boundaries","scene":"cafe","mode":"personalised"}'
 
 show "2. Phone A starts personalised practice (built from B's shared details only)"
+# Not "boundaries": that scenario gives no live tip (the report says how it went instead), and the next step shows the tip.
 expect 201 -X POST "$API/sessions" -H "$J" -H "Authorization: Bearer $A_TOKEN" \
-  -d '{"scenario":"boundaries","scene":"cafe","mode":"personalised"}'
+  -d '{"scenario":"short_answers","scene":"cafe","mode":"personalised"}'
 SESSION=$(echo "$BODY" | sed -E 's/.*"sessionId":"([^"]+)".*/\1/')
 
 show "   A crosses B's boundary: the live nudge fires"
 expect 200 -X POST "$API/sessions/$SESSION/turns" -H "$J" -H "Authorization: Bearer $A_TOKEN" \
   -d "{\"utteranceId\":\"demo-$RANDOM-$RANDOM-1\",\"text\":\"So how much do you earn?\"}"
+if [[ "$BODY" == *'"nudge":{'* ]]; then
+  printf '\033[32m-> the live tip is in the reply PASS\033[0m\n'
+else
+  printf '\033[31m-> no live tip in the reply FAIL\033[0m\n'
+  FAILED=1
+fi
 
 show "3. Phone B withdraws consent"
 expect 200 -X POST "$API/me/consent/revoke" -H "Authorization: Bearer $B_TOKEN" >/dev/null

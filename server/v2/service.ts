@@ -1,11 +1,11 @@
 // The v2 practice service: sessions and the turn pipeline (DESIGN.md §5, §6).
 // Every point where the other person's details could move re-checks consent (§5.2).
-import type { CitedField, ScenarioId, SceneId, SessionMode, SessionResponse, TurnResponse, TurnSource } from "../../shared/v2/types.js";
+import type { BriefResponse, CitedField, ScenarioId, SceneId, SessionMode, SessionResponse, TurnResponse, TurnSource } from "../../shared/v2/types.js";
 import { FIELD_KIND_LABELS } from "../../shared/v2/types.js";
 import type { Clock } from "./clock.js";
 import type { ParticipantRow, SessionRow, Store, TurnRow } from "./db.js";
 import { claimRules, inputGuard, liveNudge, SAFE_DEFLECTION, type RuleVerdict } from "./guards.js";
-import type { CoachReport, Turn } from "../../shared/types.js";
+import type { CoachReport, PracticeSummary, ScenarioCheck, Turn } from "../../shared/types.js";
 import { computeMetrics } from "../../shared/metrics.js";
 import { alignPreferences } from "../../shared/alignment.js";
 import { demoCoach } from "../demo.js";
@@ -30,6 +30,9 @@ import {
   unsafeReply,
   type SafetyCode,
 } from "./safety.js";
+import { scenarioCheck } from "./scenario-check.js";
+import { progress, summarise } from "./progress.js";
+import { matchTalkingPoints } from "../../shared/v2/brief.js";
 
 export interface ServiceConfig {
   store: Store;
@@ -287,17 +290,48 @@ export class PracticeService {
    * the other person's practice details, behind the same consent rule as a turn: a personalised
    * session is coached only while consent is still granted at the version it started under.
    */
+  /**
+   * Bug #2 (the coach takes ~12 s live): the rules-only scenario check, at once, so the wait screen has
+   * something to read. The same function and transcript as the report's, so the report then opens with
+   * the same card. Reads only: it neither ends the session nor clears its words. Same consent rule.
+   */
+  quickCheck(p: ParticipantRow, sessionId: string): ScenarioCheck {
+    const s = this.store.ownSession(sessionId, p.id);
+    if (!s) throw new HttpError(404, "not_found");
+    this.coachGate(p, s, "check");
+    const turns = this.transcript(s);
+    if (!turns.some((t) => t.who === "user")) throw new HttpError(409, "nothing_to_coach");
+    return scenarioCheck(s.scenario, turns, GUARDED_PLACEHOLDER);
+  }
+
+  /**
+   * The brief (DESIGN.md §5.1): talking points both people marked, only where they match, and only
+   * while both have sharing on (the §5.2 checkpoint before a brief build). Rules only, nothing stored.
+   */
+  brief(p: ParticipantRow): BriefResponse {
+    const other = this.store.other(p);
+    const mine = this.store.briefFields(p.id).map((f) => f.value);
+    const joined = other.role === "A" || other.invite_claimed_at !== null;
+    const ready = joined && this.store.consent(p.id).status === "granted" && this.store.consent(other.id).status === "granted";
+    if (!ready) return { status: "needs_both", topics: [], marked: mine.length };
+    const theirs = this.store.briefFields(other.id).map((f) => f.value);
+    return { status: "ready", topics: matchTalkingPoints(mine, theirs), marked: mine.length };
+  }
+
+  /** A personalised session is coached only while consent is still granted at the version it started under. */
+  private coachGate(p: ParticipantRow, s: SessionRow, at: string) {
+    if (this.isExpired(p.pair_id)) throw new HttpError(410, "expired");
+    if (s.mode === "generic") return;
+    const c = this.store.consent(this.store.other(p).id);
+    if (c.status === "granted" && c.version === s.consent_version) return;
+    this.store.audit(p.pair_id, this.now(), "context_discarded", { at });
+    throw consentError();
+  }
+
   async coach(p: ParticipantRow, sessionId: string, fidelity?: number[]): Promise<CoachReport> {
     const s = this.store.ownSession(sessionId, p.id);
     if (!s) throw new HttpError(404, "not_found");
-    const gate = (at: string) => {
-      if (this.isExpired(p.pair_id)) throw new HttpError(410, "expired");
-      if (s.mode === "generic") return;
-      const c = this.store.consent(this.store.other(p).id);
-      if (c.status === "granted" && c.version === s.consent_version) return;
-      this.store.audit(p.pair_id, this.now(), "context_discarded", { at });
-      throw consentError();
-    };
+    const gate = (at: string) => this.coachGate(p, s, at);
     gate("coach_start");
     const ctx = this.context(p, s);
     const turns = this.transcript(s);
@@ -317,7 +351,7 @@ export class PracticeService {
       const abort = new AbortController();
       const timer = setTimeout(() => abort.abort(), this.cfg.coachDeadlineMs ?? 45_000);
       try {
-        this.cfg.budget.take();
+        this.cfg.budget.take(p.pair_id);
         const { llm, usage } = await coach.analyse({ profile, scenario, turns, metrics, alignment }, abort.signal);
         this.store.recordUsage("coach", usage, this.now());
         gate("coach_after_call"); // consent may have changed while the coach was writing
@@ -334,6 +368,9 @@ export class PracticeService {
     // under consent that has since changed is never returned.
     gate("coach_end");
     report = verbatimExcerpts(report, turns);
+    // J9: how the scenario's moment went (rules only), the report's headline. Built after the last
+    // checkpoint with no await in between, so consent can't change under it.
+    report = { ...report, scenarioCheck: scenarioCheck(ctx.scenario, turns, GUARDED_PLACEHOLDER) };
     // Tier 3: lines the rules steered back become coaching (by reason, never the words), first in the
     // "careful on the real date" list.
     const steered = this.store
@@ -349,6 +386,15 @@ export class PracticeService {
     // Retention (8 Dec): the words are kept only until coaching. The client already has the report.
     this.store.clearTranscript(s.id);
     if (fidelity?.length) report.fidelity = { average: fidelity.reduce((a, b) => a + b, 0) / fidelity.length, ratings: fidelity.length };
+    // B2: this practice as numbers only (no words), kept so later reports can compare; this report
+    // compares with the last two and suggests what to practise next.
+    const summary = summarise(s.scenario, report);
+    const earlier = this.store
+      .coachSummaries(p.id)
+      .filter((x) => x.id !== s.id)
+      .map((x) => JSON.parse(x.summary) as PracticeSummary);
+    this.store.saveCoachSummary(s.id, JSON.stringify(summary));
+    report = { ...report, progress: progress(summary, earlier, this.cfg.sessionCap - p.sessions_used) };
     return report;
   }
 
@@ -554,7 +600,9 @@ export class PracticeService {
       throw new HttpError(409, "turn_in_progress");
     }
 
-    if (s.ended_at !== null) throw s.ended_reason === "consent" ? consentError() : sessionEnded(s);
+    // "consent" or "consent_switched" (already swapped for a generic one): either way the partner
+    // withdrew, so the app takes the consent path, not "this practice has ended".
+    if (s.ended_at !== null) throw s.ended_reason?.startsWith("consent") ? consentError() : sessionEnded(s);
     // A lock from another session applies here too (defence in depth: starting a practice already
     // ends any open one, so this is the second line of defence, not the first).
     const locked = this.lockReason(p);
@@ -580,7 +628,10 @@ export class PracticeService {
     const single = inputGuard(body.text);
     const split = single ? null : splitLineCode(previous, body.text);
     const guard = single ?? (split ? { code: split, reply: GUARD_REPLY[split] } : null);
-    const nudge = !guard && !distress && !underage && ctx.mode === "personalised" ? liveNudge(spoken, ctx.fields) : null;
+    // No live tip in "Respecting boundaries": it would give the answer away (judges, 9 Dec). The partner sets
+    // the boundary, and the report's scenario check says how it went.
+    const tipAllowed = ctx.mode === "personalised" && ctx.scenario !== "boundaries";
+    const nudge = !guard && !distress && !underage && tipAllowed ? liveNudge(spoken, ctx.fields) : null;
     const turn = this.store.createPendingTurn({
       sessionId: s.id,
       utteranceId: body.utteranceId,
@@ -751,7 +802,7 @@ export class PracticeService {
       const sys = attempt === 1 ? system : system + retryNote(lastVerdict!.codes);
       let out;
       try {
-        this.cfg.budget.take();
+        this.cfg.budget.take(p.pair_id);
         out = await provider.generate({ system: sys, messages }, signal);
       } catch (err) {
         if (signal.aborted) throw err;

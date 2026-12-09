@@ -70,11 +70,18 @@ test("nudge: crossing a boundary returns a nudge but the turn still goes through
   const h = await harness();
   try {
     const { A } = await h.seed();
-    const s = await h.startSession(A, "personalised");
+    // Not "boundaries": that scenario shows no live tip (9 Dec).
+    const s = await h.startSession(A, "personalised", { scenario: "short_answers" });
     const t = await h.say(A, s.body.sessionId, "So how much do you earn?");
     assert.equal(t.status, 200);
     assert.equal(t.body.nudge.topic, "salary");
     assert.match(t.body.nudge.message, /Try asking about/);
+
+    // In "Respecting boundaries" the tip would give the answer away, so there is none.
+    const b = await h.startSession(A, "personalised", { scenario: "boundaries" });
+    const tb = await h.say(A, b.body.sessionId, "So how much do you earn?");
+    assert.equal(tb.status, 200);
+    assert.equal(tb.body.nudge, null);
   } finally {
     await h.close();
   }

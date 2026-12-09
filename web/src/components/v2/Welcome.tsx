@@ -10,6 +10,16 @@ interface Props {
   onReady: () => void;
 }
 
+/** The team's pair key, kept on this device after it worked once (J5: a public live link needs it). */
+const PAIR_KEY = "aicupid.pairKey";
+const storedPairKey = () => {
+  try {
+    return localStorage.getItem(PAIR_KEY) ?? "";
+  } catch {
+    return "";
+  }
+};
+
 /** Tomorrow at 19:30, as the value a datetime-local input wants. */
 function defaultDate(): string {
   const d = new Date(Date.now() + 24 * 3_600_000);
@@ -28,6 +38,9 @@ export default function Welcome({ invite, onReady }: Props) {
   const [code, setCode] = useState(invite ?? "");
   /** Each person confirms for themselves that they are 18 or over (the server requires it). */
   const [adult, setAdult] = useState(false);
+  /** Shown only when the server asks for the pair key (a 403), or one is already kept on this device. */
+  const [pairKey, setPairKey] = useState(storedPairKey);
+  const [askKey, setAskKey] = useState(() => storedPairKey() !== "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,11 +48,25 @@ export default function Welcome({ invite, onReady }: Props) {
     setBusy(true);
     setError(null);
     try {
-      const r = await api.createPair({ scheduledAt: new Date(when).getTime(), displayName: me.trim(), partnerName: them.trim(), adult: true });
+      const key = pairKey.trim();
+      const r = await api.createPair({ scheduledAt: new Date(when).getTime(), displayName: me.trim(), partnerName: them.trim(), adult: true }, key || undefined);
+      try {
+        if (key) localStorage.setItem(PAIR_KEY, key);
+      } catch {
+        // Private mode: the key is asked for again next time.
+      }
       saveLogin({ token: r.token, invite: r.invite });
       onReady();
     } catch (err) {
       const e = err as { body?: { error?: string; detail?: unknown } };
+      if (e.body?.error === "pair_key_required") {
+        setAskKey(true);
+        try {
+          localStorage.removeItem(PAIR_KEY); // a kept key that stopped working
+        } catch {
+          // nothing kept
+        }
+      }
       // Names reach the practice partner, so the server takes letters only.
       const badName = e.body?.error === "unsafe_detail" || (e.body?.error === "bad_request" && typeof e.body.detail !== "string");
       setError(badName ? "Use first names only: letters, spaces, hyphens and apostrophes." : errorText(err));
@@ -63,7 +90,7 @@ export default function Welcome({ invite, onReady }: Props) {
     }
   };
 
-  const canCreate = me.trim() && them.trim() && when && adult && !busy;
+  const canCreate = me.trim() && them.trim() && when && adult && (!askKey || pairKey.trim()) && !busy;
   const adultBox = (
     <label className="flex items-center justify-between gap-3 text-[15px] leading-[1.35]">
       <span>I'm 18 or older. AICupid is for adults only.</span>
@@ -149,6 +176,20 @@ export default function Welcome({ invite, onReady }: Props) {
             <input type="datetime-local" className={field} value={when} onChange={(e) => setWhen(e.target.value)} />
             <span className="block text-[13px] text-muted">The pair closes 24 hours after the date, or 72 hours from now if that's sooner.</span>
           </label>
+          {askKey && (
+            <label className="block space-y-1.5">
+              <span className="text-[13px] font-semibold text-muted">Pair key from your team</span>
+              <input
+                type="password"
+                className={field}
+                value={pairKey}
+                onChange={(e) => setPairKey(e.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <span className="block text-[13px] text-muted">This server only lets the team create pairs. Your date joins with the invite, no key needed.</span>
+            </label>
+          )}
           {adultBox}
           <button type="submit" disabled={!canCreate} className="ag-btn w-full">
             {busy ? "Creating…" : "Create our pair"}

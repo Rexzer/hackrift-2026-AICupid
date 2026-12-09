@@ -40,16 +40,43 @@ export interface LlmProvider {
 
 export class BudgetExceededError extends Error {}
 
-/** Caps live calls per process: past the cap the pipeline falls back to scripted replies. */
+/** Where a budget keeps its counts so they survive a restart (the Store). */
+export interface BudgetLedger {
+  aiCallsOn(day: string): number;
+  aiCallsForPair(pairId: string): number;
+  addAiCall(day: string, pairId: string | undefined): void;
+}
+
+/** A Singapore day (UTC+8), like the stats and `safety:report --since`. */
+export const sgDay = (now: number) => new Date(now + 8 * 3_600_000).toISOString().slice(0, 10);
+
+/**
+ * Caps live model calls: past a cap the pipeline falls back to scripted replies.
+ * - In memory (tests): `maxCalls` for the life of the process.
+ * - With a ledger (the server, J5): `maxCalls` per Singapore day, stored in the database so a restart
+ *   doesn't refill it, plus `perPair` calls over a pair's whole life, so one pair can't spend it all.
+ */
 export class Budget {
   used = 0;
-  constructor(readonly maxCalls: number) {}
-  take(): void {
-    if (this.used >= this.maxCalls) throw new BudgetExceededError("AI call budget used up");
-    this.used++;
+  constructor(
+    readonly maxCalls: number,
+    private readonly opts: { perPair?: number; ledger?: BudgetLedger; now?: () => number } = {},
+  ) {}
+  take(pairId?: string): void {
+    const { ledger, perPair, now = Date.now } = this.opts;
+    if (!ledger) {
+      if (this.used >= this.maxCalls) throw new BudgetExceededError("AI call budget used up");
+      this.used++;
+      return;
+    }
+    const day = sgDay(now());
+    if (ledger.aiCallsOn(day) >= this.maxCalls) throw new BudgetExceededError("AI call budget used up for today");
+    if (pairId && perPair !== undefined && ledger.aiCallsForPair(pairId) >= perPair) throw new BudgetExceededError("AI call cap reached for this pair");
+    ledger.addAiCall(day, pairId);
   }
   get left(): number {
-    return Math.max(0, this.maxCalls - this.used);
+    const { ledger, now = Date.now } = this.opts;
+    return Math.max(0, this.maxCalls - (ledger ? ledger.aiCallsOn(sgDay(now())) : this.used));
   }
 }
 

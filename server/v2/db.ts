@@ -4,7 +4,8 @@
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { ConsentStatus, FieldInput, FieldKind, SessionMode, ScenarioId, SceneId, TurnSource } from "../../shared/v2/types.js";
-import type { Usage } from "./providers.js";
+import type { BudgetLedger, Usage } from "./providers.js";
+import { BRIEF_KINDS } from "../../shared/v2/brief.js";
 
 const SCHEMA = `
 PRAGMA foreign_keys = ON;
@@ -87,8 +88,27 @@ CREATE TABLE IF NOT EXISTS stats (
   tokens_in INTEGER NOT NULL DEFAULT 0,
   tokens_out INTEGER NOT NULL DEFAULT 0
 );
+-- Live model calls per Singapore day, for the call budget (J5): stored so a restart doesn't refill it.
+CREATE TABLE IF NOT EXISTS ai_budget (
+  day TEXT PRIMARY KEY,
+  used INTEGER NOT NULL DEFAULT 0
+);
+-- Live model calls per pair, for the per-pair cap (J5). Goes with the pair.
+CREATE TABLE IF NOT EXISTS pair_ai_calls (
+  pair_id TEXT PRIMARY KEY REFERENCES pairs(id) ON DELETE CASCADE,
+  n INTEGER NOT NULL DEFAULT 0
+);
+-- B1 (DESIGN.md §7): hashes of a deleted pair's login tokens and unused invites, so for 7 days they get
+-- 410 "expired" rather than 401. A hash and a time: no ids, names or words.
+CREATE TABLE IF NOT EXISTS tombstones (
+  hash TEXT PRIMARY KEY,
+  expired_at INTEGER NOT NULL
+);
 
 `;
+
+/** How long a deleted pair's tokens answer 410 before they are simply unknown (401). */
+export const TOMBSTONE_MS = 7 * 24 * 3_600_000;
 
 /** Anonymous per-day counters: no ids, no text. Partner model calls, then the coach's. */
 export const STAT_COLS = [
@@ -189,7 +209,7 @@ export interface CommitInput {
 
 const PARTICIPANT_COLS = "id, pair_id, role, display_name, invite_claimed_at, sessions_used";
 
-export class Store {
+export class Store implements BudgetLedger {
   readonly db: DatabaseSync;
 
   constructor(path = ":memory:") {
@@ -209,6 +229,8 @@ export class Store {
     // Lock signals on the session row (9 Dec): turns can be deleted when the other person's consent
     // changes, so a lock must not live only in a turn's verdict.
     if (!cols.some((c) => c.name === "flags")) this.db.exec("ALTER TABLE sessions ADD COLUMN flags TEXT");
+    // B2 (9 Dec): numbers from the coach report (no words), so the next report can compare. Goes with the pair.
+    if (!cols.some((c) => c.name === "coach_summary")) this.db.exec("ALTER TABLE sessions ADD COLUMN coach_summary TEXT");
   }
 
   close() {
@@ -300,6 +322,11 @@ export class Store {
     return { participant: { ...row, invite_claimed_at: now }, token };
   }
 
+  /** A login token or invite of a pair the sweep deleted in the last 7 days. */
+  isTombstoned(secret: string): boolean {
+    return this.get<{ n: number }>("SELECT 1 AS n FROM tombstones WHERE hash = ?", hashSecret(secret)) !== undefined;
+  }
+
   participantByToken(token: string): ParticipantRow | undefined {
     return this.get<ParticipantRow>(`SELECT ${PARTICIPANT_COLS} FROM participants WHERE token_hash = ?`, hashSecret(token));
   }
@@ -341,6 +368,15 @@ export class Store {
   /** A participant's own fields, all scopes. Only ever returned to that participant. */
   ownFields(participantId: string): FieldRow[] {
     return this.all<FieldRow>("SELECT * FROM fields WHERE participant_id = ? ORDER BY pos", participantId);
+  }
+
+  /** Talking points (the brief): mutual_brief rows of the kinds a talking point can be, filtered in SQL. */
+  briefFields(participantId: string): FieldRow[] {
+    return this.all<FieldRow>(
+      `SELECT * FROM fields WHERE participant_id = ? AND mutual_brief = 1 AND kind IN (${BRIEF_KINDS.map(() => "?").join(",")}) ORDER BY pos`,
+      participantId,
+      ...BRIEF_KINDS,
+    );
   }
 
   /** The only way to read another person's details for practice: partner_practice rows, filtered in SQL. */
@@ -389,6 +425,15 @@ export class Store {
         old.length === fields.length &&
         old.every((o, i) => o.kind === fields[i].kind && o.value === fields[i].value && !!o.partner_practice === !!fields[i].partnerPractice && !!o.mutual_brief === !!fields[i].mutualBrief);
       if (same) return this.consent(participantId);
+      // Only talking points (mutual_brief) changed: they never feed practice, and the brief re-checks
+      // consent on every read, so save them in place with no bump and no purge of the other person's practice.
+      const onlyBrief =
+        old.length === fields.length &&
+        old.every((o, i) => o.kind === fields[i].kind && o.value === fields[i].value && !!o.partner_practice === !!fields[i].partnerPractice);
+      if (onlyBrief) {
+        old.forEach((o, i) => this.run("UPDATE fields SET mutual_brief = ? WHERE id = ?", fields[i].mutualBrief ? 1 : 0, o.id));
+        return this.consent(participantId);
+      }
       this.replaceFields(participantId, fields);
       return this.bumpAndPurge(participantId, null, now, "fields_changed");
     });
@@ -617,10 +662,21 @@ export class Store {
    * sessions, turns: ON DELETE CASCADE) and its audit lines. One line is left that names no pair.
    */
   sweepExpired(now: number): number {
+    this.run("DELETE FROM tombstones WHERE expired_at <= ?", now - TOMBSTONE_MS);
     const gone = this.all<{ id: string }>("SELECT id FROM pairs WHERE expires_at <= ?", now);
     if (!gone.length) return 0;
     this.tx(() => {
       for (const { id } of gone) {
+        // Kept: the hashes only, so the app can say the pair closed rather than "not signed in".
+        this.run(
+          `INSERT OR IGNORE INTO tombstones (hash, expired_at)
+             SELECT token_hash, ? FROM participants WHERE pair_id = ? AND token_hash IS NOT NULL
+             UNION SELECT invite_hash, ? FROM participants WHERE pair_id = ? AND invite_hash IS NOT NULL AND invite_claimed_at IS NULL`,
+          now,
+          id,
+          now,
+          id,
+        );
         this.run("DELETE FROM pairs WHERE id = ?", id);
         this.run("DELETE FROM audit WHERE pair_id = ?", id);
       }
@@ -698,6 +754,47 @@ export class Store {
         "SELECT COUNT(*) AS n FROM turns t JOIN sessions s ON s.id = t.session_id JOIN participants p ON p.id = s.participant_id WHERE p.pair_id = ?",
       ),
       audit: n("SELECT COUNT(*) AS n FROM audit WHERE pair_id = ?"),
+      ai_calls: n("SELECT COUNT(*) AS n FROM pair_ai_calls WHERE pair_id = ?"),
     };
+  }
+
+  /** A person correcting their own first name. */
+  setDisplayName(participantId: string, name: string) {
+    this.run("UPDATE participants SET display_name = ? WHERE id = ?", name, participantId);
+  }
+
+  // ---------- progress between practices (B2) ----------
+
+  /** Numbers only (a PracticeSummary as JSON): never words. */
+  saveCoachSummary(sessionId: string, summary: string) {
+    this.run("UPDATE sessions SET coach_summary = ? WHERE id = ?", summary, sessionId);
+  }
+
+  /** This person's coached practices in this pair, oldest first. */
+  coachSummaries(participantId: string): { id: string; summary: string }[] {
+    return this.all<{ id: string; summary: string }>(
+      "SELECT id, coach_summary AS summary FROM sessions WHERE participant_id = ? AND coach_summary IS NOT NULL ORDER BY started_at, rowid",
+      participantId,
+    );
+  }
+
+  // ---------- the call budget (J5) ----------
+
+  aiCallsOn(day: string): number {
+    return this.get<{ used: number }>("SELECT used FROM ai_budget WHERE day = ?", day)?.used ?? 0;
+  }
+
+  aiCallsForPair(pairId: string): number {
+    return this.get<{ n: number }>("SELECT n FROM pair_ai_calls WHERE pair_id = ?", pairId)?.n ?? 0;
+  }
+
+  /** One live call, counted for the day and (if it belongs to one that still exists) the pair. */
+  addAiCall(day: string, pairId: string | undefined) {
+    this.run("INSERT INTO ai_budget (day, used) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET used = used + 1", day);
+    if (pairId)
+      this.run(
+        "INSERT INTO pair_ai_calls (pair_id, n) SELECT id, 1 FROM pairs WHERE id = ? ON CONFLICT(pair_id) DO UPDATE SET n = n + 1",
+        pairId,
+      );
   }
 }

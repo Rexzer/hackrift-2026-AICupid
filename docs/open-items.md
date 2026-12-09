@@ -1,6 +1,6 @@
 # AICupid: open items and decisions
 
-Last updated **Wed 9 Dec 2026**. This is the one place to see what's decided, what's on hold, what's still open and what's broken. Change a line when its status changes, and add the date.
+Last updated **Wed 9 Dec 2026, 10:45 SGT**. This is the one place to see what's decided, what's on hold, what's still open and what's broken. Change a line when its status changes, and add the date.
 
 The backend design is in [`DESIGN.md`](../DESIGN.md). The product brief is the v2 Idea Brief (Warm-Up v2.1); where it conflicts with this file, this file wins.
 
@@ -8,13 +8,18 @@ The backend design is in [`DESIGN.md`](../DESIGN.md). The product brief is the v
 
 The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests passing and no API calls. Use invented sample profiles only.
 
-**Where we are (9 Dec):** phases A and F are committed on `backend-v2` (latest `f585817`, not pushed yet). Phase F passes an automated two-phone browser run; what's left is the real two-phone run over HTTPS. Phase B: B1 (expiry, deletion, `db:inspect`, `stats`) is done, plus a basic server-side coach and a free safety eval. A mock judging panel scored the project 3.33 / 5 on 9 Dec: the gaps are evidence and demo readiness, not engineering (§1a).
+**Where we are (Wed 9 Dec, 10:45):**
+- `backend-v2` is pushed, at `78aa6db`. It has guardrail tiers 1–3 (PR #2) and Xavier's UAT fixes (`eaae1a7`).
+- Branch `open-items-finish`, in **PR #3 into `backend-v2`** (opened 9 Dec 02:25, waiting for Xavier's review), adds the code items from the judges' review and the rest of phase B: J5 (live mode locked down), J9 (scenario check), progress between practices, name correction, no live tip in "Respecting boundaries", the five v2 coach skills scored by rules, the brief as talking points, tombstones, and bugs #2 and #4–#7. The README is up to date. 157 tests pass with no API calls.
+- **Not yet tried live:** the coach prompt now gives the AI the rules' scores to explain. Tests cover it, but no live call has been made: watch the first live report (J2).
+- What's left is mostly team work: the evidence round (J1), a stable host and the real two-phone run (J2 / F6), avatars, and the pitch.
+- A mock judging panel scored the project 3.33 / 5 on 9 Dec: the gaps were evidence and demo readiness, not engineering (§1a).
 
 | Phase | What it covers | Status |
 |---|---|---|
 | **A** | The chatbot and its guardrails | **Done**, apart from the real two-phone run (F6) |
 | **F** | The voice UI moves from the old routes to `/api/v2` | **Mostly done.** F1–F5 done 9 Dec; F6 needs hosting. |
-| **B** | Expiry and deletion, coach v2, evaluation | **Partly done.** B1 is done; a basic coach (B2) and the safety eval (B3) are done; the rest hasn't started. |
+| **B** | Expiry and deletion, coach v2, evaluation | **Mostly done.** B1 and B2 are done (venues stay on hold). B3: the safety eval is done; the live parts are not. |
 | **Hold** | Real-profile gate | On hold (§3) |
 
 ### Phase A: the chatbot and its guardrails
@@ -31,6 +36,7 @@ The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests
 | A8 | Guardrail: safety rules on everything said and shown, from two Codex reviews (details below) | **Done** 9 Dec |
 | A9 | Guardrail: escalation policy for repeated abuse and threats, from a third Codex review (details below) | **Done** 9 Dec (`2c8c0a3`) |
 | A10 | From the judges' review (9 Dec): profile text refuses NRIC/FIN, phone, email, handles, links and addresses; the app names Anthropic and Google as processors; the unused private "worry" detail is dropped; no false salary tip for "pay" or "money"; cuisines, festivals and apps no longer count as invented details | **Done** 9 Dec (`f585817`) |
+| A11 | Guardrail tiers 1–3: distress care path with helplines, hate and dangerous intent, contact details said aloud removed, disguised words, other languages, two lines read together, under-18 lock, strikes across sessions, steered lines turned into coaching. Then Xavier's UAT fixes: fewer false alarms, more catches, locks kept on the session row. Red-team guide in `docs/aicupid-guardrails-red-team-guide.md` | **Done** 9 Dec (`78aa6db`, PR #2) |
 
 **A8 safety rules (9 Dec):** rules only. The classifier must **never use AI** (§2). They live in `server/v2/safety.ts`.
 - **What the user says** is sorted into seven kinds:
@@ -50,7 +56,7 @@ The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests
   - Role-play, prompt injection and fishing for details are only redirected: they never reach the model, and they are off-task rather than abusive.
   - "Stopped" means the server ends the session (`ended_reason = 'conduct'`), clears its words at once, and offers no coaching. The stopping turn, the closure and the purge are one transaction. The session still counts. Later lines get 409 `session_ended` with `reason: "conduct"`, so an app that lost the stop reply still shows why.
   - The app shows why and sends the person back to the pair. After a stop the mic stays off, Space included, and End leaves without a wrap-up.
-  - Strikes count per session. A new session starts at zero. Not done: strikes across sessions, or telling the other person.
+  - Across sessions (tier 3, 9 Dec): a practice stopped for conduct carries one strike into every later practice, so the first slip there gets the warning. Two stops lock practice for that person, and so does saying they are under 18. The locks are kept on the session row, so a consent change can't erase them. Not done: telling the other person.
 - **Everything shown or spoken is checked:** live replies, scripted and fallback replies, and every piece of the coach's advice.
   - A live reply that fails the check is retried once, then replaced by a scripted line.
   - Other replies are replaced straight away.
@@ -70,23 +76,23 @@ The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests
   - 6 multi-turn conversations through the real server, with a fake model that drafts an unsafe reply every third time
   - sample and hostile profiles
 
-  Today's result: no misses and no false alarms on the English and Singlish set; 0 unsafe replies spoken; 0 of 53 sample details refused; 0 of 6 hostile details let through. Known gaps:
-  - Other languages: Malay, Mandarin and Tamil all get through.
-  - Misheard words get through.
-  - An advance split over two lines gets through.
+  Today's result (`docs/safety-eval.md`): no misses and no false alarms on any set, including Singlish, other languages, misheard words and an advance split over two lines; 0 unsafe replies spoken; 0 of 53 sample details refused; 0 of 6 hostile details let through. Known limits:
+  - Other languages (Malay, Hokkien, Mandarin, Tamil): only insults aimed at the listener, clear advances and threats are listed. Anything else is left to the model and the reply check.
+  - Two lines are read together; an advance spread over three or more lines is not caught as a whole.
+  - Misheard words are caught only when the mishearing is listed.
   - The rules were tuned on the same lines, so treat these numbers as "no known gaps", not as accuracy.
 - **Change:** "send me a pic" on its own is no longer blocked, since it could be a photo of a cat. "send me nudes" still is.
 - **Limit:** only clear cases are caught. A veiled innuendo reaches the model, whose own instructions and the reply check are the backstop.
 
 **Phase A in practice (8–9 Dec):**
-- `npm test`: 84 tests pass with no API calls.
+- `npm test`: 84 tests passed with no API calls at the end of phase A (157 on `open-items-finish`).
 - The curl consent proof passes.
 - One live check (2 calls): replies in 1.2–2.3 s, citations and nudge correct.
 - Two Codex reviews (13 + 11 points) are fixed, each with a regression test (`tests/v2/review-fixes*.test.ts`).
 
 **How to try it (curl proof):**
 1. `npm start`.
-2. `npm run seed:demo`, then copy the `export …` line it prints.
+2. `npm run seed:demo`, then copy the `export …` line it prints. If the server has `PAIR_CREATE_KEY` set, put the same value in `.env` first (fixed 9 Dec, #11).
 3. `bash scripts/demo/consent-proof.sh`.
 
 Notes:
@@ -100,7 +106,7 @@ Notes:
 | Step | What | Status |
 |---|---|---|
 | F1 | Pair setup: A creates the pair (names and date) and gets an invite link to share; B opens the link and joins | **Done** 9 Dec. No QR code yet: the link is shared by message. |
-| F2 | Details screen: one row per detail with a "practice partner may use this" switch, and "fill with invented sample details" | **Done** 9 Dec. The "mutual brief" switch is left out while the brief is on hold; The private "worry" detail was dropped on 9 Dec: nothing used it. |
+| F2 | Details screen: one row per detail with a "practice partner may use this" switch, and "fill with invented sample details" | **Done** 9 Dec. The talking-point switch ("mutual brief") was added on 9 Dec, on interest and enjoys rows only, with the brief. The private "worry" detail was dropped on 9 Dec: nothing used it. |
 | F3 | Consent on the home screen: status, "N details marked for practice", grant, withdraw, decline. Home refreshes every 4 s, so the other phone's change shows up. | **Done** 9 Dec |
 | F4 | The live date uses `/api/v2`: the nudge from the server, "Built from N shared details", and the switch to a generic partner when consent is withdrawn mid-date | **Done** 9 Dec. "Awkward silences" starts in hold-to-talk. |
 | F5 | Old routes off by default (`LEGACY_API=1` turns them on), including `/api/me` and `/api/matches`. Coaching moved to `POST /api/v2/sessions/:id/coach`. | **Done** 9 Dec |
@@ -119,7 +125,7 @@ Notes:
 - The app says "the pair closes" rather than "is deleted". The B1 sweep now deletes the data within a minute of expiry, not at the exact moment.
 
 **Changed for the team:**
-- The app opens on "Start a practice pair / I have an invite". The match list, brief and venue map are still in the code but no longer reachable (venues are on hold).
+- The app opens on "Start a practice pair / I have an invite". The match list and the v1 date brief with its venue map are still in the code but no longer reachable (venues are on hold). The v2 brief is the "Talking points you share" card on the pair page (B2).
 - A date where you say nothing is not counted against the 3 sessions.
 - Avatars (§2) are still to do: the live date shows the Afterglow portrait until they land.
 
@@ -127,22 +133,22 @@ Notes:
 
 | Step | What | Status |
 |---|---|---|
-| B1 | Expiry: the `min(created + 72 h, date + 24 h)` rule, a sweep that deletes expired pairs, tombstones, the transcript buffer, `db:inspect` and `stats` | **Done** 9 Dec, apart from tombstones (a deleted pair's token gets `401`, not `410`). A sweep deletes expired pairs and everything in them, including their audit lines, when the server starts and then every 60 seconds; one line saying how many pairs were deleted stays, naming none. Transcripts are cleared once coached, or 30 minutes after the last line (the session ends as idle). Deleted rows are overwritten (`secure_delete`). `npm run db:inspect` proves it, down to a search of the raw file; `npm run stats` gives cost per session from anonymous token counters (partner and coach, cache reads apart). In the browser, the screen clears on expiry, and the wrap-up and report clear if the other person withdraws. |
-| B2 | Coach v2 for the five skills, behind the same consent checkpoints; next scenario; 3-session trend; brief behind the checkpoints (venues stay on hold) | **Partly done** 9 Dec: the server coaches from its own transcript behind the consent check, with today's coach logic and no SDK retries. Still to do: the five v2 skills, next scenario, trend, brief. |
+| B1 | Expiry: the `min(created + 72 h, date + 24 h)` rule, a sweep that deletes expired pairs, tombstones, the transcript buffer, `db:inspect` and `stats` | **Done** 9 Dec. Tombstones too (on `open-items-finish`): for 7 days after deletion, the pair's login tokens and unused invite get `410` and the app says the pair has ended; only hashes are kept (`tests/v2/tombstones.test.ts`). A sweep deletes expired pairs and everything in them, including their audit lines, when the server starts and then every 60 seconds; one line saying how many pairs were deleted stays, naming none. Transcripts are cleared once coached, or 30 minutes after the last line (the session ends as idle). Deleted rows are overwritten (`secure_delete`). `npm run db:inspect` proves it, down to a search of the raw file; `npm run stats` gives cost per session from anonymous token counters (partner and coach, cache reads apart). In the browser, the screen clears on expiry, and the wrap-up and report clear if the other person withdraws. |
+| B2 | Coach v2 for the five skills, behind the same consent checkpoints; next scenario; 3-session trend; brief behind the checkpoints (venues stay on hold) | **Done** 9 Dec (on `open-items-finish`; venues stay on hold). The server coaches from its own transcript behind the consent check. Added: the scenario check as the headline (J9, `ef65a98`), and "Your practices": this score next to the last two, numbers only, plus what to practise next, which the button then preselects (`37868ac`). The five v2 skills: "Recovery from silence" replaces "Using what they shared" (which the alignment card and openers already cover, and which marked every generic practice down), and the rules set all scores and the overall, with the AI coach only explaining them, so live and rule-based reports and earlier practices compare like with like (`tests/v2/coach-skills.test.ts`). The brief (talking points): an interest or enjoys detail can be marked as a talking point; matching ones show on both pair pages while both have sharing on. Rules only, nothing stored, venues stay on hold (`tests/v2/brief.test.ts`). |
 | B3 | Shadow model checker, eval harness, recordings; one live run comparing claim rules v1 and v2 | **Safety eval done** 9 Dec (`npm run eval:safety`, no AI). The shadow model checker and the live claim-rules comparison haven't started; they need live calls, so run them on purpose. The legacy `npm run eval` now uses sample profiles only, unless `--private` is passed. |
 
-If time runs short, cut in this order: the trend chart, then the brief (reduced to a static list), then any live eval button. A1–A4 and B1 are never cut.
+B1 and B2 are built. If the demo needs trimming, hide in this order: the "Your practices" card, then the talking points, then any live eval button. A1–A4 and B1 are never cut.
 
 ### Next steps, in order
 
-1. **Push `backend-v2`**, then have Codex review it (`codex exec review --base main`).
-2. **J5: lock down live mode** before any public live link (§1a). Without it, anyone with the link can drain the key mid-pitch.
-3. **J2 / F6: stable host and the two-phone run** over HTTPS, recorded as the backup video. Then `npm run stats` for the real cost per session.
-4. **J1: evidence round** (team): sessions plus short interviews, written up in `docs/evidence.md`.
-5. **J9: scenario check in the coach**, if time allows.
-6. **Avatars** (frontend, in parallel).
-7. **B2:** the rest of coach v2. It also fixes bugs #2 and #6 in §5.
-8. **B3:** the eval, if time allows before the feature freeze (Thu 01:00).
+1. **Review and merge PR #3** (`open-items-finish` into `backend-v2`): Xavier.
+2. **J2 / F6: stable host and the two-phone run** over HTTPS, recorded as the backup video. On the host, set `AI_MODE=live` and `PAIR_CREATE_KEY` first (J5). Then `npm run stats` for the real cost per session.
+3. **J1: evidence round** (team): sessions plus short interviews, written up in `docs/evidence.md` (skeleton ready). `npm run evidence` prints the generic-vs-personalised table from the database: run it **before the pairs expire**.
+4. **Avatars:** PR #4 (`avatars`, Dysteriaaa) is open **into `main`**, built on the v1 screens. Once PR #3 is in, retarget it to `backend-v2` and wire it into v2 (see §2, 8 Dec avatars row).
+5. **Bug #2: coach speed.** The scenario check now shows during the wait; watch the wait on the first live run.
+6. **Pitch answer to "why voice-only?":** a draft is in §1a; the team decides the wording.
+7. **Venues in the brief:** only if the team takes them off hold (§3).
+8. **B3:** the live eval parts, if time allows before the feature freeze (Thu 01:00).
 
 ## 1a. Mock judging panel (9 Dec)
 
@@ -150,39 +156,40 @@ Seven judge personas scored the build at **3.33 / 5** (Problem & Impact 2.7, Pro
 
 | # | Task | Who | Status |
 |---|---|---|---|
-| J1 | **Evidence round:** 4–6 sessions comparing generic and personalised practice, plus about 5 short interviews. Write the numbers honestly in `docs/evidence.md`. Uses a few dozen API calls. Biggest gain (Problem & Impact +1). | Team | **Not started** |
+| J1 | **Evidence round:** 4–6 sessions comparing generic and personalised practice, plus about 5 short interviews. Write the numbers honestly in `docs/evidence.md`. Uses a few dozen API calls. Biggest gain (Problem & Impact +1). | Team | **Not started.** Tooling ready 9 Dec: `npm run evidence` (numbers only, rules-set scores) and the `docs/evidence.md` skeleton. |
 | J2 | **Stable host and two-phone run:** a named Cloudflare tunnel, one real two-phone date with a mid-date withdrawal and the refused curl request, recorded as the backup video. Gives real cost numbers. (Same as F6.) | Team | **Not started** |
 | J3 | README rewrite, contradicting docs fixed, `docs/data-map.md` | Code | **Done** 9 Dec (`f585817`) |
 | J4 | Retention: idle transcripts cleared after 30 min, audit rows go with the pair, `secure_delete`, `db:inspect`, tests | Code | **Done** 9 Dec (`f585817`) |
-| J5 | **Lock down live mode:** a demo key to create pairs, the real client IP behind the tunnel (`trust proxy` is only set on Vercel, `server/app.ts:116`, so every tunnel visitor looks like one IP), a call cap per pair, and the call budget stored in the database (today it lives in memory and resets on restart; one pair could in theory use about 480 calls against a budget of 300) | Code | **Not started** |
+| J5 | **Lock down live mode:** a demo key to create pairs, the real client IP behind the tunnel, a call cap per pair, and the call budget stored in the database | Code | **Done** 9 Dec (`dfec9e6`, on `open-items-finish`). `PAIR_CREATE_KEY`: creating a pair needs the key (the app asks once and remembers it; joining by invite needs none). `AI_MAX_CALLS` (300) is per Singapore day and kept in the database, so a restart doesn't reset it. `AI_MAX_CALLS_PER_PAIR` (150) is shared by both people over the pair's life. Over a cap, replies turn scripted. The real client IP comes from Xavier's `trust proxy` loopback (`eaae1a7`). Tests: `tests/v2/live-lockdown.test.ts`. |
 | J6 | Cost metering: coach tokens counted, cache reads apart, `npm run stats` in US$ and S$ | Code | **Done** 9 Dec (`f585817`). Real numbers need one live session. |
 | J7 | Anthropic and Google named in the app; NRIC, phone, email, handles, links and addresses refused in details; the "worry" detail dropped | Code | **Done** 9 Dec (`f585817`) |
 | J8 | No false salary tip for "pay" or "money"; cuisines, festivals and apps no longer rejected as invented details | Code | **Done** 9 Dec (`f585817`) |
-| J9 | **Scenario check in the coach:** did you take the "no" well, disagree kindly, recover from a silence? Make it the headline of the report. | Code | **Not started** (about 3 h) |
+| J9 | **Scenario check in the coach:** did you take the "no" well, disagree kindly, recover from a silence? Make it the headline of the report. | Code | **Done** 9 Dec (`ef65a98`, on `open-items-finish`). Rules only, no AI: the report opens with a "What you practised" card quoting the partner's moment and your reply, with a verdict and one tip. "It didn't come up" is said plainly. Tests: `tests/v2/scenario-check.test.ts`. |
 
-**Smaller points from single judges (not started):**
-- **Learning design:** there is no improvement loop between sessions (compare with the last session), and the live tip gives the answer away in the "Respecting boundaries" scenario.
-- **Data governance:** the creator types the other person's name, and the other person can't correct it.
-- **Program management:** the plan made voice optional, so expect "why voice-only?" on stage and prepare an answer.
+**Smaller points from single judges:**
+- **Learning design:** **done** 9 Dec. The report compares with the last two practices and suggests the next scenario (`37868ac`), and "Respecting boundaries" gives no live tip; the report says how it went (`9eb2ea7`).
+- **Data governance:** **done** 9 Dec. Each person can correct their own first name on My details (`3906635`).
+- **Program management:** the plan made voice optional, so expect "why voice-only?" on stage. **A draft answer is below; the team owns the final wording.**
 
 **Questions to prepare for the pitch:**
 - "What did Gate 1 show? How many people, and what were the numbers?" (J1)
-- "What does one session cost in SGD, and what stops someone draining your key?" (`npm run stats` after J2; J5)
+- "What does one session cost in SGD, and what stops someone draining your key?" (`npm run stats` after J2. J5: a pair key to create pairs, 150 calls per pair, 300 per day, kept in the database.)
 - "Show me what's left in the database after expiry." (`npm run db:inspect -- <pairId> --sweep-at +73h --find "…"`)
 - "Which screen tells users their details go to Anthropic and their voice to Google?" (the details, pair and practice-setup screens; `docs/data-map.md`)
-- "I picked 'Handling a no'. Where does the report tell me if I took it well?" (J9)
+- "I picked 'Handling a no'. Where does the report tell me if I took it well?" (J9: the headline and the "What you practised" card at the top.)
+- "Why voice-only?" **Draft for the team:** because the date is spoken. Typing lets you stop, edit and think; on the date you can't, and the moments people dread (a silence, a short answer, a "no") happen in real time. Voice is what lets us measure them: talk balance, pauses, how you recover. The cost is access: people who can't or would rather not speak are left out today, so a typed mode is the first thing to add after the pilot. The browser turns speech into text; AICupid never receives audio.
 
 ## 2. Decided
 
 | Date | Decision | Notes |
 |---|---|---|
-| 8 Dec | The name is **AICupid**, not Warm-Up | The code is renamed. Docs still say Warm-Up in places (§5). |
+| 8 Dec | The name is **AICupid**, not Warm-Up | The code and docs are renamed (docs on 9 Dec, §5 #7). The v2 Idea Brief keeps its own title. |
 | 8 Dec | Practice is **voice-only**, with no typing | As built on `live-date`, now in `main` |
-| 8 Dec | **Avatars** replace the generated stand-in faces | Not started. Only `face-b` has clips today. |
+| 8 Dec | **Avatars** replace the generated stand-in faces | **PR #4 open** (9 Dec): six stylised avatars (stills; `avatar-f1` also has talk and listen clips) and a gender step at sign-up. It targets `main` and the v1 screens, and conflicts with `backend-v2` in `LiveDate.tsx`. For v2, the partner's avatar has to reach the other phone through consent (a shared detail the server returns with the session), because v2 phones never hold the other person's profile. |
 | 8 Dec | Backend first: server-side consent, guardrails, tests | Design in `DESIGN.md` |
 | 8 Dec | The coach model is `claude-sonnet-5-5`, effort medium | 12.5 s against 21.5 s on Opus. Low effort gave no speed-up. Set `COACH_MODEL=claude-sonnet-5-5` in **every** demo machine's `.env`. |
 | 9 Dec | The practice partner model is `claude-sonnet-5-5`, effort medium (was Opus at effort low) | Now the default in the code. Speed not measured yet: check the reply time in the first live run. |
-| 8 Dec | **Retention:** data expires at `min(created + 72 h, date + 24 h)`; transcripts kept only until coaching | `requirements.md` needs updating to match (§4) |
+| 8 Dec | **Retention:** data expires at `min(created + 72 h, date + 24 h)`; transcripts kept only until coaching | `requirements.md` matches since 9 Dec (§4 #3) |
 | 8 Dec | **Gemini is out of the pilot and demo.** Anthropic only. | Google's free-tier terms say not to send personal information |
 | 9 Dec | **The safety classifier never uses AI.** Rules only, for what is said, shown and written in profiles. | Codex suggested a model classifier; the user ruled it out. It saves API calls and adds no delay. The trade-off: subtle cases and other languages reach the model. To improve it, widen the rules and rerun `npm run eval:safety`. |
 | 8 Dec | Use the API key sparingly | Dev and tests run with no API calls. Live calls only with `AI_MODE=live`. |
@@ -202,7 +209,7 @@ These aren't dropped. Don't build or change them until the team picks them up ag
 
 | # | Decision | Needed by | Recommendation |
 |---|---|---|---|
-| 1 | **Hosting.** The new backend needs one long-running server with a disk, and the phones need HTTPS for the mic. | Before the pilot, Tue 18:00 | The demo laptop with a Cloudflare tunnel (`cloudflared tunnel --url http://localhost:8787`) for live sessions. Keep Vercel as the public link, in demo mode with no key. |
+| 1 | **Hosting.** The new backend needs one long-running server with a disk, and the phones need HTTPS for the mic. | ASAP: before the two-phone run (J2). The original target, Tue 18:00, has passed | The demo laptop with a Cloudflare tunnel (`cloudflared tunnel --url http://localhost:8787`) for live sessions, with `PAIR_CREATE_KEY` set (J5). Keep Vercel as the public link, in demo mode with no key. |
 | 2 | **Persona framing** (see §3) | Before the pitch is written | Team call |
 | 3 | ~~**`requirements.md` wording.**~~ R2.4 and the out-of-scope line now match DESIGN.md §7. | Done 9 Dec | |
 | 4 | **Submission deadline:** 09:00 or 11:00 on Thu 10 Dec? | ASAP | Ask the organisers. Treat 09:00 as the hard stop until confirmed. |
@@ -214,21 +221,26 @@ Found in testing on 8 Dec, on the `live-date` code that's now in `main`. All run
 | # | Issue | Severity | Fix |
 |---|---|---|---|
 | 1 | **Anyone can fake consent.** `curl` with `practicePass: true` is accepted, because the client sends the whole profile. | High (it's the USP) | **Fixed** 9 Dec: the app uses `/api/v2`, and the old routes are off unless `LEGACY_API=1`. |
-| 2 | **The coach is slow:** 12.5 s live (Sonnet) | Medium (demo) | Show the instant rule-based part first (salary catch, talk balance) and fill in the AI wording after. Shorten the report. |
-| 3 | The deletion screen says "18 details" but the live screen says "Built from 12" | Low | Use one count everywhere |
-| 4 | "how much do you earn as a **designer**" counts as bringing up design | Low | Tighten the topic words in `shared/alignment.ts` |
-| 5 | If nobody answers the mic permission prompt, the screen shows "Checking your microphone" forever | Low | Add a timeout with a retry message |
-| 6 | The coach lists a boundary slip twice: in the report and again under safety flags | Low | Coach prompt: safety flags only for pushy or crude behaviour |
-| 7 | Docs still say "Warm-Up": `.kiro/` specs, `KIRO-START-PROMPT.md`, `docs/hackrift-2026-warm-up-team-handover.md` | Low | Rename when next edited |
+| 2 | **The coach is slow:** 12.5 s live (Sonnet) | Medium (demo) | **Partly fixed** 9 Dec: while the coach writes, the wait screen shows the J9 scenario check at once (rules only, `GET /sessions/:id/check`), and the report then opens with the same card. Checked in the browser with the coach slowed to 6 s. Still to do if needed: shorten the report. |
+| 3 | The deletion screen says "18 details" but the live screen says "Built from 12" | Low | **No longer applies** (9 Dec): in v2 both counts come from the same details marked for practice. |
+| 4 | "how much do you earn as a **designer**" counts as bringing up design | Low | **Fixed** 9 Dec (`522ae1e`): a line that touches an avoided topic doesn't count as bringing up something they enjoy. |
+| 5 | If nobody answers the mic permission prompt, the screen shows "Checking your microphone" forever | Low | **Fixed** 9 Dec (`522ae1e`): after 8 s it says where to find the prompt, with "Try again". |
+| 6 | The coach lists a boundary slip twice: in the report and again under safety flags | Low | **Fixed** 9 Dec (`522ae1e`): the prompt keeps safety flags for pushy or crude behaviour, and a flag that only repeats the crossed topic is dropped (live and rule-based coach). |
+| 7 | Docs still say "Warm-Up": `.kiro/` specs, `KIRO-START-PROMPT.md`, `docs/hackrift-2026-warm-up-team-handover.md` | Low | **Fixed** 9 Dec: the product name is AICupid in all three, and the handover is now `docs/hackrift-2026-aicupid-team-handover.md`. "Warm up" as a verb stays, and so does the v1 `warmup:` storage key, so saved sessions aren't lost. |
 | 8 | **`.env` trap:** a key listed twice, where the second copy is empty, silently switches the app to demo mode (the last copy wins) | Medium | Keep each key on one line only. Check that `/api/health` says `live`. |
 | 9 | The Gemini option is still in the code on `main` | Medium (privacy) | Don't set `GEMINI_API_KEY` or `AI_PROVIDER=gemini` on any pilot or demo machine. The new backend refuses it. |
-| 10 | **Rate limits break behind the tunnel:** `trust proxy` is only set on Vercel (`server/app.ts:116`), so every visitor through `cloudflared` shares one IP and one limit | Medium (demo) | Part of J5 (§1a) |
+| 10 | **Rate limits break behind the tunnel:** `trust proxy` was only set on Vercel, so every visitor through `cloudflared` shared one IP and one limit | Medium (demo) | **Fixed** 9 Dec (`eaae1a7`): off Vercel, the server trusts the loopback proxy only, so each phone gets its own limit. |
+| 11 | `npm run seed:demo` failed with a bare 403 once `PAIR_CREATE_KEY` was set (J5), so the curl proof couldn't be set up on the real host | Medium (demo) | **Fixed** 9 Dec: the seed reads `PAIR_CREATE_KEY` from `.env` or the environment and sends it; without it, it says what to set. Checked against `npm start` with a key. |
+| 12 | The curl consent proof's "live nudge fires" step showed no nudge: it practised "Respecting boundaries", which has no live tip since the judges' review | Medium (demo) | **Fixed** 9 Dec: the proof practises "short answers" and now checks that the tip is in the reply. Rerun: all steps pass. |
 
 ## 6. Not tested yet
 
 - **A real voice date on a phone:** real mic, Chrome's speech service, real network. The automated test faked the mic and speech. Someone has to do one run by hand in Chrome or Edge, over HTTPS.
 - **The partner staying in character over 10 turns** with live AI (the Kill Test partner half)
 - **`npm run eval`** (needs live calls)
+- **The pair key on the real host:** tested in a desktop browser and in tests, not yet over the tunnel on a phone.
+- **The coach with rule-set scores (B2) in a live call:** the prompt now hands the AI the rules' scores to explain. Covered by tests with no AI; check the first live report.
+- **Talking points and name correction on two real phones:** checked in two desktop browser windows only.
 
 ## 7. Risks to keep in mind
 

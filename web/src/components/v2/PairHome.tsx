@@ -1,7 +1,7 @@
 // The pair's home: the invite, the partner's status, what I share and my consent, and practice.
 // It refreshes every few seconds so a change on the other phone (consent given or withdrawn) shows up.
 import { useCallback, useEffect, useState } from "react";
-import type { ConsentReceipt, ConsentStatus, MeResponse } from "../../../../shared/v2/types";
+import type { BriefResponse, ConsentReceipt, ConsentStatus, MeResponse } from "../../../../shared/v2/types";
 import { api, errorText, inviteLink, loadLogin, rememberNames, saveLogin } from "../../v2";
 import { CheckIcon, ClockIcon, Countdown, ShieldIcon } from "../ui";
 
@@ -25,6 +25,8 @@ const POLL_MS = 4000;
 export default function PairHome({ onEditDetails, onPractise, onLeave, onSignedOut }: Props) {
   const [me, setMe] = useState<MeResponse | null>(null);
   const [receipt, setReceipt] = useState<ConsentReceipt | null>(null);
+  /** Talking points you both marked that match: rules only, refreshed with the rest. */
+  const [brief, setBrief] = useState<BriefResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -35,6 +37,11 @@ export default function PairHome({ onEditDetails, onPractise, onLeave, onSignedO
       const [m, r] = await Promise.all([api.me(), api.receipt()]);
       setMe(m);
       setReceipt(r);
+      // Its own request: a failure here leaves the rest of the page working.
+      api
+        .brief()
+        .then(setBrief)
+        .catch(() => setBrief(null));
       rememberNames(m.participant.displayName, m.partner.displayName);
       setError(null);
     } catch (err) {
@@ -205,6 +212,34 @@ export default function PairHome({ onEditDetails, onPractise, onLeave, onSignedO
           servers may be outside Singapore. Private details are never sent. AICupid deletes everything in this pair when it closes.
         </p>
       </section>
+
+      {brief && (brief.marked > 0 || brief.topics.length > 0) && (
+        <section className="ag-up ag-d3 relative space-y-2.5 rounded-[24px] bg-card p-5" aria-label="Talking points you share">
+          <h2 className="text-[17px] font-semibold">Talking points you share</h2>
+          {brief.topics.length > 0 ? (
+            <ul className="space-y-1.5">
+              {brief.topics.map((t) => (
+                <li key={t.mine} className="text-[15px] leading-[1.4]">
+                  <span className="text-lilac">•</span> {t.mine}
+                  {t.theirs.toLowerCase() !== t.mine.toLowerCase() && (
+                    <span className="text-muted">
+                      {" "}
+                      · {partner}: {t.theirs}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[15px] text-muted">
+              {brief.status === "ready"
+                ? `None of your ${brief.marked} talking ${brief.marked === 1 ? "point matches" : "points match"} one of ${partner}'s yet.`
+                : `They show here once you and ${partner} both have sharing on and have marked matching interests as talking points.`}
+            </p>
+          )}
+          <p className="text-[13px] text-muted">Only matching talking points are shown, on both your phones. No AI is involved.</p>
+        </section>
+      )}
 
       {error && (
         <p className="relative text-center text-[15px] text-alert" role="alert">

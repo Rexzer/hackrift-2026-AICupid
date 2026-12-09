@@ -5,6 +5,7 @@
 //   const t = await api.say(s.sessionId, "Hi! How was your week?");
 import type {
   ApiErrorBody,
+  BriefResponse,
   ClaimResponse,
   ConsentReceipt,
   CreatePairResponse,
@@ -19,7 +20,7 @@ import type {
   V2Health,
 } from "./types.js";
 import type { SamplePerson } from "./samples.js";
-import type { CoachReport } from "../types.js";
+import type { CoachReport, ScenarioCheck } from "../types.js";
 
 export class ApiError extends Error {
   constructor(
@@ -46,10 +47,10 @@ export class AICupidClient {
     public token?: string,
   ) {}
 
-  private async req<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  private async req<T>(method: string, path: string, body?: unknown, signal?: AbortSignal, extra: Record<string, string> = {}): Promise<T> {
     const r = await fetch(`${this.base}/api/v2${path}`, {
       method,
-      headers: { "Content-Type": "application/json", ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}) },
+      headers: { "Content-Type": "application/json", ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}), ...extra },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal,
     });
@@ -59,9 +60,12 @@ export class AICupidClient {
     return data as T;
   }
 
-  /** `adult`: the person creating the pair confirmed they are 18 or over. */
-  createPair(o: { scheduledAt: number; displayName: string; partnerName: string; adult: true }) {
-    return this.req<CreatePairResponse>("POST", "/pairs", o).then((r) => ((this.token = r.token), r));
+  /**
+   * `adult`: the person creating the pair confirmed they are 18 or over.
+   * `pairKey`: the team's key, when the server needs one to create pairs (`health().pairKeyRequired`).
+   */
+  createPair(o: { scheduledAt: number; displayName: string; partnerName: string; adult: true }, pairKey?: string) {
+    return this.req<CreatePairResponse>("POST", "/pairs", o, undefined, pairKey ? { "X-Pair-Key": pairKey } : {}).then((r) => ((this.token = r.token), r));
   }
   /** `adult`: the person joining confirmed they are 18 or over. */
   claimInvite(invite: string, adult: true) {
@@ -69,6 +73,10 @@ export class AICupidClient {
   }
   me() {
     return this.req<MeResponse>("GET", "/me");
+  }
+  /** Corrects your own first name (the other person's phone shows it on its next refresh). */
+  setName(displayName: string) {
+    return this.req<{ displayName: string }>("PUT", "/me/name", { displayName });
   }
   fields() {
     return this.req<{ fields: FieldOut[] }>("GET", "/me/fields");
@@ -95,6 +103,14 @@ export class AICupidClient {
     return this.req<{ ended: boolean; refunded: boolean }>("POST", `/sessions/${sessionId}/end`);
   }
   /** Coaching on a finished session, from the server's own transcript. Ends the session if still open. */
+  /** Talking points you and your date both marked that match. */
+  brief() {
+    return this.req<BriefResponse>("GET", "/pair/brief");
+  }
+  /** The rules-only scenario check, at once, while the coach writes the report. */
+  quickCheck(sessionId: string) {
+    return this.req<ScenarioCheck>("GET", `/sessions/${sessionId}/check`);
+  }
   coach(sessionId: string, fidelity: number[] = []) {
     return this.req<CoachReport>("POST", `/sessions/${sessionId}/coach`, { fidelity: fidelity.length ? fidelity : undefined });
   }
