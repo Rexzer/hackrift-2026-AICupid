@@ -50,6 +50,15 @@ type Phase = "opening" | "partnerSpeaking" | "userTurn" | "thinking" | "paused" 
 const MIC_OPEN_DELAY_MS = 400;
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+/** Why the partner's replies turned scripted, when a live-AI cap was reached (server/v2/routes.ts). */
+const LIMIT_TEXT: Record<NonNullable<TurnResponse["limit"]>, string> = {
+  practice:
+    "This practice has used its live AI replies. The demo runs on our own AI key, so each practice gets a set number; the rest are scripted. Your coaching report still works.",
+  today:
+    "Today's live AI budget for this demo is used up, so replies are scripted until midnight (Singapore time). Your coaching report uses the rule-based version.",
+  pair: "This pair has used its live AI allowance for the demo, so replies are scripted. Your coaching report uses the rule-based version.",
+};
 export default function LiveDate({ session: first, sessionNo, sessionCap, holdToTalk = false, send: sendLine, describeError, onEnd, onExit }: Props) {
   const [session, setSession] = useState(first);
   const sessionRef = useRef(first);
@@ -106,6 +115,9 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
   holdRef.current = holdMode;
   const [error, setError] = useState<string | null>(null);
   const [replySource, setReplySource] = useState<TurnSource>("live");
+  // Why replies turned scripted, when a live-AI cap was reached (the demo runs on the team's key).
+  const [limitNotice, setLimitNotice] = useState<NonNullable<TurnResponse["limit"]> | null>(null);
+  const limitShown = useRef(false);
   const [nudge, setNudge] = useState<Nudge | null>(null);
   const nudgeTimer = useRef<number | null>(null);
   const nudgeTopicsRef = useRef<string[]>([]);
@@ -246,6 +258,10 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
       const reply = turn.reply;
       addTurn({ who: "match", text: reply, t: activeMs() });
       setReplySource(turn.source);
+      if (turn.limit && !limitShown.current) {
+        limitShown.current = true;
+        setLimitNotice(turn.limit);
+      }
       if (turn.conduct === "warning") setConductWarning("warned");
       if (turn.locked) setLockedNow(turn.locked);
       if (turn.givenBack === false) setGivenBack(false);
@@ -580,6 +596,15 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
             <ShieldIcon className="shrink-0 text-mint" />
             <span className="flex-1">{switchNotice}</span>
             <button onClick={() => setSwitchNotice(null)} aria-label="Dismiss" className="shrink-0 text-muted hover:text-fg">
+              <CloseIcon size={16} />
+            </button>
+          </div>
+        )}
+        {limitNotice && (
+          <div className="ag-msg ag-frost flex items-center gap-2.5 rounded-[18px] px-3.5 py-3 text-left text-[14px] leading-[1.35]" role="status">
+            <ShieldIcon className="shrink-0 text-lilac" />
+            <span className="flex-1">{LIMIT_TEXT[limitNotice]}</span>
+            <button onClick={() => setLimitNotice(null)} aria-label="Dismiss" className="shrink-0 text-muted hover:text-fg">
               <CloseIcon size={16} />
             </button>
           </div>

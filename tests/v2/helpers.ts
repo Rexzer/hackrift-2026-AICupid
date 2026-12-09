@@ -50,6 +50,8 @@ export async function harness(
     budget?: (store: Store, clock: TestClock) => Budget;
     /** Creating a pair needs this key (J5). `seed()` doesn't send it. */
     pairKey?: string;
+    /** Live replies per practice before they turn scripted (the demo budget). */
+    liveRepliesPerPractice?: number;
   } = {},
 ) {
   const clock = new TestClock();
@@ -63,6 +65,7 @@ export async function harness(
     deadlineMs: opts.deadlineMs ?? 2000,
     sessionCap: 3,
     turnCap: 40,
+    liveRepliesPerPractice: opts.liveRepliesPerPractice,
     coach: opts.coach ?? null,
   }, { samples: opts.samples, pairKey: opts.pairKey });
   const app = express();

@@ -30,7 +30,7 @@ npm run build && npm start    # app and API on http://localhost:8787
 
 On Windows use Command Prompt (`copy .env.example .env`), or `npm.cmd` in PowerShell. Use **Chrome** and allow the microphone: practice is voice-only.
 
-- **Live AI:** set `ANTHROPIC_API_KEY` **and** `AI_MODE=live`. A key alone never turns it on. A Gemini key stops the server from starting (Gemini is not used). `AI_MAX_CALLS` caps model calls per Singapore day (default 300), and `AI_MAX_CALLS_PER_PAIR` per pair (default 150); both are kept in the database, so a restart doesn't reset them. Past a cap, replies turn scripted.
+- **Live AI:** set `ANTHROPIC_API_KEY` **and** `AI_MODE=live`. A key alone never turns it on. A Gemini key stops the server from starting (Gemini is not used). Live AI is rationed, because the public demo runs on the team's key: `AI_DAILY_USD` caps the spend per Singapore day (default US$2, priced from the recorded token use), `AI_LIVE_REPLIES_PER_PRACTICE` caps live replies per practice (default 12), `AI_MAX_CALLS` caps model calls per day (default 300) and `AI_MAX_CALLS_PER_PAIR` per pair (default 80). All are kept in the database, so a restart doesn't reset them. Past a limit, replies turn scripted and the app says which limit was reached.
 - **Before sharing a public live link:** set `PAIR_CREATE_KEY` in `.env`. Creating a pair then needs that key (the app asks once and remembers it); joining by invite doesn't.
 - **Two phones:** the mic needs HTTPS. Run `cloudflared tunnel --url http://localhost:8787` and open the `https://…trycloudflare.com` address on both phones.
 

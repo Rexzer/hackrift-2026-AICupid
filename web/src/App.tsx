@@ -23,6 +23,15 @@ type Screen =
   | { name: "ended"; me: MeResponse; choice: PracticeChoice; sessionId: string; turns: Turn[]; summary: DateSummary; practiceNo: number }
   | { name: "report"; me: MeResponse; choice: PracticeChoice; summary: DateSummary; turns: Turn[] };
 
+/** The badge's tooltip: how live AI is rationed on this server (it runs on the team's key). */
+const budgetTitle = (h: V2Health) => {
+  const b = h.budget;
+  if (!b) return "";
+  const cap = b.capUsd !== null ? ` · Live AI budget: US$${b.capUsd.toFixed(2)} a day (US$${(b.spentUsd ?? 0).toFixed(2)} used today)` : "";
+  const per = b.liveRepliesPerPractice !== null ? ` · ${b.liveRepliesPerPractice} live replies per practice, then scripted` : "";
+  return cap + per;
+};
+
 /** An invite in the address (…/#invite=…), from the link the other person sent. */
 const inviteInUrl = () => /[#&]invite=([^&]+)/.exec(location.hash)?.[1] ?? null;
 
@@ -49,12 +58,13 @@ export default function App() {
   /** One line shown on the pair's home screen, e.g. why a transcript was cleared. */
   const [notice, setNotice] = useState<string | null>(null);
 
+  // Fetched again on every screen change, so the badge shows when today's live AI budget runs out.
   useEffect(() => {
     api
       .health()
       .then(setHealth)
       .catch((err) => setHealth(err instanceof ApiError && err.body.error === "v2_unavailable" ? "unavailable" : null));
-  }, []);
+  }, [screen.name]);
 
   const toHome = useCallback(() => {
     startRun.current++;
@@ -188,6 +198,7 @@ export default function App() {
   };
 
   const healthy = health && health !== "unavailable";
+  const usedUp = healthy && health.budget?.state === "used_up";
 
   return (
     <div className="flex h-full flex-col">
@@ -198,12 +209,20 @@ export default function App() {
           <span className="hidden text-[13px] text-muted sm:inline">practise before your first date</span>
         </button>
         <span
-          title={healthy ? `Partner: ${health.model ?? "scripted"} · Coach: ${health.coachModel ?? "rule-based"}` : "Server not reachable"}
+          title={healthy ? `Partner: ${health.model ?? "scripted"} · Coach: ${health.coachModel ?? "rule-based"}${budgetTitle(health)}` : "Server not reachable"}
           className={`rounded-full px-3 py-1 text-[13px] font-semibold ${
-            healthy ? (health.mode === "live" ? "bg-mint/10 text-mint" : "bg-lilac/12 text-lilac-soft") : "bg-alert/15 text-alert"
+            healthy ? (health.mode === "live" && !usedUp ? "bg-mint/10 text-mint" : "bg-lilac/12 text-lilac-soft") : "bg-alert/15 text-alert"
           }`}
         >
-          {healthy ? (health.mode === "live" ? "Live AI" : "Demo mode: scripted replies") : health === "unavailable" ? "Needs the live server" : "Server offline"}
+          {healthy
+            ? health.mode === "live"
+              ? usedUp
+                ? "Live AI used up today: scripted replies"
+                : "Live AI · limited demo"
+              : "Demo mode: scripted replies"
+            : health === "unavailable"
+              ? "Needs the live server"
+              : "Server offline"}
         </span>
       </header>
 
