@@ -23,6 +23,7 @@ __pycache__/
 venv/
 
 # Editors and OS
+.local/
 .vscode/
 .idea/
 .DS_Store

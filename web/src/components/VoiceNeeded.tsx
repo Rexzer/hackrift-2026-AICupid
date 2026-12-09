@@ -5,7 +5,7 @@ import { MicOffIcon } from "./ui";
 interface Props {
   reason: "denied" | "unsupported";
   onRetry: () => void;
-  onBrief: () => void;
+  onBrief?: () => void;
   onBack: () => void;
 }
 
@@ -52,9 +52,11 @@ export default function VoiceNeeded({ reason, onRetry, onBrief, onBack }: Props)
         <button onClick={onRetry} className="ag-btn w-full">
           Try the mic again
         </button>
-        <button onClick={onBrief} className="ag-link ag-more text-[16px]">
-          See my date brief instead
-        </button>
+        {onBrief && (
+          <button onClick={onBrief} className="ag-link ag-more text-[16px]">
+            See my date brief instead
+          </button>
+        )}
       </div>
     </div>
   );

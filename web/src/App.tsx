@@ -1,201 +1,307 @@
-import { useEffect, useState } from "react";
-import type { CoachReport as Report, DateBrief as Brief, Profile, Scenario, Turn } from "../../shared/types";
-import { getBrief, getCoach, getHealth, getMatches, getMe, type Health } from "./api";
-import { forgetSessions, recordSession, sessionsUsed } from "./sessions";
-import { sharedFacts, sharedView } from "../../shared/consent";
-import MatchList from "./components/MatchList";
-import MatchSetup, { type DeletionRecord } from "./components/MatchSetup";
-import LiveDate, { type DateSummary } from "./components/live/LiveDate";
+// AICupid on API v2: a practice pair of two phones. The server owns every personal detail and decides,
+// line by line, what each practice partner may use. The phone holds its own login token and nothing else.
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { CoachReport as Report, ScenarioCheck, Turn } from "../../shared/types";
+import type { MeResponse, SessionResponse, TurnResponse, V2Health } from "../../shared/v2/types";
+import { ApiError } from "../../shared/v2/client";
+import { api, clearLogin, errorText, loadLogin, partnerProfile } from "./v2";
+import Welcome from "./components/v2/Welcome";
+import PairHome from "./components/v2/PairHome";
+import MyDetails from "./components/v2/MyDetails";
+import PracticeSetup, { type PracticeChoice } from "./components/v2/PracticeSetup";
+import LiveDate, { type DateSummary, type SwitchHooks } from "./components/live/LiveDate";
 import LiveErrorBoundary from "./components/live/LiveErrorBoundary";
 import DateEnded from "./components/DateEnded";
-import SceneSetup from "./components/SceneSetup";
-import StandInPicker from "./components/StandInPicker";
 import CoachReport from "./components/CoachReport";
-import DateBrief from "./components/DateBrief";
 
 type Screen =
-  | { name: "matches" }
-  | { name: "signup" }
-  | { name: "setup"; match: Profile; scenario?: Scenario }
-  | { name: "scene"; match: Profile; scenario?: Scenario; fidelityMode?: boolean }
-  | { name: "live"; match: Profile; scenario: Scenario; fidelityMode: boolean; run: number }
-  | { name: "ended"; match: Profile; scenario: Scenario; turns: Turn[]; fidelityMode: boolean; summary: DateSummary }
-  | { name: "report"; match: Profile; scenario: Scenario; turns: Turn[] }
-  | { name: "brief"; match: Profile; scenario?: Scenario };
+  | { name: "welcome"; message?: string }
+  | { name: "home" }
+  | { name: "details"; partnerName: string }
+  | { name: "setup"; me: MeResponse; choice?: PracticeChoice }
+  | { name: "live"; me: MeResponse; choice: PracticeChoice; session: SessionResponse; practiceNo: number }
+  | { name: "ended"; me: MeResponse; choice: PracticeChoice; sessionId: string; turns: Turn[]; summary: DateSummary; practiceNo: number }
+  | { name: "report"; me: MeResponse; choice: PracticeChoice; summary: DateSummary; turns: Turn[] };
+
+/** An invite in the address (…/#invite=…), from the link the other person sent. */
+const inviteInUrl = () => /[#&]invite=([^&]+)/.exec(location.hash)?.[1] ?? null;
+
+function firstScreen(): Screen {
+  // An invite link wins over a saved login, so a second tab on one laptop can join as the other phone.
+  if (inviteInUrl()) return { name: "welcome" };
+  // With several logins saved on this device and none chosen in this tab, the welcome screen asks.
+  return loadLogin() ? { name: "home" } : { name: "welcome" };
+}
 
 export default function App() {
-  const [screen, setScreen] = useState<Screen>({ name: "matches" });
-  const [me, setMe] = useState<Profile | null>(null);
-  const [matches, setMatches] = useState<Profile[]>([]);
-  const [health, setHealth] = useState<Health | null>(null);
+  const [screen, setScreen] = useState<Screen>(firstScreen);
+  const [health, setHealth] = useState<V2Health | "unavailable" | null>(null);
+  const [startError, setStartError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
   const [report, setReport] = useState<Report | null>(null);
   const [reportError, setReportError] = useState<string | null>(null);
-  const [brief, setBrief] = useState<Brief | null>(null);
-  const [briefError, setBriefError] = useState<string | null>(null);
-  /** Latest practice transcript per match, so the brief can use it. Memory only. */
-  const [lastTurns, setLastTurns] = useState<Record<string, Turn[]>>({});
-  /** What was wiped per match when its window ended (demo control). */
-  const [deletions, setDeletions] = useState<Record<string, DeletionRecord>>({});
+  /** Bug #2: the rules-only scenario check, shown while the coach writes the full report. */
+  const [early, setEarly] = useState<ScenarioCheck | null>(null);
+  /** Bumped whenever the person leaves the setup screen, so a slow "start" that comes back late is dropped. */
+  const startRun = useRef(0);
+  /** The session whose coaching is on screen. A report that arrives for any other session is dropped. */
+  const coachFor = useRef<string | null>(null);
+  /** One line shown on the pair's home screen, e.g. why a transcript was cleared. */
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    getMe().then(setMe).catch(() => setMe(null));
-    getMatches().then(setMatches).catch(() => setMatches([]));
-    getHealth().then(setHealth).catch(() => setHealth(null));
+    api
+      .health()
+      .then(setHealth)
+      .catch((err) => setHealth(err instanceof ApiError && err.body.error === "v2_unavailable" ? "unavailable" : null));
   }, []);
 
-  const toMatches = () => setScreen({ name: "matches" });
+  const toHome = useCallback(() => {
+    startRun.current++;
+    coachFor.current = null;
+    setScreen({ name: "home" });
+  }, []);
+  const signedOut = useCallback((message: string) => {
+    startRun.current++;
+    coachFor.current = null;
+    setReport(null);
+    clearLogin();
+    setScreen({ name: "welcome", message });
+  }, []);
 
-  /** Demo of step 6: the window ends and nothing about the match survives in this app. */
-  const endWindow = (match: Profile) => {
-    const record: DeletionRecord = {
-      details: sharedFacts(match).length,
-      sessions: sessionsUsed(match),
-      transcript: Boolean(lastTurns[match.id]?.length),
-      standIn: Boolean(sharedView(match).standIn),
-    };
-    forgetSessions(match);
-    setLastTurns(({ [match.id]: _gone, ...rest }) => rest);
-    const ended: Profile = {
-      id: match.id,
-      firstName: match.firstName,
-      alias: match.alias,
-      age: match.age,
-      verified: match.verified,
-      practicePass: false,
-      shared: [],
-      prompts: [],
-      personality: [],
-      interests: [],
-      expiresAt: Date.now() - 1000,
-      source: match.source,
-    };
-    setMatches((ms) => ms.map((m) => (m.id === match.id ? ended : m)));
-    setDeletions((d) => ({ ...d, [match.id]: record }));
-    setScreen({ name: "setup", match: ended });
+  /** The pair has ended or the login is gone: drop everything on screen and sign this tab out. */
+  const endedOrGone = (err: unknown) => {
+    if (err instanceof ApiError && (err.body.error === "expired" || err.body.error === "unauthorized")) {
+      signedOut(errorText(err));
+      return true;
+    }
+    return false;
   };
 
-  /** The date is over: count it against the 3-session cap, keep the transcript, show the wrap-up. */
-  const endDate = (match: Profile, scenario: Scenario, turns: Turn[], fidelityMode: boolean, summary: DateSummary) => {
-    recordSession(match);
-    setLastTurns((m) => ({ ...m, [match.id]: turns }));
-    setScreen({ name: "ended", match, scenario, turns, fidelityMode, summary });
+  // At the pair's expiry, nothing from it stays on screen, whichever screen that is.
+  const expiresAt = "me" in screen ? screen.me.pair.expiresAt : null;
+  useEffect(() => {
+    if (expiresAt === null) return;
+    const id = window.setTimeout(() => signedOut(errorText(new ApiError(410, { error: "expired" }))), Math.max(0, expiresAt - Date.now()));
+    return () => window.clearTimeout(id);
+  }, [expiresAt, signedOut]);
+
+  // After a personalised date, the transcript and report on screen came from the other person's
+  // details. If they withdraw, both are cleared here too, as they are on the server.
+  const watchConsent = (screen.name === "ended" || screen.name === "report") && screen.summary.personalised ? screen.summary.partnerName : null;
+  useEffect(() => {
+    if (!watchConsent) return;
+    const id = window.setInterval(() => {
+      api
+        .me()
+        .then((me) => {
+          if (me.partner.personalisedAvailable) return;
+          coachFor.current = null;
+          setReport(null);
+          setNotice(`${watchConsent} withdrew their details, so that practice and its transcript were cleared from this screen.`);
+          toHome();
+        })
+        .catch((err) => void endedOrGone(err));
+    }, 4000);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watchConsent, toHome]);
+
+  const startPractice = async (me: MeResponse, choice: PracticeChoice) => {
+    const run = ++startRun.current;
+    setStarting(true);
+    setStartError(null);
+    try {
+      const session = await api.startSession(choice);
+      if (run !== startRun.current) {
+        // The person left while this was on its way: close it, and the server gives the session back.
+        void api.endSession(session.sessionId).catch(() => {});
+        return;
+      }
+      setScreen({ name: "live", me, choice, session, practiceNo: Math.min(me.sessionsUsed + 1, me.sessionCap) });
+    } catch (err) {
+      if (run !== startRun.current || endedOrGone(err)) return;
+      setStartError(
+        err instanceof ApiError && err.switchToGeneric
+          ? `${me.partner.displayName}'s shared details are no longer available. Choose a generic partner instead.`
+          : errorText(err),
+      );
+      // Their consent may have changed: refresh what this screen knows.
+      api
+        .me()
+        .then((fresh) => {
+          if (run === startRun.current)
+            setScreen({ name: "setup", me: fresh, choice: { ...choice, mode: fresh.partner.personalisedAvailable ? choice.mode : "generic" } });
+        })
+        .catch(() => {});
+    } finally {
+      setStarting(false);
+    }
   };
 
-  /** "Get coaching" on the wrap-up: runs the existing coach on the spoken transcript. */
-  const getCoaching = (match: Profile, scenario: Scenario, turns: Turn[], fidelity: number[]) => {
+  /** One spoken line. If the other person withdrew mid-date, carry on with a generic partner (no extra session). */
+  const send = async (choice: PracticeChoice, sessionId: string, text: string, hooks: SwitchHooks): Promise<TurnResponse> => {
+    try {
+      return await api.say(sessionId, text);
+    } catch (err) {
+      if (endedOrGone(err)) throw err;
+      if (!(err instanceof ApiError && err.switchToGeneric)) throw err;
+      hooks.consentLost(); // before anything else can fail
+      const generic = await api.startSession({ scenario: choice.scenario, scene: choice.scene, mode: "generic", replaces: sessionId });
+      hooks.adopt(generic); // a failed first line is retried on the generic session, not the closed one
+      return api.say(generic.sessionId, text);
+    }
+  };
+
+  const getCoaching = (s: Extract<Screen, { name: "ended" }>, fidelity: number[]) => {
+    coachFor.current = s.sessionId;
     setReport(null);
     setReportError(null);
-    setScreen({ name: "report", match, scenario, turns });
-    getCoach(match, scenario, turns, fidelity)
-      .then(setReport)
-      .catch(() => setReportError("The coach couldn't be reached. Check the server and try again."));
+    setEarly(null);
+    setScreen({ name: "report", me: s.me, choice: s.choice, summary: s.summary, turns: s.turns });
+    const mine = () => coachFor.current === s.sessionId; // still the coaching on screen
+    // Asked first: it returns at once, the coach takes seconds. Any error here is left to the coach call.
+    api
+      .quickCheck(s.sessionId)
+      .then((c) => {
+        if (mine()) setEarly(c);
+      })
+      .catch(() => {});
+    api
+      .coach(s.sessionId, fidelity)
+      .then((r) => {
+        if (mine()) setReport(r);
+      })
+      .catch((err) => {
+        if (!mine() || endedOrGone(err)) return;
+        if (err instanceof ApiError && err.switchToGeneric) {
+          // The server deleted this transcript: so does this screen.
+          setScreen((cur) => (cur.name === "report" ? { ...cur, turns: [], summary: { ...cur.summary, nudgeTopics: [] } } : cur));
+          setReportError(`${s.summary.partnerName} withdrew their details, so this practice and its transcript were deleted. There is nothing to coach.`);
+        } else setReportError(errorText(err));
+      });
   };
 
-  const openBrief = (match: Profile, scenario?: Scenario) => {
-    if (!me) return;
-    setBrief(null);
-    setBriefError(null);
-    setScreen({ name: "brief", match, scenario });
-    getBrief(me, match, lastTurns[match.id] ?? [])
-      .then(setBrief)
-      .catch(() => setBriefError("The brief couldn't be made. Check the server and try again."));
+  const leave = () => {
+    if (!window.confirm("Sign out of this pair on this device? You can't get back in without the login, and the invite only works once.")) return;
+    signedOut("Signed out of the pair on this device.");
   };
+
+  const healthy = health && health !== "unavailable";
 
   return (
     <div className="flex h-full flex-col">
       {/* The live stage hides this bar so the face and controls get the whole screen. */}
       <header hidden={screen.name === "live"} className="ag-frost ag-hairline-b ag-noprint relative z-20 flex items-center justify-between gap-4 px-5 py-3">
-        <button onClick={toMatches} className="flex items-baseline gap-3 text-left">
+        <button onClick={() => (loadLogin() ? toHome() : setScreen({ name: "welcome" }))} className="flex items-baseline gap-3 text-left">
           <span className="text-[17px] font-semibold tracking-[-0.02em] text-lilac">AICupid</span>
-          <span className="hidden text-[13px] text-muted sm:inline">practise before your FirstDate</span>
+          <span className="hidden text-[13px] text-muted sm:inline">practise before your first date</span>
         </button>
         <span
-          title={health ? `Persona: ${health.personaModel} · Coach: ${health.coachModel}` : "Server not reachable"}
+          title={healthy ? `Partner: ${health.model ?? "scripted"} · Coach: ${health.coachModel ?? "rule-based"}` : "Server not reachable"}
           className={`rounded-full px-3 py-1 text-[13px] font-semibold ${
-            health ? (health.mode === "live" ? "bg-mint/10 text-mint" : "bg-lilac/12 text-lilac-soft") : "bg-alert/15 text-alert"
+            healthy ? (health.mode === "live" ? "bg-mint/10 text-mint" : "bg-lilac/12 text-lilac-soft") : "bg-alert/15 text-alert"
           }`}
         >
-          {health ? (health.mode === "live" ? "Live AI" : "Demo mode: scripted replies") : "Server offline"}
+          {healthy ? (health.mode === "live" ? "Live AI" : "Demo mode: scripted replies") : health === "unavailable" ? "Needs the live server" : "Server offline"}
         </span>
       </header>
 
       <div className={`min-h-0 flex-1 ${screen.name === "live" ? "" : "overflow-y-auto"}`}>
-        {screen.name === "matches" && <MatchList matches={matches} onPick={(match) => setScreen({ name: "setup", match })} onSignUp={() => setScreen({ name: "signup" })} />}
-        {screen.name === "signup" && me && (
-          <StandInPicker
-            me={me}
-            onBack={toMatches}
-            onSave={(updated) => {
-              setMe(updated);
-              toMatches();
+        {screen.name === "welcome" && (
+          <>
+            {(screen.message || health === "unavailable") && (
+              <p className="mx-auto mt-6 max-w-xl px-4 text-center text-[15px] text-alert" role="alert">
+                {health === "unavailable" ? errorText(new ApiError(503, { error: "v2_unavailable" })) : screen.message}
+              </p>
+            )}
+            <Welcome invite={inviteInUrl()} onReady={toHome} />
+          </>
+        )}
+        {screen.name === "home" && notice && (
+          <p className="mx-auto mt-6 flex max-w-xl items-start justify-between gap-3 px-4 text-[15px] text-muted" role="status">
+            <span>{notice}</span>
+            <button onClick={() => setNotice(null)} className="shrink-0 text-[14px] hover:text-fg" aria-label="Dismiss">
+              Dismiss
+            </button>
+          </p>
+        )}
+        {screen.name === "home" && (
+          <PairHome
+            onEditDetails={() =>
+              api
+                .me()
+                .then((me) => setScreen({ name: "details", partnerName: me.partner.displayName }))
+                .catch(() => setScreen({ name: "details", partnerName: "your date" }))
+            }
+            onPractise={(me) => {
+              setStartError(null);
+              setScreen({ name: "setup", me });
             }}
+            onLeave={leave}
+            onSignedOut={signedOut}
           />
         )}
-        {screen.name === "setup" && me && (
-          <MatchSetup
-            me={me}
-            match={screen.match}
-            deletion={deletions[screen.match.id]}
-            onMeChange={setMe}
-            onEndWindow={() => endWindow(screen.match)}
-            onBack={toMatches}
-            onBrief={() => openBrief(screen.match, screen.scenario)}
-            onStart={() => setScreen({ name: "scene", match: screen.match, scenario: screen.scenario })}
-          />
-        )}
-        {screen.name === "scene" && (
-          <SceneSetup
-            match={screen.match}
-            initial={screen.scenario}
-            initialFidelity={screen.fidelityMode}
-            onBack={() => setScreen({ name: "setup", match: screen.match, scenario: screen.scenario })}
-            onBrief={() => openBrief(screen.match, screen.scenario)}
-            onStart={(scenario, opts) => setScreen({ name: "live", match: screen.match, scenario, ...opts, run: Date.now() })}
+        {screen.name === "details" && <MyDetails partnerName={screen.partnerName} onDone={toHome} />}
+        {screen.name === "setup" && (
+          <PracticeSetup
+            me={screen.me}
+            initial={screen.choice}
+            busy={starting}
+            error={startError}
+            onStart={(choice) => void startPractice(screen.me, choice)}
+            onBack={toHome}
           />
         )}
         {screen.name === "live" && (
-          <LiveErrorBoundary
-            key={screen.run}
-            name={screen.match.practicePass ? screen.match.firstName : "your match"}
-            onBack={() => setScreen({ name: "setup", match: screen.match, scenario: screen.scenario })}
-          >
+          <LiveErrorBoundary key={screen.session.sessionId} name="your pair" onBack={toHome}>
             <LiveDate
-              profile={screen.match}
-              scenario={screen.scenario}
-              fidelityMode={screen.fidelityMode}
-              onExit={() => setScreen({ name: "setup", match: screen.match, scenario: screen.scenario })}
-              onEnd={(turns, _fidelity, summary) => endDate(screen.match, screen.scenario, turns, screen.fidelityMode, summary)}
+              session={screen.session}
+              sessionNo={screen.practiceNo}
+              sessionCap={screen.me.sessionCap}
+              holdToTalk={screen.choice.scenario === "silences"}
+              send={(id, text, hooks) => send(screen.choice, id, text, hooks)}
+              describeError={(err) =>
+                err instanceof ApiError && err.body.error === "session_ended" ? "This practice date has ended." : errorText(err)
+              }
+              onExit={(id) => {
+                void api.endSession(id).catch(() => {});
+                toHome();
+              }}
+              onEnd={(id, turns, summary) => {
+                void api.endSession(id).catch(() => {});
+                setScreen({ name: "ended", me: screen.me, choice: screen.choice, sessionId: id, turns, summary, practiceNo: screen.practiceNo });
+              }}
             />
           </LiveErrorBoundary>
         )}
         {screen.name === "ended" && (
           <DateEnded
-            match={screen.match}
             turns={screen.turns}
             summary={screen.summary}
-            fidelityMode={screen.fidelityMode}
-            onCoach={(fidelity) => getCoaching(screen.match, screen.scenario, screen.turns, fidelity)}
-            onBrief={() => openBrief(screen.match, screen.scenario)}
+            practiceNo={screen.practiceNo}
+            sessionCap={screen.me.sessionCap}
+            expiresAt={screen.me.pair.expiresAt}
+            onCoach={(fidelity) => getCoaching(screen, fidelity)}
+            onHome={toHome}
           />
         )}
         {screen.name === "report" && (
           <CoachReport
-            profile={screen.match}
+            profile={partnerProfile({ partnerName: screen.summary.partnerName, mode: screen.summary.personalised ? "personalised" : "generic" })}
             report={report}
+            early={early}
             error={reportError}
             turns={screen.turns}
-            onMatches={() => setScreen({ name: "setup", match: screen.match, scenario: screen.scenario })}
-            onAgain={() => setScreen({ name: "setup", match: screen.match, scenario: screen.scenario })}
-            onBrief={() => openBrief(screen.match, screen.scenario)}
-          />
-        )}
-        {screen.name === "brief" && me && (
-          <DateBrief
-            me={me}
-            match={screen.match}
-            brief={brief}
-            error={briefError}
-            onBack={() => setScreen({ name: "setup", match: screen.match, scenario: screen.scenario })}
+            onAgain={(scenario) => {
+              coachFor.current = null;
+              return api
+                .me()
+                .then((me) => setScreen({ name: "setup", me, choice: scenario ? { ...screen.choice, scenario } : screen.choice }))
+                .catch(toHome);
+            }}
+            onMatches={toHome}
+            backLabel="Back to our pair"
           />
         )}
       </div>
