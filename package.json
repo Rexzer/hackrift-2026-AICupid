@@ -21,6 +21,7 @@
     "test": "tsx --test \"tests/**/*.test.ts\"",
     "seed:demo": "tsx scripts/seed-demo.ts",
     "db:inspect": "tsx scripts/db-inspect.ts",
+    "evidence": "tsx scripts/evidence.ts",
     "stats": "tsx scripts/stats.ts"
   },
   "dependencies": {
