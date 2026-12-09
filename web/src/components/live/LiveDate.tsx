@@ -66,9 +66,10 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
   };
   const profile = partnerProfile({ ...session, avatar });
   const face = faceById(avatar?.faceId);
-  /** The avatar couldn't be shown (the silhouette took over), so its label goes too. */
-  const [faceFailed, setFaceFailed] = useState(false);
-  useEffect(() => setFaceFailed(false), [face?.id]);
+  /** The avatar couldn't be shown (the silhouette took over), so its label goes too. Remembered per avatar id: a reset effect
+   *  would run after StandInVideo's own mount effect and could erase a failure it had just reported. */
+  const [failedFace, setFailedFace] = useState<string | undefined>();
+  const faceFailed = Boolean(face) && failedFace === face?.id;
   const showFaceLabel = Boolean(face) && !faceFailed && personalised;
   const [builtFrom, setBuiltFrom] = useState(first.builtFrom);
   const [switchNotice, setSwitchNotice] = useState<string | null>(null);
@@ -470,7 +471,7 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
         profile={profile}
         speaking={partnerTalking}
         wordTick={wordTick}
-        onFail={() => setFaceFailed(true)}
+        onFail={() => setFailedFace(face?.id)}
         className="absolute inset-0"
       />
       <div className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-bg/80 to-transparent" aria-hidden />

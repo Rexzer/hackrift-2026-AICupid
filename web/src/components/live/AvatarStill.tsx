@@ -2,7 +2,7 @@
 // Listening or thinking: slow breathing. Talking: a small nod on each spoken word and a soft lilac glow.
 // With reduced motion the image stays still (the glow may still fade). If the image fails to load the
 // caller falls back to the silhouette.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 interface Props {
   src: string;
@@ -15,6 +15,15 @@ interface Props {
 
 export default function AvatarStill({ src, talking, wordTick, onError }: Props) {
   const [nod, setNod] = useState(false);
+  const img = useRef<HTMLImageElement>(null);
+
+  // An image that failed before its error handler was attached (for example a second request for the same blocked file)
+  // never reports it, so look once on mount.
+  useEffect(() => {
+    const el = img.current;
+    if (el && el.complete && el.naturalWidth === 0) onError();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [src]);
 
   // One short nod per spoken word. A CSS transition does the movement; the image is never remounted (that would flicker).
   useEffect(() => {
@@ -28,6 +37,7 @@ export default function AvatarStill({ src, talking, wordTick, onError }: Props) 
     <div className="absolute inset-0 overflow-hidden bg-bg">
       <div className="ag-avatar-breathe absolute inset-0">
         <img
+          ref={img}
           src={src}
           alt=""
           onError={onError}
