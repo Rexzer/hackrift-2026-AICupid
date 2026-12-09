@@ -10,8 +10,9 @@ import { expiresAt, systemClock, type Clock } from "./clock.js";
 import { Store, type ParticipantRow } from "./db.js";
 import { AnthropicCoach, AnthropicProvider, Budget, type CoachProvider, type LlmProvider } from "./providers.js";
 import { profileToFields, type SamplePerson } from "../../shared/v2/samples.js";
+import { STAND_IN_FACES } from "../../shared/standIns.js";
 import type { Profile } from "../../shared/types.js";
-import { HttpError, PracticeService, type ServiceConfig } from "./service.js";
+import { avatarOf, HttpError, PracticeService, type ServiceConfig } from "./service.js";
 import { NAME_PATTERN, unsafeDetail } from "./safety.js";
 
 // ---------- input schemas ----------
@@ -28,6 +29,16 @@ const CreatePairIn = z.object({
 });
 const ClaimIn = z.object({ invite: z.string().min(20).max(100), adult: Adult });
 const NameIn = z.object({ displayName: Name });
+/** A library avatar and a stock voice, or null to clear. Ids are checked against the library. */
+const AvatarIn = z.object({
+  avatar: z
+    .object({
+      faceId: z.enum(STAND_IN_FACES.map((f) => f.id) as [string, ...string[]]),
+      voice: z.enum(["warm", "bright", "calm"]),
+    })
+    .strict()
+    .nullable(),
+});
 const FieldIn = z.object({
   kind: z.enum(FIELD_KINDS),
   value: z.string().trim().min(1).max(200),
@@ -190,6 +201,7 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[];
       consent: { status: c.status, version: c.version },
       sessionsUsed: p.sessions_used,
       sessionCap: cfg.sessionCap,
+      avatar: avatarOf(p),
     };
     const locked = service.lockReason(p);
     if (locked) body.practiceLocked = locked;
@@ -205,6 +217,15 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[];
     store.setDisplayName(p.id, b.displayName);
     store.audit(p.pair_id, clock.now(), "name_corrected", { role: p.role });
     res.json({ displayName: b.displayName });
+  });
+
+  // The avatar that stands in for you in your date's personalised practice. It's only shown, never sent
+  // to the AI, and it isn't a shared detail, so picking one changes no consent and ends no practice.
+  router.put("/me/avatar", auth, (req, res) => {
+    const p = who(req);
+    const b = parse(AvatarIn, req.body);
+    store.setAvatar(p.id, b.avatar);
+    res.json({ avatar: b.avatar });
   });
 
   router.get("/me/fields", auth, (req, res) => {

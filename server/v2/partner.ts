@@ -7,6 +7,8 @@ import { demoReply } from "../demo.js";
 import { mentionsTopic } from "../../shared/alignment.js";
 
 export const GENERIC_NAME = "Alex";
+/** The generic partner's own avatar: the library avatar with talk and listen clips. Nobody's pick. */
+export const GENERIC_AVATAR = { faceId: "avatar-f1", voice: "warm" } as const;
 
 export const SCENE_TEXT: Record<SceneId, string> = {
   chat: "your first chat before meeting in person",

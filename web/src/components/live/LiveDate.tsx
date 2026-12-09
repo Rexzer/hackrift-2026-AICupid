@@ -12,6 +12,7 @@ import { partnerProfile } from "../../v2";
 import { speak, useHandsFree, useRecognizer, type SpeakHandle } from "../../speech";
 import { BulbIcon, CloseIcon, MicIcon, MicOffIcon, PauseIcon, PlayIcon, ShieldIcon, SubtitlesIcon } from "../ui";
 import StandInVideo from "./StandInVideo";
+import { faceById } from "../../../../shared/standIns";
 
 /** Called by `send` when the other person's consent changed mid-date. */
 export interface SwitchHooks {
@@ -55,8 +56,13 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
   const personalised = session.mode === "personalised";
   const name = session.partnerName;
   const title = personalised ? session.partnerName : `${session.partnerName} · practice partner`;
-  // Avatars replace the stand-in faces (decided 8 Dec): until they land, the Afterglow portrait shows.
   const profile = partnerProfile(session);
+  // The avatar the server sent: the other person's pick (personalised) or the practice partner's own (generic).
+  const face = faceById(session.avatar?.faceId);
+  /** The avatar couldn't be shown (the silhouette took over), so its label goes too. */
+  const [faceFailed, setFaceFailed] = useState(false);
+  useEffect(() => setFaceFailed(false), [face?.id]);
+  const showFaceLabel = Boolean(face) && !faceFailed && personalised;
   const [builtFrom, setBuiltFrom] = useState(first.builtFrom);
   const [switchNotice, setSwitchNotice] = useState<string | null>(null);
   /** The server's safety policy: "warning" = one more such line ends it; stopped = the server ended this date. */
@@ -445,7 +451,15 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
     // Phone: a centred column. 1024 px and wider: a 16:10 rounded stage that fits the window (laptop or projector).
     <div className="h-full w-full bg-bg lg:flex lg:items-center lg:justify-center lg:p-4">
     <div className="relative mx-auto h-full w-full max-w-[560px] overflow-hidden bg-bg lg:mx-0 lg:aspect-[16/10] lg:h-full lg:w-auto lg:max-w-full lg:rounded-[32px]">
-      <StandInVideo mode={partnerTalking ? "talk" : "listen"} profile={profile} speaking={partnerTalking} wordTick={wordTick} className="absolute inset-0" />
+      <StandInVideo
+        face={face}
+        mode={partnerTalking ? "talk" : "listen"}
+        profile={profile}
+        speaking={partnerTalking}
+        wordTick={wordTick}
+        onFail={() => setFaceFailed(true)}
+        className="absolute inset-0"
+      />
       <div className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-bg/80 to-transparent" aria-hidden />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[58%] bg-gradient-to-t from-bg via-bg/85 to-transparent" aria-hidden />
 
@@ -478,6 +492,9 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
               {personalised ? `Built from ${builtFrom} shared ${builtFrom === 1 ? "detail" : "details"}.` : "Generic partner, knows nothing about them."}
             </span>
           </div>
+          {showFaceLabel && (
+            <div className="ag-frost rounded-full px-3 py-1 text-[12px] font-semibold text-lilac-soft">{name}'s chosen avatar · not their photo</div>
+          )}
         </div>
       </div>
 

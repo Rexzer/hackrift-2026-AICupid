@@ -32,6 +32,8 @@ const pair = await a
 await b.claimInvite(pair.invite, true);
 await a.setFields(toFields(me));
 await b.setFields(toFields(match));
+// The sample people's avatars (library avatars, invented people): Mei Lin is avatar 1, with talk and listen clips.
+for (const [client, person] of [[a, me], [b, match]] as const) if (person.standIn) await client.setAvatar(person.standIn);
 await b.grant();
 const receipt = await b.receipt();
 

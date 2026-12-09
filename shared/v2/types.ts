@@ -102,6 +102,8 @@ export interface MeResponse {
   sessionCap: number;
   /** Set when this login can't start another practice: "age" (said they are under 18) or "conduct" (stopped twice). */
   practiceLocked?: "age" | "conduct";
+  /** The avatar you picked for your date's practice, if any. */
+  avatar: AvatarChoice | null;
 }
 
 export type SessionMode = "generic" | "personalised";
@@ -111,6 +113,18 @@ export interface CitedField {
   ref: string;
   kind: FieldKind;
   label: string;
+}
+
+/** A stock partner voice: pitch and rate in shared/standIns.ts (STAND_IN_VOICES). */
+export type AvatarVoice = "warm" | "bright" | "calm";
+
+/**
+ * The avatar someone picked to stand in for them: one from the library (shared/standIns.ts) and a stock
+ * voice. Never a photo. It is only shown, never sent to the AI, and it isn't a shared detail.
+ */
+export interface AvatarChoice {
+  faceId: string;
+  voice: AvatarVoice;
 }
 
 export interface SessionResponse {
@@ -124,6 +138,11 @@ export interface SessionResponse {
   builtFrom: number;
   /** True after an earlier practice was stopped for conduct: this one starts on a warning (tier 3). */
   onWarning?: boolean;
+  /**
+   * Who the stage shows. Personalised: the avatar the other person picked (null if they haven't), shown
+   * only because they agreed to personalised practice. Generic: the practice partner's own avatar.
+   */
+  avatar: AvatarChoice | null;
 }
 
 export interface Nudge {

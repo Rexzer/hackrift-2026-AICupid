@@ -4,6 +4,7 @@
 //   const s = await api.startSession({ scenario: "short_answers", scene: "cafe", mode: "personalised" });
 //   const t = await api.say(s.sessionId, "Hi! How was your week?");
 import type {
+  AvatarChoice,
   ApiErrorBody,
   BriefResponse,
   ClaimResponse,
@@ -77,6 +78,9 @@ export class AICupidClient {
   /** Corrects your own first name (the other person's phone shows it on its next refresh). */
   setName(displayName: string) {
     return this.req<{ displayName: string }>("PUT", "/me/name", { displayName });
+  }
+  setAvatar(avatar: AvatarChoice | null) {
+    return this.req<{ avatar: AvatarChoice | null }>("PUT", "/me/avatar", { avatar });
   }
   fields() {
     return this.req<{ fields: FieldOut[] }>("GET", "/me/fields");

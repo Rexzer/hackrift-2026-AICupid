@@ -1,6 +1,6 @@
 // The v2 practice service: sessions and the turn pipeline (DESIGN.md §5, §6).
 // Every point where the other person's details could move re-checks consent (§5.2).
-import type { BriefResponse, CitedField, ScenarioId, SceneId, SessionMode, SessionResponse, TurnResponse, TurnSource } from "../../shared/v2/types.js";
+import type { AvatarChoice, BriefResponse, CitedField, ScenarioId, SceneId, SessionMode, SessionResponse, TurnResponse, TurnSource } from "../../shared/v2/types.js";
 import { FIELD_KIND_LABELS } from "../../shared/v2/types.js";
 import type { Clock } from "./clock.js";
 import type { ParticipantRow, SessionRow, Store, TurnRow } from "./db.js";
@@ -10,7 +10,7 @@ import { computeMetrics } from "../../shared/metrics.js";
 import { alignPreferences } from "../../shared/alignment.js";
 import { demoCoach } from "../demo.js";
 import { normaliseReport } from "../coach.js";
-import { GENERIC_NAME, groundingText, legacyScenario, opener, partnerProfile, retryNote, scriptedReply, systemPrompt, toMessages, type HistoryTurn, type PartnerContext } from "./partner.js";
+import { GENERIC_AVATAR, GENERIC_NAME, groundingText, legacyScenario, opener, partnerProfile, retryNote, scriptedReply, systemPrompt, toMessages, type HistoryTurn, type PartnerContext } from "./partner.js";
 import { BudgetExceededError, type Budget, type CoachProvider, type LlmProvider } from "./providers.js";
 import {
   AGE_REPLY,
@@ -33,6 +33,7 @@ import {
 import { scenarioCheck } from "./scenario-check.js";
 import { progress, summarise } from "./progress.js";
 import { matchTalkingPoints } from "../../shared/v2/brief.js";
+import { faceById, STAND_IN_VOICES } from "../../shared/standIns.js";
 
 export interface ServiceConfig {
   store: Store;
@@ -63,6 +64,16 @@ export class HttpError extends Error {
 }
 
 const consentError = () => new HttpError(403, "consent_unavailable", { fallback: "generic" });
+/** A participant's saved avatar, or null if none (or one no longer in the library). */
+export const avatarOf = (p: { avatar: string | null }): AvatarChoice | null => {
+  if (!p.avatar) return null;
+  try {
+    const a = JSON.parse(p.avatar) as AvatarChoice;
+    return faceById(a.faceId) && a.voice in STAND_IN_VOICES ? { faceId: a.faceId, voice: a.voice } : null;
+  } catch {
+    return null;
+  }
+};
 const lockError = (why: "age" | "conduct") => new HttpError(403, why === "age" ? "age_restricted" : "practice_locked");
 /** 409 for a closed session. When the safety policy closed it, it says so, so the app can show why. */
 const sessionEnded = (s: SessionRow) =>
@@ -234,6 +245,8 @@ export class PracticeService {
       opener: firstLine,
       builtFrom: this.context(p, s).fields.length,
       onWarning: this.carriedStrike(p) > 0,
+      // Shown, never told to the AI. The other person's pick only in personalised practice, which they agreed to.
+      avatar: o.mode === "personalised" ? avatarOf(this.store.other(p)) : { ...GENERIC_AVATAR },
     };
   }
 

@@ -8,6 +8,8 @@ import type { SamplePerson } from "../../../../shared/v2/samples";
 import { ApiError } from "../../../../shared/v2/client";
 import { api, errorText } from "../../v2";
 import { CloseIcon, ShieldIcon } from "../ui";
+import type { AvatarChoice } from "../../../../shared/v2/types";
+import AvatarPicker from "./AvatarPicker";
 
 interface Props {
   partnerName: string;
@@ -27,7 +29,7 @@ export default function MyDetails({ partnerName, onDone }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Your own first name: the creator typed the other person's, so each person can correct theirs. */
-  const [me, setMe] = useState<{ role: "A" | "B"; name: string } | null>(null);
+  const [me, setMe] = useState<{ role: "A" | "B"; name: string; avatar: AvatarChoice | null } | null>(null);
   const [name, setName] = useState("");
   const [nameBusy, setNameBusy] = useState(false);
   const [nameNote, setNameNote] = useState<string | null>(null);
@@ -36,7 +38,7 @@ export default function MyDetails({ partnerName, onDone }: Props) {
     api
       .me()
       .then((r) => {
-        setMe({ role: r.participant.role, name: r.participant.displayName });
+        setMe({ role: r.participant.role, name: r.participant.displayName, avatar: r.avatar ?? null });
         setName(r.participant.displayName);
       })
       .catch(() => setMe(null));
@@ -175,6 +177,8 @@ export default function MyDetails({ partnerName, onDone }: Props) {
           </p>
         </section>
       )}
+
+      {me && <AvatarPicker partnerName={partnerName} initial={me.avatar} />}
 
       {samples.length > 0 && (
         <label className="ag-up ag-d1 relative flex items-center justify-between gap-3 rounded-[24px] bg-lilac/12 px-4 py-3">

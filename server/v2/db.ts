@@ -3,7 +3,7 @@
 // other person's details filters by scope in SQL, so private rows never leave this module by accident.
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import type { ConsentStatus, FieldInput, FieldKind, SessionMode, ScenarioId, SceneId, TurnSource } from "../../shared/v2/types.js";
+import type { AvatarChoice, ConsentStatus, FieldInput, FieldKind, SessionMode, ScenarioId, SceneId, TurnSource } from "../../shared/v2/types.js";
 import type { BudgetLedger, Usage } from "./providers.js";
 import { BRIEF_KINDS } from "../../shared/v2/brief.js";
 
@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS participants (
   invite_hash TEXT UNIQUE,
   invite_claimed_at INTEGER,
   token_hash TEXT UNIQUE,
-  sessions_used INTEGER NOT NULL DEFAULT 0
+  sessions_used INTEGER NOT NULL DEFAULT 0,
+  avatar TEXT
 );
 CREATE TABLE IF NOT EXISTS fields (
   id TEXT PRIMARY KEY,
@@ -146,6 +147,8 @@ export interface ParticipantRow {
   display_name: string;
   invite_claimed_at: number | null;
   sessions_used: number;
+  /** JSON AvatarChoice ({ faceId, voice }), or null if none picked. Never sent to the AI. */
+  avatar: string | null;
 }
 export interface FieldRow {
   id: string;
@@ -207,7 +210,7 @@ export interface CommitInput {
   tokensOut: number;
 }
 
-const PARTICIPANT_COLS = "id, pair_id, role, display_name, invite_claimed_at, sessions_used";
+const PARTICIPANT_COLS = "id, pair_id, role, display_name, invite_claimed_at, sessions_used, avatar";
 
 export class Store implements BudgetLedger {
   readonly db: DatabaseSync;
@@ -229,6 +232,9 @@ export class Store implements BudgetLedger {
     // Lock signals on the session row (9 Dec): turns can be deleted when the other person's consent
     // changes, so a lock must not live only in a turn's verdict.
     if (!cols.some((c) => c.name === "flags")) this.db.exec("ALTER TABLE sessions ADD COLUMN flags TEXT");
+    // The avatar each person picks (9 Dec, avatars branch).
+    const pcols = this.db.prepare("PRAGMA table_info(participants)").all() as { name: string }[];
+    if (!pcols.some((c) => c.name === "avatar")) this.db.exec("ALTER TABLE participants ADD COLUMN avatar TEXT");
     // B2 (9 Dec): numbers from the coach report (no words), so the next report can compare. Goes with the pair.
     if (!cols.some((c) => c.name === "coach_summary")) this.db.exec("ALTER TABLE sessions ADD COLUMN coach_summary TEXT");
   }
@@ -761,6 +767,11 @@ export class Store implements BudgetLedger {
   /** A person correcting their own first name. */
   setDisplayName(participantId: string, name: string) {
     this.run("UPDATE participants SET display_name = ? WHERE id = ?", name, participantId);
+  }
+
+  /** The avatar this person picked for their date's practice (null clears it). Not a detail: no consent bump. */
+  setAvatar(participantId: string, avatar: AvatarChoice | null) {
+    this.run("UPDATE participants SET avatar = ? WHERE id = ?", avatar ? JSON.stringify(avatar) : null, participantId);
   }
 
   // ---------- progress between practices (B2) ----------
