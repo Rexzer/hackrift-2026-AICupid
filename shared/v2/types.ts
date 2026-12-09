@@ -177,6 +177,8 @@ export interface TurnResponse {
   givenBack?: boolean;
   /** Kinds of contact or ID detail removed from the user's line before it was kept or sent to the AI. */
   redacted?: string[];
+  /** The stage's avatar as of this line (as in SessionResponse), so a change or removal shows mid-practice. */
+  avatar?: AvatarChoice | null;
 }
 
 export type ApiErrorCode =

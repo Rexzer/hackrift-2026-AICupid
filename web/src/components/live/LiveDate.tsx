@@ -56,9 +56,16 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
   const personalised = session.mode === "personalised";
   const name = session.partnerName;
   const title = personalised ? session.partnerName : `${session.partnerName} · practice partner`;
-  const profile = partnerProfile(session);
-  // The avatar the server sent: the other person's pick (personalised) or the practice partner's own (generic).
-  const face = faceById(session.avatar?.faceId);
+  // The avatar the server sent: the other person's pick (personalised) or the practice partner's own
+  // (generic). Refreshed on every line, and cleared at once if the other person withdraws.
+  const [avatar, setAvatarState] = useState(first.avatar);
+  const avatarRef = useRef(first.avatar);
+  const setAvatar = (a: SessionResponse["avatar"]) => {
+    avatarRef.current = a;
+    setAvatarState(a);
+  };
+  const profile = partnerProfile({ ...session, avatar });
+  const face = faceById(avatar?.faceId);
   /** The avatar couldn't be shown (the silhouette took over), so its label goes too. */
   const [faceFailed, setFaceFailed] = useState(false);
   useEffect(() => setFaceFailed(false), [face?.id]);
@@ -154,7 +161,9 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
       speakRef.current?.cancel();
       setCaption(text);
       setPhase(opening ? "opening" : "partnerSpeaking");
-      speakRef.current = speak(text, profile, {
+      // Read the current session and avatar, not the first render's: after a switch to the generic
+      // partner, or an avatar change, the next line uses the new voice.
+      speakRef.current = speak(text, partnerProfile({ ...sessionRef.current, avatar: avatarRef.current }), {
         onWord: () => setWordTick((n) => n + 1),
         // Wait a moment after she finishes before opening the mic, so the tail of her voice on laptop speakers is not heard as you.
         onEnd: () => {
@@ -216,6 +225,8 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
         setNudge(null);
         setCaption("");
         setBuiltFrom(0);
+        // The withdrawn avatar goes too: the silhouette shows until the generic partner's arrives.
+        setAvatar(null);
         setSwitchNotice(`${before}'s shared details are no longer available, so you're now practising with a generic partner.`);
       },
       adopt: (generic) => {
@@ -223,11 +234,13 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
         setConductWarning(generic.onWarning ? "carried" : null);
         sessionRef.current = generic;
         setSession(generic);
+        setAvatar(generic.avatar);
       },
     };
     try {
       const turn = await sendLine(sessionRef.current.sessionId, clean, hooks);
       setBuiltFrom(turn.builtFrom);
+      if (turn.avatar !== undefined && turn.mode === sessionRef.current.mode) setAvatar(turn.avatar);
       showNudge(turn.nudge);
       const reply = turn.reply;
       addTurn({ who: "match", text: reply, t: activeMs() });

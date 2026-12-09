@@ -41,7 +41,8 @@ export default function AvatarPicker({ partnerName, initial }: Props) {
   useEffect(() => () => speaking.current?.cancel(), []);
 
   const avatars = gender ? avatarsFor(gender) : [];
-  const pickedValid = Boolean(faceId && avatars.some((a) => a.id === faceId));
+  // An avatar whose image failed can't be saved, even if it was picked before it failed.
+  const pickedValid = Boolean(faceId && !broken.has(faceId) && avatars.some((a) => a.id === faceId));
   const changed = !saved || saved.faceId !== faceId || saved.voice !== voice;
 
   const chooseGender = (g: Gender) => {
@@ -70,7 +71,7 @@ export default function AvatarPicker({ partnerName, initial }: Props) {
         setFaceId(undefined);
         setGender(undefined);
       }
-      setNote(r.avatar ? "Saved." : "Removed. Your date's practice shows a silhouette instead.");
+      setNote(r.avatar ? "Saved. It shows from your date's next line." : "Removed. Your date's practice shows a silhouette from their next line.");
     } catch (err) {
       setNote(errorText(err));
     } finally {
@@ -129,7 +130,10 @@ export default function AvatarPicker({ partnerName, initial }: Props) {
                       src={f.still}
                       alt=""
                       draggable={false}
-                      onError={() => setBroken((b) => new Set(b).add(f.id))}
+                      onError={() => {
+                        setBroken((b) => new Set(b).add(f.id));
+                        setFaceId((id) => (id === f.id ? undefined : id));
+                      }}
                       className="absolute inset-0 h-full w-full object-cover object-[50%_35%]"
                     />
                   ) : (

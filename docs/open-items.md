@@ -12,7 +12,8 @@ The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests
 - `backend-v2` is pushed, at `78aa6db`. It has guardrail tiers 1–3 (PR #2) and Xavier's UAT fixes (`eaae1a7`).
 - Branch `open-items-finish`, in **PR #3 into `backend-v2`** (opened 9 Dec 02:25, waiting for Xavier's review), adds the code items from the judges' review and the rest of phase B: J5 (live mode locked down), J9 (scenario check), progress between practices, name correction, no live tip in "Respecting boundaries", the five v2 coach skills scored by rules, the brief as talking points, tombstones, and bugs #2 and #4–#7. The README is up to date. 157 tests pass with no API calls.
 - **Not yet tried live:** the coach prompt now gives the AI the rules' scores to explain. Tests cover it, but no live call has been made: watch the first live report (J2).
-- What's left is mostly team work: the evidence round (J1), a stable host and the real two-phone run (J2 / F6), avatars, and the pitch.
+- **Avatars on v2** (9 Dec): branch `avatars-v2`, in **PR #6 into `avatars`** (waiting for Dysteriaaa's review). Merging it updates PR #4 into `main`. See §2, the 8 Dec avatars row.
+- What's left is mostly team work: the evidence round (J1), a stable host and the real two-phone run (J2 / F6), merging the avatars PRs, and the pitch.
 - A mock judging panel scored the project 3.33 / 5 on 9 Dec: the gaps were evidence and demo readiness, not engineering (§1a).
 
 | Phase | What it covers | Status |
@@ -127,7 +128,7 @@ Notes:
 **Changed for the team:**
 - The app opens on "Start a practice pair / I have an invite". The match list and the v1 date brief with its venue map are still in the code but no longer reachable (venues are on hold). The v2 brief is the "Talking points you share" card on the pair page (B2).
 - A date where you say nothing is not counted against the 3 sessions.
-- Avatars (§2) are still to do: the live date shows the Afterglow portrait until they land.
+- Avatars (§2) are built for v2 on `avatars-v2` (PR #6). Until it is merged, the live date shows the Afterglow portrait.
 
 ### Phase B: after phase A
 
@@ -144,7 +145,7 @@ B1 and B2 are built. If the demo needs trimming, hide in this order: the "Your p
 1. **Review and merge PR #3** (`open-items-finish` into `backend-v2`): Xavier.
 2. **J2 / F6: stable host and the two-phone run** over HTTPS, recorded as the backup video. On the host, set `AI_MODE=live` and `PAIR_CREATE_KEY` first (J5). Then `npm run stats` for the real cost per session.
 3. **J1: evidence round** (team): sessions plus short interviews, written up in `docs/evidence.md` (skeleton ready). `npm run evidence` prints the generic-vs-personalised table from the database: run it **before the pairs expire**.
-4. **Avatars:** PR #4 (`avatars`, Dysteriaaa) is open **into `main`**, built on the v1 screens. Once PR #3 is in, retarget it to `backend-v2` and wire it into v2 (see §2, 8 Dec avatars row).
+4. **Avatars:** review and merge **PR #6** (`avatars-v2` into `avatars`): Dysteriaaa. Then merge **PR #4** (`avatars` into `main`). Both build, and 171 tests pass with no API calls. After that, check the avatar and its voice on two real phones (§6).
 5. **Bug #2: coach speed.** The scenario check now shows during the wait; watch the wait on the first live run.
 6. **Pitch answer to "why voice-only?":** a draft is in §1a; the team decides the wording.
 7. **Venues in the brief:** only if the team takes them off hold (§3).
@@ -185,7 +186,7 @@ Seven judge personas scored the build at **3.33 / 5** (Problem & Impact 2.7, Pro
 |---|---|---|
 | 8 Dec | The name is **AICupid**, not Warm-Up | The code and docs are renamed (docs on 9 Dec, §5 #7). The v2 Idea Brief keeps its own title. |
 | 8 Dec | Practice is **voice-only**, with no typing | As built on `live-date`, now in `main` |
-| 8 Dec | **Avatars** replace the generated stand-in faces | **PR #4 open** (9 Dec): six stylised avatars (stills; `avatar-f1` also has talk and listen clips) and a gender step at sign-up. It targets `main` and the v1 screens, and conflicts with `backend-v2` in `LiveDate.tsx`. For v2, the partner's avatar has to reach the other phone through consent (a shared detail the server returns with the session), because v2 phones never hold the other person's profile. |
+| 8 Dec | **Avatars** replace the generated stand-in faces | **Built for v2** (9 Dec), in two PRs. **PR #4** (`avatars` into `main`, Dysteriaaa): six stylised avatars (stills; `avatar-f1` also has talk and listen clips), built on the v1 screens. **PR #6** (`avatars-v2` into `avatars`, Xavier): merges `main` into it (one conflict, `LiveDate.tsx`, kept the v2 screen) and wires it into v2. Each person picks an avatar and a stock voice (Warm, Bright or Calm) on **My details**. Woman / Man only filters the list, and gender isn't stored. The server keeps `{ faceId, voice }` on the participant (`PUT /me/avatar`, library ids only). Each session and each line carries `avatar`: in personalised practice it is the date's pick, which they agreed to by granting consent (a silhouette if they haven't picked one); in generic practice it is always the partner's own (`avatar-f1`). It is never sent to the AI, and it isn't a shared detail: picking one changes no consent and ends no practice. A change or removal shows from the next line. On withdrawal mid-date the avatar and its label go at once. The partner's voice follows the avatar. If autoplay is refused, the animated still shows. `seed:demo` gives Mei Lin avatar 1. Tests: `tests/v2/avatars.test.ts`. Checked in a desktop browser with the simulated AI. |
 | 8 Dec | Backend first: server-side consent, guardrails, tests | Design in `DESIGN.md` |
 | 8 Dec | The coach model is `claude-sonnet-5-5`, effort medium | 12.5 s against 21.5 s on Opus. Low effort gave no speed-up. Set `COACH_MODEL=claude-sonnet-5-5` in **every** demo machine's `.env`. |
 | 9 Dec | The practice partner model is `claude-sonnet-5-5`, effort medium (was Opus at effort low) | Now the default in the code. Speed not measured yet: check the reply time in the first live run. |
@@ -241,6 +242,7 @@ Found in testing on 8 Dec, on the `live-date` code that's now in `main`. All run
 - **The pair key on the real host:** tested in a desktop browser and in tests, not yet over the tunnel on a phone.
 - **The coach with rule-set scores (B2) in a live call:** the prompt now hands the AI the rules' scores to explain. Covered by tests with no AI; check the first live report.
 - **Talking points and name correction on two real phones:** checked in two desktop browser windows only.
+- **Avatars on real phones:** the clips' autoplay (iOS Safari can refuse it, and the animated still should then show), the voice following the avatar, and the avatar changing mid-practice. Checked in a desktop browser only.
 
 ## 7. Risks to keep in mind
 

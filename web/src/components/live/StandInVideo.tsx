@@ -44,7 +44,8 @@ export default function StandInVideo({ face, mode, profile, speaking, wordTick =
     for (const v of [talk.current, listen.current]) {
       if (!v) continue;
       v.muted = true; // React does not always reflect the muted attribute
-      v.play().catch(() => {}); // autoplay refusal: the still shows, nothing else to do
+      // Autoplay refused: fall back to the animated still (case 2), as for a clip that fails to load.
+      v.play().catch(() => setClipsFailed(true));
     }
   }, [hasClips, face?.id]);
 

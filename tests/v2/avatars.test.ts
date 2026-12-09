@@ -102,3 +102,22 @@ test("avatars: the avatar is never sent to the AI", async () => {
     await h.close();
   }
 });
+
+test("avatars: each line carries the current avatar, so a change or removal shows mid-practice", async () => {
+  const h = await harness();
+  try {
+    const { A, B } = await h.seed();
+    await h.call("PUT", "/me/avatar", B, { avatar: HERS });
+    const s = await h.startSession(A, "personalised");
+    assert.deepEqual(s.body.avatar, HERS);
+    assert.deepEqual((await h.say(A, s.body.sessionId, "what do you do on weekends?")).body.avatar, HERS);
+    await h.call("PUT", "/me/avatar", B, { avatar: null });
+    assert.equal((await h.say(A, s.body.sessionId, "do you like hiking?")).body.avatar, null, "removed: the silhouette from the next line");
+    await h.call("PUT", "/me/avatar", B, { avatar: { faceId: "avatar-f2", voice: "calm" } });
+    assert.deepEqual((await h.say(A, s.body.sessionId, "any favourite trails?")).body.avatar, { faceId: "avatar-f2", voice: "calm" });
+    const g = await h.startSession(A, "generic");
+    assert.deepEqual((await h.say(A, g.body.sessionId, "hi there")).body.avatar, GENERIC_AVATAR);
+  } finally {
+    await h.close();
+  }
+});

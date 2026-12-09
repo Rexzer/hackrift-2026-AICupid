@@ -246,7 +246,7 @@ export class PracticeService {
       builtFrom: this.context(p, s).fields.length,
       onWarning: this.carriedStrike(p) > 0,
       // Shown, never told to the AI. The other person's pick only in personalised practice, which they agreed to.
-      avatar: o.mode === "personalised" ? avatarOf(this.store.other(p)) : { ...GENERIC_AVATAR },
+      avatar: this.sessionAvatar(p, o.mode),
     };
   }
 
@@ -572,7 +572,14 @@ export class PracticeService {
     // (data minimisation). The rules below still read the line as said.
     const said = redactContact(body.text);
     const out = await this.turnOnce(p, sessionId, body, said.text, said.removed);
-    return said.removed.length ? { ...out, redacted: said.removed } : out;
+    // The avatar is read again on every line, so a change (or removal) shows without ending the practice.
+    const withAvatar = { ...out, avatar: this.sessionAvatar(p, out.mode) };
+    return said.removed.length ? { ...withAvatar, redacted: said.removed } : withAvatar;
+  }
+
+  /** Who the stage shows: the other person's pick in personalised practice (which they agreed to), else the generic partner's. */
+  private sessionAvatar(p: ParticipantRow, mode: SessionMode): AvatarChoice | null {
+    return mode === "personalised" ? avatarOf(this.store.other(p)) : { ...GENERIC_AVATAR };
   }
 
   private async turnOnce(
