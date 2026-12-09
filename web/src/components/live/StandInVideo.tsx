@@ -11,6 +11,7 @@
 //    caption at the bottom; from 1024 px it fills the stage. The frame is used for every case above.
 // 4. No avatar, an older saved avatar that is no longer in the library, or the still image itself fails (cases 2 and 3
 //    need it): the faceless Afterglow silhouette, and onFail tells the stage to drop the "chosen avatar" label. No error is shown.
+// Reduced motion: no clips at all. The still image shows (case 3), and AvatarStill keeps it still.
 // The caller sets the size and position (e.g. "absolute inset-0"): do not add a position class here,
 // because Tailwind emits `relative` after `absolute` and would silently win over it.
 import { useEffect, useRef, useState } from "react";
@@ -31,7 +32,24 @@ interface Props {
   onFail?: () => void;
 }
 
+const REDUCE_MOTION = "(prefers-reduced-motion: reduce)";
+
+/** True while the user asks for reduced motion; follows the setting if it changes mid-date. */
+function useReducedMotion(): boolean {
+  const [reduce, setReduce] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.(REDUCE_MOTION).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(REDUCE_MOTION);
+    if (!mq) return;
+    const update = () => setReduce(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+  return reduce;
+}
+
 export default function StandInVideo({ face, mode, profile, speaking, wordTick = 0, className = "", onFail }: Props) {
+  const reduceMotion = useReducedMotion();
   const talk = useRef<HTMLVideoElement>(null);
   const listen = useRef<HTMLVideoElement>(null);
   // Failures are remembered per avatar id, so a different avatar gets a fresh chance without a reset effect. (A reset
@@ -40,8 +58,9 @@ export default function StandInVideo({ face, mode, profile, speaking, wordTick =
   const [listenFailedFor, setListenFailedFor] = useState<string | undefined>();
   const [stillFailedFor, setStillFailedFor] = useState<string | undefined>();
   const stillFailed = Boolean(face) && stillFailedFor === face?.id;
-  const hasTalk = Boolean(face?.talk) && !(Boolean(face) && talkFailedFor === face?.id);
-  const hasListen = Boolean(face?.listen) && !(Boolean(face) && listenFailedFor === face?.id);
+  // Under reduced motion the clips are never used: looping video is motion.
+  const hasTalk = !reduceMotion && Boolean(face?.talk) && !(Boolean(face) && talkFailedFor === face?.id);
+  const hasListen = !reduceMotion && Boolean(face?.listen) && !(Boolean(face) && listenFailedFor === face?.id);
   /** Case 1: both clips. */
   const bothClips = hasTalk && hasListen;
   /** Case 2 (fallback): a talk clip over the animated still. */
