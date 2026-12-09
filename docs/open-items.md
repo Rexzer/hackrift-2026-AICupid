@@ -1,6 +1,6 @@
 # AICupid: open items and decisions
 
-Last updated **Wed 9 Dec 2026, 02:20 SGT**. This is the one place to see what's decided, what's on hold, what's still open and what's broken. Change a line when its status changes, and add the date.
+Last updated **Wed 9 Dec 2026, 10:45 SGT**. This is the one place to see what's decided, what's on hold, what's still open and what's broken. Change a line when its status changes, and add the date.
 
 The backend design is in [`DESIGN.md`](../DESIGN.md). The product brief is the v2 Idea Brief (Warm-Up v2.1); where it conflicts with this file, this file wins.
 
@@ -8,7 +8,7 @@ The backend design is in [`DESIGN.md`](../DESIGN.md). The product brief is the v
 
 The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests passing and no API calls. Use invented sample profiles only.
 
-**Where we are (Wed 9 Dec, 02:20):**
+**Where we are (Wed 9 Dec, 10:45):**
 - `backend-v2` is pushed, at `78aa6db`. It has guardrail tiers 1–3 (PR #2) and Xavier's UAT fixes (`eaae1a7`).
 - Branch `open-items-finish`, in **PR #3 into `backend-v2`** (opened 9 Dec 02:25, waiting for Xavier's review), adds the code items from the judges' review and the rest of phase B: J5 (live mode locked down), J9 (scenario check), progress between practices, name correction, no live tip in "Respecting boundaries", the five v2 coach skills scored by rules, the brief as talking points, tombstones, and bugs #2 and #4–#7. The README is up to date. 157 tests pass with no API calls.
 - **Not yet tried live:** the coach prompt now gives the AI the rules' scores to explain. Tests cover it, but no live call has been made: watch the first live report (J2).
@@ -92,7 +92,7 @@ The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests
 
 **How to try it (curl proof):**
 1. `npm start`.
-2. `npm run seed:demo`, then copy the `export …` line it prints.
+2. `npm run seed:demo`, then copy the `export …` line it prints. If the server has `PAIR_CREATE_KEY` set, put the same value in `.env` first (fixed 9 Dec, #11).
 3. `bash scripts/demo/consent-proof.sh`.
 
 Notes:
@@ -143,8 +143,8 @@ B1 and B2 are built. If the demo needs trimming, hide in this order: the "Your p
 
 1. **Review and merge PR #3** (`open-items-finish` into `backend-v2`): Xavier.
 2. **J2 / F6: stable host and the two-phone run** over HTTPS, recorded as the backup video. On the host, set `AI_MODE=live` and `PAIR_CREATE_KEY` first (J5). Then `npm run stats` for the real cost per session.
-3. **J1: evidence round** (team): sessions plus short interviews, written up in `docs/evidence.md`.
-4. **Avatars** (frontend, in parallel).
+3. **J1: evidence round** (team): sessions plus short interviews, written up in `docs/evidence.md` (skeleton ready). `npm run evidence` prints the generic-vs-personalised table from the database: run it **before the pairs expire**.
+4. **Avatars:** PR #4 (`avatars`, Dysteriaaa) is open **into `main`**, built on the v1 screens. Once PR #3 is in, retarget it to `backend-v2` and wire it into v2 (see §2, 8 Dec avatars row).
 5. **Bug #2: coach speed.** The scenario check now shows during the wait; watch the wait on the first live run.
 6. **Pitch answer to "why voice-only?":** a draft is in §1a; the team decides the wording.
 7. **Venues in the brief:** only if the team takes them off hold (§3).
@@ -156,7 +156,7 @@ Seven judge personas scored the build at **3.33 / 5** (Problem & Impact 2.7, Pro
 
 | # | Task | Who | Status |
 |---|---|---|---|
-| J1 | **Evidence round:** 4–6 sessions comparing generic and personalised practice, plus about 5 short interviews. Write the numbers honestly in `docs/evidence.md`. Uses a few dozen API calls. Biggest gain (Problem & Impact +1). | Team | **Not started** |
+| J1 | **Evidence round:** 4–6 sessions comparing generic and personalised practice, plus about 5 short interviews. Write the numbers honestly in `docs/evidence.md`. Uses a few dozen API calls. Biggest gain (Problem & Impact +1). | Team | **Not started.** Tooling ready 9 Dec: `npm run evidence` (numbers only, rules-set scores) and the `docs/evidence.md` skeleton. |
 | J2 | **Stable host and two-phone run:** a named Cloudflare tunnel, one real two-phone date with a mid-date withdrawal and the refused curl request, recorded as the backup video. Gives real cost numbers. (Same as F6.) | Team | **Not started** |
 | J3 | README rewrite, contradicting docs fixed, `docs/data-map.md` | Code | **Done** 9 Dec (`f585817`) |
 | J4 | Retention: idle transcripts cleared after 30 min, audit rows go with the pair, `secure_delete`, `db:inspect`, tests | Code | **Done** 9 Dec (`f585817`) |
@@ -185,7 +185,7 @@ Seven judge personas scored the build at **3.33 / 5** (Problem & Impact 2.7, Pro
 |---|---|---|
 | 8 Dec | The name is **AICupid**, not Warm-Up | The code and docs are renamed (docs on 9 Dec, §5 #7). The v2 Idea Brief keeps its own title. |
 | 8 Dec | Practice is **voice-only**, with no typing | As built on `live-date`, now in `main` |
-| 8 Dec | **Avatars** replace the generated stand-in faces | Not started. Only `face-b` has clips today. |
+| 8 Dec | **Avatars** replace the generated stand-in faces | **PR #4 open** (9 Dec): six stylised avatars (stills; `avatar-f1` also has talk and listen clips) and a gender step at sign-up. It targets `main` and the v1 screens, and conflicts with `backend-v2` in `LiveDate.tsx`. For v2, the partner's avatar has to reach the other phone through consent (a shared detail the server returns with the session), because v2 phones never hold the other person's profile. |
 | 8 Dec | Backend first: server-side consent, guardrails, tests | Design in `DESIGN.md` |
 | 8 Dec | The coach model is `claude-sonnet-5-5`, effort medium | 12.5 s against 21.5 s on Opus. Low effort gave no speed-up. Set `COACH_MODEL=claude-sonnet-5-5` in **every** demo machine's `.env`. |
 | 9 Dec | The practice partner model is `claude-sonnet-5-5`, effort medium (was Opus at effort low) | Now the default in the code. Speed not measured yet: check the reply time in the first live run. |
@@ -230,6 +230,8 @@ Found in testing on 8 Dec, on the `live-date` code that's now in `main`. All run
 | 8 | **`.env` trap:** a key listed twice, where the second copy is empty, silently switches the app to demo mode (the last copy wins) | Medium | Keep each key on one line only. Check that `/api/health` says `live`. |
 | 9 | The Gemini option is still in the code on `main` | Medium (privacy) | Don't set `GEMINI_API_KEY` or `AI_PROVIDER=gemini` on any pilot or demo machine. The new backend refuses it. |
 | 10 | **Rate limits break behind the tunnel:** `trust proxy` was only set on Vercel, so every visitor through `cloudflared` shared one IP and one limit | Medium (demo) | **Fixed** 9 Dec (`eaae1a7`): off Vercel, the server trusts the loopback proxy only, so each phone gets its own limit. |
+| 11 | `npm run seed:demo` failed with a bare 403 once `PAIR_CREATE_KEY` was set (J5), so the curl proof couldn't be set up on the real host | Medium (demo) | **Fixed** 9 Dec: the seed reads `PAIR_CREATE_KEY` from `.env` or the environment and sends it; without it, it says what to set. Checked against `npm start` with a key. |
+| 12 | The curl consent proof's "live nudge fires" step showed no nudge: it practised "Respecting boundaries", which has no live tip since the judges' review | Medium (demo) | **Fixed** 9 Dec: the proof practises "short answers" and now checks that the tip is in the reply. Rerun: all steps pass. |
 
 ## 6. Not tested yet
 

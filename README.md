@@ -41,9 +41,10 @@ On Windows use Command Prompt (`copy .env.example .env`), or `npm.cmd` in PowerS
 | `npm test` | 157 tests. Fakes only, no API calls |
 | `npm run typecheck` | TypeScript check |
 | `npm run eval:safety` | Safety-rule eval, no AI. Rewrites `docs/safety-eval.md` |
-| `npm run seed:demo` | Makes a demo pair on a running server and prints the tokens for the curl proof |
+| `npm run seed:demo` | Makes a demo pair on a running server and prints the tokens for the curl proof. Sends `PAIR_CREATE_KEY` from `.env` if the server needs one |
 | `npm run db:inspect` | Deletion proof: rows per table for each pair, counts only. `-- <pairId> --sweep-at +73h --find "<a detail>"` runs the expiry sweep as if 73 h had passed, then searches the raw database file for that detail |
 | `npm run stats` | Cost per session in US$ and S$, from anonymous token counters |
+| `npm run evidence` | Generic vs personalised practice for the evidence round (J1): rules-set scores, numbers only. `-- --since 2026-12-09T10:00` limits it to one round. Run it before the pairs expire |
 | `npm run deploy` | Vercel: the app shell only (demo mode, no key) |
 
 ### Demo proofs
@@ -51,7 +52,7 @@ On Windows use Command Prompt (`copy .env.example .env`), or `npm.cmd` in PowerS
 ```bash
 npm start                                   # terminal 1
 npm run seed:demo                           # copy the export line it prints
-bash scripts/demo/consent-proof.sh          # 401 without a token; B withdraws; A's next line gets 403
+bash scripts/demo/consent-proof.sh          # 401 without a token; the live tip fires; B withdraws; A's next line gets 403
 npm run db:inspect -- <pairId> --sweep-at +73h --find "<one of the details>"   # rows gone, value gone from the file
 ```
 
