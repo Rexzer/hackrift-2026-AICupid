@@ -10,7 +10,7 @@ import { computeMetrics } from "../../shared/metrics.js";
 import { alignPreferences } from "../../shared/alignment.js";
 import { demoCoach } from "../demo.js";
 import { normaliseReport } from "../coach.js";
-import { GENERIC_AVATAR, GENERIC_NAME, groundingText, legacyScenario, opener, partnerProfile, retryNote, scriptedReply, systemPrompt, toMessages, type HistoryTurn, type PartnerContext } from "./partner.js";
+import { GENERIC_AVATAR, GENERIC_NAME, groundingText, legacyScenario, opener, partnerProfile, retryNote, scriptedMoment, scriptedReply, systemPrompt, toMessages, type HistoryTurn, type PartnerContext } from "./partner.js";
 import { BudgetExceededError, UnusableReplyError, type Budget, type CoachProvider, type LlmProvider } from "./providers.js";
 import {
   AGE_REPLY,
@@ -389,6 +389,8 @@ export class PracticeService {
       } catch (err) {
         // A refused or malformed report was still billed: it counts towards the spend cap.
         if (err instanceof UnusableReplyError) this.store.recordUsage("coach", err.usage, this.now(), err.usage.model ?? coach.model);
+        // Cut off at the timeout: no usage comes back, but it may still be billed, so its hold is charged.
+        else if (abort.signal.aborted && !(err instanceof BudgetExceededError)) this.store.chargeAborted(this.cfg.reserveUsd?.coach ?? 0, this.now());
         if (err instanceof HttpError) throw err;
         this.cfg.log?.("coach_error", { code: errorCode(err) });
         report = { ...fallback, source: "demo-fallback" };
@@ -778,6 +780,9 @@ export class PracticeService {
     // This practice has had its live replies: the rest are scripted, and the app says why.
     const cap = this.cfg.liveRepliesPerPractice;
     if (cap !== undefined && this.store.modelTurns(s.id) >= cap) return this.toResponse(scripted("fallback", "practice_limit"), s.mode);
+    // The scenario's moment (a no, a different view, a silence, a boundary) is scripted even in live mode,
+    // so it always happens and the scenario check has something to judge. No model call.
+    if (scriptedMoment(ctx, priorHistory, spoken)) return this.toResponse(scripted("scripted", "scenario_moment"), s.mode);
 
     // Live generation, raced against the server deadline.
     const abort = new AbortController();
@@ -861,6 +866,10 @@ export class PracticeService {
           this.store.recordUsage("partner", err.usage, this.now(), err.usage.model ?? provider.model);
           tokensIn += err.usage.tokensIn + err.usage.cacheRead + err.usage.cacheWrite;
           tokensOut += err.usage.tokensOut;
+        } else if (signal.aborted && !(err instanceof BudgetExceededError)) {
+          // Cut off at the server deadline: no usage comes back, but the call may still be billed, so the
+          // money held for it is charged to the day instead of released.
+          this.store.chargeAborted(this.cfg.reserveUsd?.partner ?? 0, this.now());
         }
         release();
         if (signal.aborted) throw err;

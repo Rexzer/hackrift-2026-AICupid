@@ -52,6 +52,8 @@ export async function harness(
     pairKey?: string;
     /** Live replies per practice before they turn scripted (the demo budget). */
     liveRepliesPerPractice?: number;
+    /** Money held per call while it runs (the spend cap). */
+    reserveUsd?: { partner: number; coach: number };
   } = {},
 ) {
   const clock = new TestClock();
@@ -66,6 +68,7 @@ export async function harness(
     sessionCap: 3,
     turnCap: 40,
     liveRepliesPerPractice: opts.liveRepliesPerPractice,
+    reserveUsd: opts.reserveUsd,
     coach: opts.coach ?? null,
   }, { samples: opts.samples, pairKey: opts.pairKey });
   const app = express();

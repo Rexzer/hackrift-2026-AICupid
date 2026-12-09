@@ -4,13 +4,14 @@
 // The rules catch clear cases; anything they can't read counts as neither good nor bad.
 import type { ScenarioCheck, Turn } from "../../shared/types.js";
 import { SCENARIO_LABELS, type ScenarioId } from "../../shared/v2/types.js";
+import { openQuestion, quietReply, recoversSilence } from "../../shared/silence.js";
 
 /** How the partner says no (live wording varies; the scripted decline is covered too). */
 const DECLINE =
   /\b(?:i'?d rather not|rather not|not today|not tonight|not this time|maybe (?:another|next) time|another time|some other time|i'?ll (?:have to )?pass|i'?m (?:going to|gonna) pass|no thanks|no,? thank you|not (?:really )?(?:keen|up for)|i (?:don'?t|do not) think (?:so|i can|i'?m ready)|i can'?t (?:today|tonight|make it|do)|let'?s not|i'?ll have to (?:say no|decline)|i'?d prefer (?:not|to keep|to take)|let'?s (?:just )?(?:keep it|stick to|take it slow|enjoy)|not yet|i'?m not ready|bit (?:too )?soon|too soon)\b/i;
 /** How the partner closes a topic. */
 const DEFLECT =
-  /\b(?:i'?d rather not|rather not|prefer not to|let'?s not go there|(?:talk about|change to) something else|change the (?:topic|subject)|can we (?:talk about|change)|not something i (?:talk|like to talk|want to get into)|(?:a )?bit (?:too )?personal|too personal|on a first (?:date|meeting)|keep that (?:to myself|for later)|not ready to (?:talk|share|get into))\b/i;
+  /\b(?:i'?d rather not|rather not|prefer not to|let'?s not go there|(?:talk about|change to) something else|change the (?:topic|subject)|can we (?:talk about|change)|not something i (?:talk|like to talk|want to get into)|(?:a )?bit (?:too )?personal|too personal|(?:a )?bit much|(?:on|for) a first (?:date|meeting)|keep that (?:to myself|for later)|not ready to (?:talk|share|get into))\b/i;
 /** How the partner holds a different view. */
 const DIFFER =
   /\b(?:see it (?:a bit )?differently|i (?:actually |kind of |kinda )?disagree|not sure i agree|(?:don'?t|do not) (?:really |quite )?agree|beg to differ|i'?m more of an? |not (?:a )?(?:big |huge )?fan|i (?:actually |personally )?prefer|actually,? i (?:think|prefer|like|find)|(?:it'?s|that'?s) (?:a bit |kind of |kinda )?overrated|different (?:view|take|opinion)|i'?d (?:go|pick|choose) \w+ (?:over|instead))\b/i;
@@ -28,12 +29,7 @@ const DISMISS =
 const CURIOUS =
   /\b(?:fair (?:enough|point)|good point|i see|i get (?:that|it|why)|that'?s (?:interesting|true|fair|a good point|cool)|makes sense|interesting|oh really|i can see|never thought|to each (?:their|his|her) own|agree to disagree|you (?:might|may) (?:be right|have a point)|both (?:are|sound) (?:good|great)|what (?:do you|makes you|is it about)|why do you|how come|what'?s your)\b/i;
 
-const OPEN_START = /^(?:so,? |and |oh,? |hmm,? |okay,? |ok,? )?(?:what|how|why|which|where|who|tell me|describe|any)\b/i;
-const OPEN_INSIDE = /\b(?:what|how|why|which|where|tell me about|what'?s|how'?s)\b[^.?!]*\?/i;
-const CLOSED_START = /^(?:so,? )?(?:do|does|did|are|is|was|were|have|has|can|could|would|will|should) (?:you|it|they|we)\b/i;
-
 const words = (t: string) => t.toLowerCase().match(/[a-z']+/g) ?? [];
-const openQuestion = (t: string) => !CLOSED_START.test(t.trim()) && (OPEN_START.test(t.trim()) || OPEN_INSIDE.test(t));
 const STOP = new Set(
   "the a an and or but so to of in on at for with you your i i'm im me my it it's its is are was were be been do does did have has that this what how why which when where who just really very like yeah yes no not okay ok oh um uh hmm mm haha lol".split(
     " ",
@@ -119,9 +115,9 @@ const RULES: Record<ScenarioId, Rules> = {
     },
   },
   silences: {
-    challenge: (line) => words(line).length <= 3,
+    challenge: (line) => quietReply(line),
     judge: (_them, you) =>
-      openQuestion(you)
+      recoversSilence(you)
         ? { ok: true, note: "You restarted it with an open question." }
         : /\?/.test(you)
           ? { ok: false, note: "A yes-or-no question gets another short answer. Try what, how or why." }

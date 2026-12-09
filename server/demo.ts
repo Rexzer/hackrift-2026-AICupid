@@ -2,6 +2,7 @@
 // Deterministic on purpose (no randomness), so a rehearsed demo plays the same way twice.
 import type { Alignment, CoachReport, Metrics, Profile, Scenario, Skill, Turn } from "../shared/types.js";
 import { isQuestion, words } from "../shared/metrics.js";
+import { quietReply, recoversSilence } from "../shared/silence.js";
 import { sharedView } from "../shared/consent.js";
 import { flagsNotInAlignment } from "../shared/alignment.js";
 
@@ -57,7 +58,7 @@ export function demoReply(p: Profile, s: Scenario, turns: Turn[]): string {
     "What about you?",
     "How about you, what do you do on weekends?",
     "Okay, your turn. What's something you're into lately?",
-    "What made you sign up for FirstDate, actually?",
+    "What made you say yes to meeting up, actually?",
   ];
   const back = askBack[n % askBack.length];
 
@@ -95,11 +96,12 @@ const TIPS: Record<Skill, string> = {
 const SPOKEN_MS_PER_WORD = 400;
 
 /**
- * Recovery from silence (rules): a quiet moment is a reply of theirs of four words or fewer (not the
+ * Recovery from silence (rules): a quiet moment is a short reply of theirs (shared/silence.ts, not the
  * opener), or a real pause of over 25 s before you answered. Turn times are when a line arrived, so
  * the time it took to say their line and yours is taken off first: a long reply is not a silence.
- * You recovered if your line asked something or said eight words or more. A short line of yours with
- * nothing quiet before it ("Hi Mei Lin!", "Yes, I do.") is not a silence.
+ * You recovered if your line asked an open question: the same rule as the "Awkward silences" check,
+ * so the score and the report's headline agree. A short line of yours with nothing quiet before it
+ * ("Hi Mei Lin!", "Yes, I do.") is not a silence.
  */
 export function recovery(turns: Turn[]): { moments: number; recovered: number } {
   let moments = 0;
@@ -108,12 +110,12 @@ export function recovery(turns: Turn[]): { moments: number; recovered: number } 
     if (t.who !== "user") continue;
     const prev = turns[i - 1];
     const n = words(t.text).length;
-    const quiet = i >= 2 && prev?.who === "match" && words(prev.text).length <= 4;
+    const quiet = i >= 2 && prev?.who === "match" && quietReply(prev.text);
     const spoken = prev ? (words(prev.text).length + n) * SPOKEN_MS_PER_WORD : 0;
     const paused = prev !== undefined && t.t - prev.t - spoken > 25_000;
     if (!quiet && !paused) continue;
     moments++;
-    if (isQuestion(t.text) || n >= 8) recovered++;
+    if (recoversSilence(t.text)) recovered++;
   }
   return { moments, recovered };
 }

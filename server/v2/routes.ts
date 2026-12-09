@@ -270,6 +270,12 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[];
     store.changeConsent(who(req).id, "revoked", clock.now(), "revoked");
     res.json(receipt(who(req)));
   });
+  // G: close the pair now. Deletes everything in it for both people; their logins then get "expired".
+  router.post("/pair/close", auth, (req, res) => {
+    if (req.body?.confirm !== true) throw new HttpError(400, "confirm_required");
+    store.closePair(who(req).pair_id, clock.now());
+    res.json({ closed: true });
+  });
   router.post("/me/consent/decline", auth, (req, res) => {
     store.changeConsent(who(req).id, "declined", clock.now(), "declined");
     res.json(receipt(who(req)));

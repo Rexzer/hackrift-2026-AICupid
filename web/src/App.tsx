@@ -197,6 +197,16 @@ export default function App() {
     signedOut("Signed out of the pair on this device.");
   };
 
+  const closePair = async () => {
+    if (!window.confirm("Close this pair now? Everything in it is deleted for both of you: details, consent, practices and reports. This can't be undone.")) return;
+    try {
+      await api.closePair();
+      signedOut("Pair closed. Everything in it was deleted, for both of you.");
+    } catch (err) {
+      if (!endedOrGone(err)) window.alert(errorText(err));
+    }
+  };
+
   const healthy = health && health !== "unavailable";
   const usedUp = healthy && health.budget?.state === "used_up";
 
@@ -258,6 +268,7 @@ export default function App() {
               setScreen({ name: "setup", me });
             }}
             onLeave={leave}
+            onClose={() => void closePair()}
             onSignedOut={signedOut}
           />
         )}

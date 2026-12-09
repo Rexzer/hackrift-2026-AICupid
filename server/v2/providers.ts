@@ -317,10 +317,16 @@ export class FakeProvider implements LlmProvider {
     return this.calls.map((c) => [c.system, ...c.messages.map((m) => m.content)].join("\n")).join("\n");
   }
 
-  async generate(req: ProviderRequest): Promise<ProviderReply> {
+  async generate(req: ProviderRequest, signal?: AbortSignal): Promise<ProviderReply> {
     const call = this.calls.length;
     this.calls.push(structuredClone(req));
-    if (this.gate) await this.gate;
+    // Like the SDK: a paused call cut off by the deadline rejects, and no usage comes back.
+    if (this.gate) {
+      await Promise.race([
+        this.gate,
+        new Promise<never>((_, reject) => signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true })),
+      ]);
+    }
     const out = this.responder(req, call);
     if (out instanceof Error) throw out;
     return { ...out, tokensIn: 100, cacheRead: 0, cacheWrite: 0, tokensOut: 20 };

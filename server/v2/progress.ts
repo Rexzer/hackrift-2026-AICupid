@@ -29,6 +29,9 @@ export function nextScenario(history: PracticeSummary[]): Progress["next"] {
   // The moment came up and didn't go well: the same scenario again.
   if (now.verdict === "work_on" || now.verdict === "mixed")
     return { scenario: now.scenario, label: label(now.scenario), why: "Have another go at the same moment, using the tip above." };
+  // The moment never came up: the skill wasn't practised, so suggest it again rather than moving on.
+  if (now.verdict === "not_reached")
+    return { scenario: now.scenario, label: label(now.scenario), why: "The moment didn't come up last time. Give it another go." };
   const done = new Set(history.map((h) => h.scenario));
   const fresh = SUGGEST_ORDER.find((s) => !done.has(s));
   if (fresh) return { scenario: fresh, label: label(fresh), why: "You haven't practised this one yet." };

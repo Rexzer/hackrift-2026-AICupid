@@ -139,6 +139,10 @@ export default function MyDetails({ partnerName, onDone }: Props) {
           Details switched on are sent to Anthropic's Claude AI (a US company) to shape the practice replies.
         </p>
         <p className="mt-2 text-[15px] leading-[1.4] text-muted">
+          {partnerName} also sees some switched-on details word for word: what you enjoy talking about, what you'd rather not discuss, and your
+          conversation style appear in their coaching report and live tips.
+        </p>
+        <p className="mt-2 text-[15px] leading-[1.4] text-muted">
           An interest can also be a talking point. When you and {partnerName} both mark matching ones, they show on both your pair pages. No AI is
           involved, and nothing that doesn't match is shown.
         </p>

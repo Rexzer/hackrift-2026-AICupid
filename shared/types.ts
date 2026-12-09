@@ -73,6 +73,8 @@ export type Vibe = "easy" | "shy" | "hard";
 export interface Scenario {
   venue: Venue;
   vibe: Vibe;
+  /** v2: the scenario the user chose to practise ("Handling a no"), so the coach can speak to it. */
+  practised?: string;
 }
 
 export interface Turn {

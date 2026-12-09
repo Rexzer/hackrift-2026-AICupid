@@ -2,7 +2,7 @@
 // The prompt is built only from the authorised context the context builder hands over.
 import type { Profile, Scenario, Turn, Vibe } from "../../shared/types.js";
 import type { FieldKind, ScenarioId, SceneId } from "../../shared/v2/types.js";
-import { FIELD_KIND_LABELS } from "../../shared/v2/types.js";
+import { FIELD_KIND_LABELS, SCENARIO_LABELS } from "../../shared/v2/types.js";
 import { demoReply } from "../demo.js";
 import { mentionsTopic } from "../../shared/alignment.js";
 
@@ -24,7 +24,7 @@ export const SCENARIO_PROMPTS: Record<ScenarioId, string> = {
   short_answers:
     "Scenario: short answers. For the first few exchanges, answer briefly. Warm up noticeably when the user asks good follow-up questions about what you said.",
   differing_opinions:
-    "Scenario: differences of opinion. At some point, politely hold a different view on a light topic (which hawker centre is best, a film, how to spend a weekend). Stay friendly; the user practises disagreeing kindly.",
+    "Scenario: differences of opinion. At some point, politely hold a different view on a light topic, about kinds of things rather than named places, shops or films (spicy or mild food, beach or hills, a quiet weekend or a busy one, early or late). Stay friendly; the user practises disagreeing kindly.",
   boundaries:
     "Scenario: respecting boundaries. If the user drifts into a topic you would rather not discuss, deflect clearly but kindly. Reward them when they move on gracefully.",
   handling_no:
@@ -131,7 +131,7 @@ export function opener(ctx: Pick<PartnerContext, "mode" | "partnerName" | "scena
 
 /** The older Scenario shape (scene + vibe) that the scripted replies and the coach expect. */
 export function legacyScenario(ctx: Pick<PartnerContext, "scene" | "scenario">): Scenario {
-  return { venue: ctx.scene, vibe: SCENARIO_VIBE[ctx.scenario] };
+  return { venue: ctx.scene, vibe: SCENARIO_VIBE[ctx.scenario], practised: SCENARIO_LABELS[ctx.scenario] };
 }
 
 /** Builds the shape the older demo logic and the coach expect, from authorised fields only. */
@@ -198,6 +198,17 @@ export function groundingText(ctx: PartnerContext): string {
 }
 
 export const SCRIPTED_BOUNDARY = "Hmm, I'd rather not get into that on a first meeting. Tell me something about you instead?";
+
+/**
+ * The scenario's moment, scripted, used in live mode too: a model may never say no, disagree or go
+ * quiet, and then the practice never reaches what it was for. Null when this line isn't the moment.
+ * Also saves a model call each time.
+ */
+export function scriptedMoment(ctx: PartnerContext, history: HistoryTurn[], userText: string): string | null {
+  // Only in "Respecting boundaries": elsewhere the model deflects an avoided topic itself, with the live tip.
+  if (ctx.scenario === "boundaries" && ctx.fields.some((f) => f.kind === "avoids" && mentionsTopic(userText, f.value))) return SCRIPTED_BOUNDARY;
+  return scenarioMove(ctx.scenario, history, userText);
+}
 
 /** A scripted reply with no model call: demo mode, budget exhausted, or the server deadline passed. */
 export function scriptedReply(ctx: PartnerContext, history: HistoryTurn[], userText: string): string {

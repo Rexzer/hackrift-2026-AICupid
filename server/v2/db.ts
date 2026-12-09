@@ -136,6 +136,7 @@ export const STAT_COLS = [
   "coach_cache_read",
   "coach_cache_write",
   "coach_tokens_out",
+  "aborted_calls",
 ] as const;
 type StatCol = (typeof STAT_COLS)[number];
 
@@ -687,23 +688,37 @@ export class Store implements BudgetLedger {
     const gone = this.all<{ id: string }>("SELECT id FROM pairs WHERE expires_at <= ?", now);
     if (!gone.length) return 0;
     this.tx(() => {
-      for (const { id } of gone) {
-        // Kept: the hashes only, so the app can say the pair closed rather than "not signed in".
-        this.run(
-          `INSERT OR IGNORE INTO tombstones (hash, expired_at)
-             SELECT token_hash, ? FROM participants WHERE pair_id = ? AND token_hash IS NOT NULL
-             UNION SELECT invite_hash, ? FROM participants WHERE pair_id = ? AND invite_hash IS NOT NULL AND invite_claimed_at IS NULL`,
-          now,
-          id,
-          now,
-          id,
-        );
-        this.run("DELETE FROM pairs WHERE id = ?", id);
-        this.run("DELETE FROM audit WHERE pair_id = ?", id);
-      }
+      for (const { id } of gone) this.removePair(id, now);
       this.audit(null, now, "pairs_deleted", { n: gone.length, reason: "expired" });
     });
     return gone.length;
+  }
+
+  /**
+   * Either person closes the pair now instead of waiting for expiry: everything in it is deleted for
+   * both, exactly as the sweep would. Withdrawing consent stops use; closing deletes.
+   */
+  closePair(pairId: string, now: number) {
+    this.tx(() => {
+      this.removePair(pairId, now);
+      this.audit(null, now, "pairs_deleted", { n: 1, reason: "closed" });
+    });
+  }
+
+  /** One pair and everything in it, inside the caller's transaction. Leaves login and invite hashes only. */
+  private removePair(id: string, now: number) {
+    // Kept: the hashes only, so the app can say the pair closed rather than "not signed in".
+    this.run(
+      `INSERT OR IGNORE INTO tombstones (hash, expired_at)
+         SELECT token_hash, ? FROM participants WHERE pair_id = ? AND token_hash IS NOT NULL
+         UNION SELECT invite_hash, ? FROM participants WHERE pair_id = ? AND invite_hash IS NOT NULL AND invite_claimed_at IS NULL`,
+      now,
+      id,
+      now,
+      id,
+    );
+    this.run("DELETE FROM pairs WHERE id = ?", id);
+    this.run("DELETE FROM audit WHERE pair_id = ?", id);
   }
 
   /**
@@ -758,6 +773,16 @@ export class Store implements BudgetLedger {
     this.bumpStat(`${p}cache_read` as StatCol, u.cacheRead, now);
     this.bumpStat(`${p}cache_write` as StatCol, u.cacheWrite, now);
     this.bumpStat(`${p}tokens_out` as StatCol, u.tokensOut, now);
+  }
+
+  /**
+   * A model call cut off by the server deadline or the coach timeout. Its usage never comes back, but
+   * Anthropic may still bill it, so the money held for it is charged to the day instead of released:
+   * the spend cap errs on the safe side.
+   */
+  chargeAborted(usd: number, now: number) {
+    if (usd > 0) this.run("INSERT INTO ai_spend (day, usd) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET usd = usd + excluded.usd", sgDay(now), usd);
+    this.bumpStat("aborted_calls", 1, now);
   }
 
   private bumpStat(col: StatCol, n: number, now: number) {

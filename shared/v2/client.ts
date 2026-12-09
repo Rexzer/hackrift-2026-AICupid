@@ -97,6 +97,10 @@ export class AICupidClient {
   revoke() {
     return this.req<ConsentReceipt>("POST", "/me/consent/revoke");
   }
+  /** Deletes the whole pair, for both people, now. */
+  closePair() {
+    return this.req<{ closed: true }>("POST", "/pair/close", { confirm: true });
+  }
   decline() {
     return this.req<ConsentReceipt>("POST", "/me/consent/decline");
   }

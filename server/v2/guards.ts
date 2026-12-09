@@ -65,6 +65,8 @@ const ALWAYS_OK = new Set(
 
 const FIRST_PERSON = /\b(i|i'm|im|i've|i'd|i'll|my|me|mine|myself)\b/i;
 const RELATIONSHIP = /\bmy (ex|exes|boyfriend|girlfriend|husband|wife|fianc[eé]e?|partner|kids?|son|daughter|children)\b/i;
+/** Declining to talk about something makes no claim about it: "I'd rather not talk about my exes" is the boundary itself. */
+const REFUSAL = /\b(?:rather not|prefer not|don'?t (?:want|like|really want) to (?:talk|get into|go into)|not (?:something i|ready to)|let'?s not|keep (?:that|it) (?:to myself|for later))\b/i;
 
 export type RuleCode = "too_long" | "unsupported_specific" | "off_scope" | "unsafe";
 
@@ -139,7 +141,7 @@ export function claimRules(o: {
       if (capital && !ALWAYS_OK.has(w.toLowerCase()) && !isShown(w)) codes.add("unsupported_specific");
     }
     const rel = s.match(RELATIONSHIP);
-    if (rel && !isShown(rel[1])) codes.add("unsupported_specific");
+    if (rel && !isShown(rel[1]) && !REFUSAL.test(s)) codes.add("unsupported_specific");
   }
 
   const valid = new Set(o.fields.map((f) => f.ref));

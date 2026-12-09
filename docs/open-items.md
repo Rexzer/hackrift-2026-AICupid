@@ -1,6 +1,6 @@
 # AICupid: open items and decisions
 
-Last updated **Wed 9 Dec 2026, 10:45 SGT**. This is the one place to see what's decided, what's on hold, what's still open and what's broken. Change a line when its status changes, and add the date.
+Last updated **Wed 9 Dec 2026, 18:30 SGT**. This is the one place to see what's decided, what's on hold, what's still open and what's broken. Change a line when its status changes, and add the date.
 
 The backend design is in [`DESIGN.md`](../DESIGN.md). The product brief is the v2 Idea Brief (Warm-Up v2.1); where it conflicts with this file, this file wins.
 
@@ -8,9 +8,9 @@ The backend design is in [`DESIGN.md`](../DESIGN.md). The product brief is the v
 
 The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests passing and no API calls. Use invented sample profiles only.
 
-**Where we are (Wed 9 Dec, 10:45):**
-- `backend-v2` is pushed, at `78aa6db`. It has guardrail tiers 1–3 (PR #2) and Xavier's UAT fixes (`eaae1a7`).
-- Branch `open-items-finish`, in **PR #3 into `backend-v2`** (opened 9 Dec 02:25, waiting for Xavier's review), adds the code items from the judges' review and the rest of phase B: J5 (live mode locked down), J9 (scenario check), progress between practices, name correction, no live tip in "Respecting boundaries", the five v2 coach skills scored by rules, the brief as talking points, tombstones, and bugs #2 and #4–#7. The README is up to date. 157 tests pass with no API calls.
+**Where we are (Wed 9 Dec, 18:30):**
+- `main` has v2: PR #3 (`open-items-finish`) and PR #5 were merged on 9 Dec.
+- `avatar-clips` (PR #7 → `avatars-v2` PR #6 → `avatars` PR #4 → `main`) adds avatars, the live-AI spend cap (J5, tightened) and the fixes from the second mock panel (§1b). 192 tests pass with no API calls. **Merge the three PRs before the feature freeze (Thu 01:00).**
 - **Not yet tried live:** the coach prompt now gives the AI the rules' scores to explain. Tests cover it, but no live call has been made: watch the first live report (J2).
 - **Avatars on v2** (9 Dec): branch `avatars-v2`, in **PR #6 into `avatars`** (waiting for Dysteriaaa's review). Merging it updates PR #4 into `main`. See §2, the 8 Dec avatars row.
 - What's left is mostly team work: the evidence round (J1), a stable host and the real two-phone run (J2 / F6), merging the avatars PRs, and the pitch.
@@ -142,7 +142,7 @@ B1 and B2 are built. If the demo needs trimming, hide in this order: the "Your p
 
 ### Next steps, in order
 
-1. **Review and merge PR #3** (`open-items-finish` into `backend-v2`): Xavier.
+1. **Merge PRs #7, #6 and #4** so `main` has avatars, the spend cap and the §1b fixes.
 2. **J2 / F6: stable host and the two-phone run** over HTTPS, recorded as the backup video. On the host, set `AI_MODE=live` and `PAIR_CREATE_KEY` first (J5). Then `npm run stats` for the real cost per session.
 3. **J1: evidence round** (team): sessions plus short interviews, written up in `docs/evidence.md` (skeleton ready). `npm run evidence` prints the generic-vs-personalised table from the database: run it **before the pairs expire**.
 4. **Avatars:** review and merge **PR #6** (`avatars-v2` into `avatars`): Dysteriaaa. Then merge **PR #4** (`avatars` into `main`). Both build, and 171 tests pass with no API calls. After that, check the avatar and its voice on two real phones (§6).
@@ -150,6 +150,21 @@ B1 and B2 are built. If the demo needs trimming, hide in this order: the "Your p
 6. **Pitch answer to "why voice-only?":** a draft is in §1a; the team decides the wording.
 7. **Venues in the brief:** only if the team takes them off hold (§3).
 8. **B3:** the live eval parts, if time allows before the feature freeze (Thu 01:00).
+
+## 1b. Second mock judging panel (9 Dec, 17:15)
+
+The same seven judge personas, on `avatar-clips`, scored **3.21 / 5** (Problem & Impact 2.43, Prototype 3.93, Innovation 3.93, Feasibility 2.93, Demo & Pitch 2.64), slightly below 3.33: the engineering improved, but J1 and J2 had still not started. They are simulated reviewers, not real feedback.
+
+| # | Task | Who | Status |
+|---|---|---|---|
+| K1 | **Consent wording:** the welcome screen said the date's details "never reach your phone", but the coach report and live tips show their enjoys, avoids and style word for word | Code | **Done** 9 Dec. Welcome, My details and the pair page now say so. |
+| K2 | README and open-items drift (branch, test count, on-hold list) | Code | **Done** 9 Dec |
+| K3 | The evidence round could not pass or fail the gate: no 1–5 ratings, no preference question | Code | **Done** 9 Dec. `docs/evidence.md` has the ratings table and the gate check. |
+| K4 | **Scenario moments:** the demo's boundary line ("a bit much for a first meeting") wasn't read as a boundary; "I'd rather not talk about my exes" and named places in "Differences of opinion" were rejected as invented claims; live, the moment might never happen | Code | **Done** 9 Dec. The moment (no, different view, silence, boundary) is scripted in live mode too, with no model call. Tests: `tests/v2/judge-fixes.test.ts`. |
+| K5 | Calls cut off at the deadline or coach timeout weren't charged | Code | **Done** 9 Dec. Charged at their held maximum; `npm run stats` shows how many. |
+| K6 | **One silence rule:** the skill score and the scenario check disagreed; FirstDate wording left in the coach prompt and a scripted line; "didn't come up" moved the learner on | Code | **Done** 9 Dec. `shared/silence.ts` is used by both; the coach is told the scenario; "didn't come up" suggests the same scenario again. |
+| K7 | **Close this pair now:** withdrawing kept the details up to 72 h | Code | **Done** 9 Dec. A button on the pair page deletes the whole pair for both people at once (`POST /api/v2/pair/close`). |
+| K8 | Evidence round with the gate's ratings, and the hosted two-phone run (J1, J2) | Team | **Not started.** Still the biggest gain. |
 
 ## 1a. Mock judging panel (9 Dec)
 

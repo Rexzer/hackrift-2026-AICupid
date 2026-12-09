@@ -56,7 +56,7 @@ const perReport = row.coach_calls ? coachCost / row.coach_calls : 0;
 const perSession = row.sessions ? partnerCost / row.sessions : 0;
 
 console.log(`AICupid cost from ${day ? `day ${day}` : "all recorded days"}  (partner ${partnerModel}, coach ${coachModel}, S$${usdSgd}/US$)\n`);
-console.log(`Sessions started ${k(row.sessions)} · turns ${k(row.turns)} · turns with no model call ${k(row.turns_without_model)} (${row.turns ? Math.round((100 * row.turns_without_model) / row.turns) : 0}%) · fallbacks ${k(row.fallbacks)}`);
+console.log(`Sessions started ${k(row.sessions)} · turns ${k(row.turns)} · turns with no model call ${k(row.turns_without_model)} (${row.turns ? Math.round((100 * row.turns_without_model) / row.turns) : 0}%) · fallbacks ${k(row.fallbacks)} · calls cut off at the deadline ${k(row.aborted_calls)} (charged at their held maximum)`);
 console.log(`Partner: ${k(row.calls)} calls · input ${k(row.tokens_in)} + cache read ${k(row.cache_read)} + cache write ${k(row.cache_write)} · output ${k(row.tokens_out)} → ${usd(partnerCost)}`);
 console.log(`Coach:   ${k(row.coach_calls)} calls · input ${k(row.coach_tokens_in + row.coach_cache_read + row.coach_cache_write)} · output ${k(row.coach_tokens_out)} → ${usd(coachCost)}`);
 console.log("");
