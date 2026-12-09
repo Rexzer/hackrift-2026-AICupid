@@ -600,7 +600,9 @@ export class PracticeService {
       throw new HttpError(409, "turn_in_progress");
     }
 
-    if (s.ended_at !== null) throw s.ended_reason === "consent" ? consentError() : sessionEnded(s);
+    // "consent" or "consent_switched" (already swapped for a generic one): either way the partner
+    // withdrew, so the app takes the consent path, not "this practice has ended".
+    if (s.ended_at !== null) throw s.ended_reason?.startsWith("consent") ? consentError() : sessionEnded(s);
     // A lock from another session applies here too (defence in depth: starting a practice already
     // ends any open one, so this is the second line of defence, not the first).
     const locked = this.lockReason(p);

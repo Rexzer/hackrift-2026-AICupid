@@ -97,7 +97,16 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[];
   const service = new PracticeService(cfg);
   const router = express.Router();
 
+  // Per-token (or per-IP before auth) rate limit. Entries whose minute has passed are pruned by the
+  // sweep, so the map doesn't grow for as long as the server runs.
+  const hits = new Map<string, { n: number; reset: number }>();
+  const pruneHits = () => {
+    const now = Date.now();
+    for (const [k, h] of hits) if (now > h.reset) hits.delete(k);
+  };
+
   const sweep = () => {
+    pruneHits();
     const n = store.sweepExpired(clock.now());
     if (n) cfg.log?.("pairs_deleted", { n });
     const cleared = store.clearIdleTranscripts(clock.now(), IDLE_TRANSCRIPT_MS);
@@ -108,11 +117,11 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[];
   const timer = setInterval(sweep, SWEEP_EVERY_MS);
   timer.unref();
 
-  // Per-token (or per-IP before auth) rate limit.
-  const hits = new Map<string, { n: number; reset: number }>();
   const limit = (key: string, max = 90) => {
     const now = Date.now();
     const h = hits.get(key);
+    // A flood of new keys between sweeps (many source IPs): prune early rather than grow without bound.
+    if (!h && hits.size >= 50_000) pruneHits();
     if (!h || now > h.reset) hits.set(key, { n: 1, reset: now + 60_000 });
     else if (++h.n > max) throw new HttpError(429, "rate_limited");
   };

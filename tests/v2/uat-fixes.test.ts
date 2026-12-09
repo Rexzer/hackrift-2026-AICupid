@@ -319,3 +319,19 @@ test("review of PR #3: AI_MAX_CALLS=0 means no live calls, not the default", () 
   assert.equal(envInt("abc", 150), 150);
   assert.equal(envInt("40", 300), 40);
 });
+
+test("review of PR #3: a line sent to a session already swapped for a generic one gets the consent error", async () => {
+  const h = await harness();
+  try {
+    const { A, B } = await h.seed();
+    const s = await h.startSession(A, "personalised");
+    await h.call("POST", "/me/consent/revoke", B);
+    const swapped = await h.startSession(A, "generic", { replaces: s.body.sessionId });
+    assert.equal(swapped.status, 201);
+    const late = await h.say(A, s.body.sessionId, "are you still there?");
+    assert.equal(late.status, 403);
+    assert.equal(late.body.error, "consent_unavailable");
+  } finally {
+    await h.close();
+  }
+});
