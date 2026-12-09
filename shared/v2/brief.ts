@@ -17,10 +17,23 @@ const STOP = new Set([
   "about", "also", "being", "doing", "from", "good", "great", "have", "having", "into", "just", "like", "likes", "love", "loves",
   "make", "making", "more", "most", "much", "nice", "other", "really", "some", "stuff", "that", "their", "them", "they", "things",
   "this", "trying", "very", "what", "when", "where", "which", "with", "your",
+  // Common words that say nothing about the topic: "time with my family" is not "spending time outdoors".
+  "time", "times", "going", "weekend", "weekends", "want", "wants", "think", "spend", "spending", "place", "places",
+  "around", "every", "getting", "people", "something", "anything", "things", "thing", "days", "night", "nights",
 ]);
 const norm = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-/** Content words of four letters or more, roughly stemmed: hiking, hikes and hike all match. */
-const keys = (s: string) => new Set(norm(s).split(" ").filter((w) => w.length >= 4 && !STOP.has(w)).map((w) => w.replace(/(ing|es|s|e)$/, "")));
+/**
+ * Content words, roughly stemmed (hiking, hikes and hike all match "hik"). Common words are in STOP, and
+ * a stem must keep three letters, so leftovers like "go" (going) never pair unrelated talking points.
+ */
+const keys = (s: string) =>
+  new Set(
+    norm(s)
+      .split(" ")
+      .filter((w) => w.length >= 4 && !STOP.has(w))
+      .map((w) => w.replace(/(ing|es|s|e)$/, ""))
+      .filter((k) => k.length >= 3),
+  );
 
 /** Pairs each of your talking points with at most one of theirs: the same words, or a shared content word. */
 export function matchTalkingPoints(mine: string[], theirs: string[]): TalkingPoint[] {

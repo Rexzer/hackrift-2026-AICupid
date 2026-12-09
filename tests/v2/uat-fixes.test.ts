@@ -6,6 +6,7 @@ import { classifyInput, distressSignal, redactContact, reportedThreat, underageS
 import { FakeProvider } from "../../server/v2/providers.js";
 import { HOUR } from "../../server/v2/clock.js";
 import { harness } from "./helpers.js";
+import { envInt } from "../../server/v2/routes.js";
 
 // ---------- what the user says ----------
 
@@ -290,4 +291,31 @@ test("uat: a reply repeating what the user said is not treated as a leak", async
   } finally {
     await h.close();
   }
+});
+
+// ---------- review of PR #3 ----------
+
+test("review of PR #3: marking a talking point doesn't end the other person's practice", async () => {
+  const h = await harness();
+  try {
+    const { A, B } = await h.seed();
+    const s = await h.startSession(A, "personalised");
+    const before = (await h.call("GET", "/me/consent", B)).body.version;
+    const fields = (await h.call("GET", "/me/fields", B)).body.fields.map((f: { mutualBrief: boolean }, i: number) => (i === 1 ? { ...f, mutualBrief: !f.mutualBrief } : f));
+    assert.equal((await h.call("PUT", "/me/fields", B, { fields })).status, 200);
+    assert.equal((await h.call("GET", "/me/consent", B)).body.version, before, "no consent bump");
+    assert.equal((await h.call("GET", "/me/fields", B)).body.fields[1].mutualBrief, fields[1].mutualBrief, "saved");
+    const t = await h.say(A, s.body.sessionId, "what do you do on weekends?");
+    assert.equal(t.status, 200, JSON.stringify(t.body));
+  } finally {
+    await h.close();
+  }
+});
+
+test("review of PR #3: AI_MAX_CALLS=0 means no live calls, not the default", () => {
+  assert.equal(envInt("0", 300), 0);
+  assert.equal(envInt(undefined, 300), 300);
+  assert.equal(envInt("", 150), 150);
+  assert.equal(envInt("abc", 150), 150);
+  assert.equal(envInt("40", 300), 40);
 });

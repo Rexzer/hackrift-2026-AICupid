@@ -17,6 +17,10 @@ test("brief: matching is by the same words or a shared content word", () => {
   // Filler words don't make a match, and each of theirs is used once.
   assert.deepEqual(matchTalkingPoints(["really into movies"], ["really into cooking"]), []);
   assert.equal(matchTalkingPoints(["running", "running shoes"], ["running"]).length, 1);
+  // Review of PR #3: common words never pair unrelated points ("time" used to stem to "tim").
+  assert.deepEqual(matchTalkingPoints(["spending time outdoors"], ["time with my family"]), []);
+  assert.deepEqual(matchTalkingPoints(["going to new places"], ["going to the gym"]), []);
+  assert.equal(matchTalkingPoints(["hiking"], ["hikes at MacRitchie"]).length, 1);
 });
 
 test("brief: only matching talking points, only interests and enjoys, only while both share", async () => {

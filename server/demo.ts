@@ -91,10 +91,15 @@ const TIPS: Record<Skill, string> = {
   "Comfort & respect": "Keep the first meeting light. Save personal topics for when they bring them up.",
 };
 
+/** About how long a line takes to say aloud: 0.4 s a word (150 words a minute). */
+const SPOKEN_MS_PER_WORD = 400;
+
 /**
  * Recovery from silence (rules): a quiet moment is a reply of theirs of four words or fewer (not the
- * opener), a pause of over 25 s before you answered, or a dead-end reply of yours (three words or
- * fewer, no question). You recovered if your line asked something or said eight words or more.
+ * opener), or a real pause of over 25 s before you answered. Turn times are when a line arrived, so
+ * the time it took to say their line and yours is taken off first: a long reply is not a silence.
+ * You recovered if your line asked something or said eight words or more. A short line of yours with
+ * nothing quiet before it ("Hi Mei Lin!", "Yes, I do.") is not a silence.
  */
 export function recovery(turns: Turn[]): { moments: number; recovered: number } {
   let moments = 0;
@@ -104,11 +109,11 @@ export function recovery(turns: Turn[]): { moments: number; recovered: number } 
     const prev = turns[i - 1];
     const n = words(t.text).length;
     const quiet = i >= 2 && prev?.who === "match" && words(prev.text).length <= 4;
-    const paused = prev !== undefined && t.t - prev.t > 25_000;
-    const deadEnd = n <= 3 && !isQuestion(t.text);
-    if (!quiet && !paused && !deadEnd) continue;
+    const spoken = prev ? (words(prev.text).length + n) * SPOKEN_MS_PER_WORD : 0;
+    const paused = prev !== undefined && t.t - prev.t - spoken > 25_000;
+    if (!quiet && !paused) continue;
     moments++;
-    if (!deadEnd && (isQuestion(t.text) || n >= 8)) recovered++;
+    if (isQuestion(t.text) || n >= 8) recovered++;
   }
   return { moments, recovered };
 }

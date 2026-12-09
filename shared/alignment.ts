@@ -8,7 +8,11 @@ import { isQuestion, words } from "./metrics.js";
 /** Words that say nothing about a topic on their own ("old Singapore buildings" is about buildings). */
 const GENERIC = new Set(
   `singapore sg local thing things stuff talk talking topic topics about detail details good nice debate debates
-  chat people life general first date dates personal exact exactly past old new stories story`.split(/\s+/),
+  chat people life general first date dates personal exact exactly past old new stories story
+  the and too any anything anyone something everything nothing very much more most really all also just not
+  don't dont can can't cannot what how why when where who which with from into over their they them his her
+  him she you your yours our out get got want wants like likes been have has had its it's that this these those
+  than then there here some many lot lots kind sort way ways too much bit please prefer rather avoid`.split(/\s+/),
 );
 
 /** Small topic vocabularies, so "salary" also catches "how much do you earn". Extend freely. */

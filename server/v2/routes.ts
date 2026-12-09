@@ -59,6 +59,14 @@ const UNUSED_AFTER_MS = 5 * 60_000;
 
 // ---------- factory ----------
 
+
+/** A whole number from the environment: the default when unset, empty or not a number; 0 stays 0. */
+export const envInt = (v: string | undefined, fallback: number) => {
+  if (v === undefined || v.trim() === "") return fallback;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;
+};
+
 export interface V2 {
   router: Router;
   service: PracticeService;
@@ -300,8 +308,9 @@ export function createV2FromEnv(root: string, clock: Clock = systemClock): V2 | 
     provider,
     coach,
     // Per Singapore day and per pair, kept in the database so a restart doesn't refill it (J5).
-    budget: new Budget(Number(env.AI_MAX_CALLS) || 300, { perPair: Number(env.AI_MAX_CALLS_PER_PAIR) || 150, ledger: store, now: () => clock.now() }),
-    deadlineMs: Number(env.TURN_DEADLINE_MS) || 10_000,
+    // 0 is a real setting ("no live calls"), not "unset": only an empty or invalid value uses the default.
+    budget: new Budget(envInt(env.AI_MAX_CALLS, 300), { perPair: envInt(env.AI_MAX_CALLS_PER_PAIR, 150), ledger: store, now: () => clock.now() }),
+    deadlineMs: envInt(env.TURN_DEADLINE_MS, 10_000) || 10_000,
     sessionCap: 3,
     turnCap: 40,
     log: (event, detail) => console.warn(`[v2] ${event}`, detail),

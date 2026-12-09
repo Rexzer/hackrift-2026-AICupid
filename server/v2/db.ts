@@ -425,6 +425,15 @@ export class Store implements BudgetLedger {
         old.length === fields.length &&
         old.every((o, i) => o.kind === fields[i].kind && o.value === fields[i].value && !!o.partner_practice === !!fields[i].partnerPractice && !!o.mutual_brief === !!fields[i].mutualBrief);
       if (same) return this.consent(participantId);
+      // Only talking points (mutual_brief) changed: they never feed practice, and the brief re-checks
+      // consent on every read, so save them in place with no bump and no purge of the other person's practice.
+      const onlyBrief =
+        old.length === fields.length &&
+        old.every((o, i) => o.kind === fields[i].kind && o.value === fields[i].value && !!o.partner_practice === !!fields[i].partnerPractice);
+      if (onlyBrief) {
+        old.forEach((o, i) => this.run("UPDATE fields SET mutual_brief = ? WHERE id = ?", fields[i].mutualBrief ? 1 : 0, o.id));
+        return this.consent(participantId);
+      }
       this.replaceFields(participantId, fields);
       return this.bumpAndPurge(participantId, null, now, "fields_changed");
     });

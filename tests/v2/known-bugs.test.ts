@@ -42,3 +42,10 @@ test("bug #6: the rule-based coach lists the salary slip once (preference check)
   assert.equal(r.safetyFlags.some((f) => /earn/.test(f)), false, "the salary line is already shown as crossed");
   assert.equal(r.safetyFlags.some((f) => /where do you stay/.test(f)), true, "other personal questions are still flagged");
 });
+
+test("review of PR #3: a loosely worded avoid topic doesn't cancel what they enjoy", () => {
+  const p: Profile = { ...MEI, conversation: { ...MEI.conversation, enjoys: ["hiking"], avoids: ["anything too personal"] } };
+  const a = alignPreferences(chat("I love hiking too!", "Oh nice, where do you go?"), p)!;
+  assert.equal(a.checks.find((c) => c.kind === "enjoys" && c.topic === "hiking")?.status, "used");
+  assert.equal(a.checks.find((c) => c.kind === "avoids")?.status, "respected", "'too' is not a personal topic");
+});

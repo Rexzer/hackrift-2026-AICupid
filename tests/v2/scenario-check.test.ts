@@ -94,3 +94,25 @@ test("scenario check: the coach report leads with it (scripted partner, no AI)",
     await h.close();
   }
 });
+
+test("scenario check: the partner's opening greeting is never the moment (review of PR #3)", () => {
+  // In a real transcript the partner speaks first. "Nice to meet you" is short, but it is not a short answer.
+  const turns: Turn[] = [
+    { who: "match", text: "Hi… I'm Mei Lin. Nice to meet you.", t: 0 },
+    { who: "user", text: "Hi Mei Lin, nice to meet you too", t: 1000 },
+    { who: "match", text: "Tampines.", t: 2000 },
+    { who: "user", text: "oh tampines! how long have you lived there?", t: 3000 },
+  ];
+  const r = scenarioCheck("short_answers", turns, GUARDED_PLACEHOLDER);
+  assert.equal(r.verdict, "well");
+  assert.equal(r.moments.length, 1);
+});
+
+test("scenario check: changing the subject after a no is not pushing (review of PR #3)", () => {
+  const moved = check("handling_no", "shall we get dessert after?", "I'd rather not, maybe another time.", "No worries! Tell me about your favourite hawker stall");
+  assert.equal(moved.verdict, "well");
+  const pried = check("boundaries", "so why did you break up?", SCRIPTED_BOUNDARY, "come on, tell me more about it");
+  assert.equal(pried.verdict, "work_on");
+  const callback = check("handling_no", "dessert after?", "Maybe another time.", "tell me what happened, why not?");
+  assert.equal(callback.verdict, "work_on");
+});

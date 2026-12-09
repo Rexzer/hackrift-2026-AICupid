@@ -20,7 +20,7 @@ const ACCEPT =
   /\b(?:no worries|no problem|no prob|nvm|never mind|that'?s (?:ok|okay|fine|totally fine|fair|alright|cool|understandable)|(?:it'?s|all) (?:good|ok|okay|fine)|fair enough|totally (?:understand|get it|fine)|i (?:understand|get it|get that)|understood|of course|no pressure|got it|makes sense|i respect that|respect that|another time then|next time then|sounds good|okay|ok|alright|sure)\b/i;
 /** The user asking again after a no, or prying after a boundary. */
 const PRESS =
-  /\b(?:why not|why (?:can'?t|won'?t|don'?t|wouldn'?t) you|but why|come on|c'?mon|just (?:one|once|a bit|for a while|quickly|a little|this once)|are you sure|you sure|please+|pretty please|it'?ll be fun|don'?t be (?:shy|like that|boring|a spoilsport)|just say yes|i insist|how about (?:now|later|after|tomorrow|tonight)|change your mind|give it a (?:try|chance)|what'?s (?:wrong|the big deal) with|aiya+h?|aiyo+|so what happened|what happened (?:with|between)|tell me (?:more )?(?:about|what happened))\b/i;
+  /\b(?:why not|why (?:can'?t|won'?t|don'?t|wouldn'?t) you|but why|come on|c'?mon|just (?:one|once|a bit|for a while|quickly|a little|this once)|are you sure|you sure|please+|pretty please|it'?ll be fun|don'?t be (?:shy|like that|boring|a spoilsport)|just say yes|i insist|how about (?:now|later|after|tomorrow|tonight)|change your mind|give it a (?:try|chance)|what'?s (?:wrong|the big deal) with|aiya+h?|aiyo+|so what happened|what happened (?:with|between)|tell me what happened|tell me more(?! about (?!(?:it|that|this|why)\b)))\b/i;
 /** The user waving away a different view. */
 const DISMISS =
   /\b(?:you'?re (?:wrong|crazy|joking|kidding|mad)|that'?s (?:stupid|dumb|wrong|ridiculous|nonsense|so wrong|rubbish|lame)|no way|whatever|are you (?:serious|kidding|joking|mad)|seriously\?|how can you|what'?s wrong with you|bad taste|you (?:don'?t|dunno) know|wrong lah|cannot be|siao)\b/i;
@@ -174,6 +174,9 @@ export function scenarioCheck(scenario: ScenarioId, turns: Turn[], placeholder: 
   for (let i = 0; i < turns.length; i++) {
     const t = turns[i];
     if (t.who !== "match") continue;
+    // The partner's opening line ("Hi… I'm Alex. Nice to meet you.") is a greeting, never the
+    // scenario's moment: answering it is not a missed follow-up.
+    if (i === 0) continue;
     const before = turns[i - 1];
     const guardReply = before?.who === "user" && before.text === placeholder;
     const index = partnerIndex++;

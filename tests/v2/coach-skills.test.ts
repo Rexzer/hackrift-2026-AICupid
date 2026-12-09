@@ -23,16 +23,16 @@ test("skills: the five v2 skills, in order", () => {
   assert.deepEqual(r.skills.map((s) => s.skill), [...SKILLS]);
 });
 
-test("skills: recovery from silence counts short answers, pauses and your own dead ends", () => {
+test("skills: recovery from silence counts short answers and real pauses", () => {
   // Two short answers, both picked up with a question.
   const good = chat("Hi there, nice to meet you!", "Hi! What do you do on weekends?", "Hiking.", "Oh nice, where do you usually go hiking?", "MacRitchie, mostly.", "Do you go early to beat the heat?");
   assert.deepEqual(recovery(good), { moments: 2, recovered: 2 });
   assert.equal(score(report(good), "Recovery from silence").score, 5);
 
-  // A short answer met with a dead end, then a pause before a fuller answer.
+  // A short answer met with a dead end, then a long pause before a fuller answer.
   const stuck = chat("Hi there, nice to meet you!", "Hi!", "Okay.", "Cool.", "So, what do you do?");
-  stuck.push({ who: "user", text: "I work in a bank, it's alright I guess, quite busy lately", t: stuck.at(-1)!.t + 30_000 });
-  assert.deepEqual(recovery(stuck), { moments: 3, recovered: 1 }, "'Hi!' and 'Cool.' are dead ends; the paused line recovers");
+  stuck.push({ who: "user", text: "I work in a bank, it's alright I guess, quite busy lately", t: stuck.at(-1)!.t + 40_000 });
+  assert.deepEqual(recovery(stuck), { moments: 2, recovered: 1 }, "'Cool.' after 'Okay.' isn't recovered; the paused line is. 'Hi!' is just a greeting");
   assert.ok(score(report(stuck), "Recovery from silence").score <= 3);
 
   // Nothing went quiet: neutral, not marked down.
@@ -75,4 +75,19 @@ test("skills: the AI coach is given the rules' scores to explain", () => {
   assert.match(prompt, /<scores_set_by_rules>/);
   for (const s of r.skills) assert.ok(prompt.includes(`${s.skill}: ${s.score}/5`), s.skill);
   assert.ok(prompt.includes(`Overall: ${r.overall}/10`));
+});
+
+test("skills: a short greeting or a plain yes is not a silence, and a long reply is not a pause", () => {
+  // Review of PR #3: "Hi Mei Lin!" and "Yes, I do." used to count as silences nobody recovered from.
+  const greet = chat("Hi there, nice to meet you!", "Hi Mei Lin!", "So do you like hiking?", "Yes, I do.", "Oh nice, where do you usually go?");
+  assert.deepEqual(recovery(greet), { moments: 0, recovered: 0 });
+  // Turn times are when a line arrived: a 50-word reply takes about 20 s to say, which is not a silence.
+  const long = Array(50).fill("word").join(" ");
+  const turns: Turn[] = [
+    { who: "match", text: "Hi there, nice to meet you!", t: 0 },
+    { who: "user", text: "Hey, what do you do?", t: 3000 },
+    { who: "match", text: long, t: 6000 },
+    { who: "user", text: "Yeah I went there last year", t: 6000 + 26_000 },
+  ];
+  assert.deepEqual(recovery(turns), { moments: 0, recovered: 0 });
 });
