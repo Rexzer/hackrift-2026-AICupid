@@ -45,7 +45,7 @@ On Windows use Command Prompt (`copy .env.example .env`), or `npm.cmd` in PowerS
 | `npm run db:inspect` | Deletion proof: rows per table for each pair, counts only. `-- <pairId> --sweep-at +73h --find "<a detail>"` runs the expiry sweep as if 73 h had passed, then searches the raw database file for that detail |
 | `npm run stats` | Cost per session in US$ and S$, from anonymous token counters |
 | `npm run evidence` | Generic vs personalised practice for the evidence round (J1): rules-set scores, numbers only. `-- --since 2026-12-09T10:00` limits it to one round. Run it before the pairs expire |
-| `npm run deploy` | Vercel: the scripted public demo (no key; `AI_MODE=live` is ignored there; memory-only data that can reset) |
+| `npm run deploy` | Vercel: the scripted public demo (no key; `AI_MODE=live` is ignored there; memory-only data that can reset). Deploy from the `vercel-scripted-demo` branch (`main` plus the demo change), not from `main`, where v2 stays off on Vercel |
 
 ### Demo proofs
 

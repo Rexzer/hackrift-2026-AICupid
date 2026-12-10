@@ -9,7 +9,7 @@ The backend design is in [`DESIGN.md`](../DESIGN.md). The product brief is the v
 The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests passing and no API calls. Use invented sample profiles only.
 
 **Where we are (Wed 9 Dec, 18:30; first line Thu 10 Dec, 02:30):**
-- **10 Dec:** PRs #7, #6 and #4 are merged, so `main` has everything (196 tests, kill test 10/10, no keys anywhere in the repo's history). The Vercel link becomes a **scripted public demo** (branch `vercel-scripted-demo`): it works with no key, but its practice data lives in memory and can reset. Live AI and the two-phone run stay on the long-running host.
+- **10 Dec:** PRs #7, #6 and #4 are merged, so `main` has everything (196 tests, kill test 10/10, no keys anywhere in the repo's history). The Vercel link is a **scripted public demo**, deployed from branch `vercel-scripted-demo` (`main` plus the demo change, kept out of `main` on purpose; to refresh the link, merge `main` into that branch and deploy from it): it works with no key, but its practice data lives in memory and can reset. Live AI and the two-phone run stay on the long-running host.
 - `main` has v2: PR #3 (`open-items-finish`) and PR #5 were merged on 9 Dec.
 - `avatar-clips` (PR #7 → `avatars-v2` PR #6 → `avatars` PR #4 → `main`) adds avatars, the live-AI spend cap (J5, tightened) and the fixes from the second mock panel (§1b). 192 tests pass with no API calls. **Merge the three PRs before the feature freeze (Thu 01:00).**
 - **Not yet tried live:** the coach prompt now gives the AI the rules' scores to explain. Tests cover it, but no live call has been made: watch the first live report (J2).
