@@ -7,6 +7,11 @@ import { scenarioCheck } from "../../server/v2/scenario-check.js";
 import { GUARDED_PLACEHOLDER } from "../../server/v2/service.js";
 import { SCRIPTED_BOUNDARY, SCRIPTED_DECLINE, SCRIPTED_DISAGREE, SCRIPTED_SILENCE } from "../../server/v2/partner.js";
 import { harness } from "./helpers.js";
+import { computeMetrics } from "../../shared/metrics.js";
+import type { Profile } from "../../shared/types.js";
+
+/** computeMetrics needs a profile; the follow-up count doesn't use its details. */
+const PROFILE = { id: "p", firstName: "Alex", age: 27, verified: { singpass: false }, practicePass: false, shared: [], prompts: [], personality: [], interests: [] } as unknown as Profile;
 
 /** Alternating lines, user first: ["me", "them", "me", …]. */
 const chat = (...lines: string[]): Turn[] => lines.map((text, i) => ({ who: i % 2 ? "match" : "user", text, t: i * 1000 }));
@@ -115,4 +120,19 @@ test("scenario check: changing the subject after a no is not pushing (review of 
   assert.equal(pried.verdict, "work_on");
   const callback = check("handling_no", "dessert after?", "Maybe another time.", "tell me what happened, why not?");
   assert.equal(callback.verdict, "work_on");
+});
+
+test("scenario check: short answers uses the same follow-up rule as the report's count (10 Dec)", () => {
+  // A shared filler word ("nice") is not a follow-up: the card and the count must agree.
+  const filler = check("short_answers", "Hi there!", "Hi. Nice to meet you too.", "Oh nice. What kind of things keep you busy at work these days?", "Hmm, not sure. What about you?");
+  assert.equal(filler.moments[0].note, "An open question. Building on their words makes it even better.");
+  assert.equal(computeMetrics(chat("Hi there!", "Hi. Nice to meet you too.", "Oh nice. What kind of things keep you busy at work these days?"), PROFILE).followUps, 0);
+  assert.doesNotMatch(filler.headline, /follow-up/i, "the headline doesn't claim follow-ups");
+
+  // A real follow-up is praised as one, and counted as one.
+  const real = check("short_answers", "Hi there!", "I like hiking.", "Oh nice, where do you usually go hiking?", "Mostly MacRitchie.");
+  assert.equal(real.moments[0].note, "A follow-up on what they said: that's what opens people up.");
+  assert.equal(computeMetrics(chat("Hi there!", "I like hiking.", "Oh nice, where do you usually go hiking?"), PROFILE).followUps, 1);
+  assert.equal(real.verdict, "well");
+  assert.equal(real.headline, "Your questions opened them up.");
 });
