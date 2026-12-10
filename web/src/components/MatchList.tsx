@@ -21,7 +21,7 @@ export default function MatchList({
 }: {
   matches: Profile[];
   onPick: (p: Profile) => void;
-  /** Opens the sign-up demo: pick your stand-in face and voice. */
+  /** Opens the sign-up demo: pick your gender, avatar and voice. */
   onSignUp: () => void;
 }) {
   return (
@@ -40,7 +40,7 @@ export default function MatchList({
         </p>
         <p className="mt-3 text-[13px] text-muted">Demo: three sample matches show the different consent states. On FirstDate you'd have one.</p>
         <button onClick={onSignUp} className="ag-link ag-more mt-3 text-[16px]">
-          Sign-up demo: pick your stand-in
+          Sign-up demo: pick your avatar
         </button>
       </div>
 

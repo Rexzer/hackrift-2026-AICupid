@@ -2,15 +2,15 @@
 
 Two people with a first date coming up each rehearse it **by voice** with an AI practice partner. Each person decides which of their own details may shape the *other* person's practice, and **the server enforces it**: every line is checked against current consent, withdrawing stops the very next line, and everything is deleted when the pair closes.
 
-**Status (9 Dec 2026):** the v2 backend and the voice app are on branch `backend-v2`. Practice pairs need one long-running server (below). The Vercel link (https://hackrift-2026-aicupid.vercel.app) only serves the app shell, which shows "Needs the live server".
+**Status (9 Dec 2026, evening):** `main` has the v2 backend and the voice app. Avatars, the live-AI spend cap and the second mock-panel fixes are on `avatar-clips`, which reaches `main` through PRs #7 → #6 → #4. Practice pairs need one long-running server (below). The Vercel link (https://hackrift-2026-aicupid.vercel.app) only serves the app shell, which shows "Needs the live server".
 
 ## What it does
 
 1. **Pair and invite.** One person creates a pair with the date's time and sends a one-time invite link. The phone keeps only its own login token.
 2. **Details and consent.** Each person writes short details about themselves: interests, topics they enjoy, topics they'd rather avoid on a first date, conversation style, work, values. Every detail is **private** unless its owner switches it on for the other person's practice. They then grant consent, decline (which looks the same as no reply), or withdraw at any time. An interest can also be marked as a talking point: the ones both people marked that match show on both pair pages. Each person can correct the first name their date typed for them.
-3. **Voice practice.** Pick one of five scenarios (awkward silences, short answers, differing opinions, respecting boundaries, handling a "no") and a scene. The partner is built **only** from what the other person switched on, and is always labelled "Practice partner, not your date". Without consent you get a generic partner who knows nothing about them. A live tip appears when you touch a topic they'd rather avoid (not in "Respecting boundaries", where the report says how it went). Three sessions per person.
+3. **Voice practice.** Pick one of five scenarios (awkward silences, short answers, differing opinions, respecting boundaries, handling a "no") and a scene. The partner is built **only** from what the other person switched on, and is always labelled "Practice partner, not your date". Without consent you get a generic partner who knows nothing about them. The scenario's moment (the "no" to a plan you suggest, the different view on an opinion you share, the silence, the boundary) is scripted, even with live AI, so it happens once you give it an opening. In "Respecting boundaries" the partner closes a topic their date said they'd rather avoid when you bring it up; the generic partner closes a sensitive question, or your second personal question. A live tip appears when you touch a topic they'd rather avoid (not in "Respecting boundaries", where the report says how it went). Each person can pick an illustrated avatar and voice for the partner their date practises with (never a photo). Three sessions per person.
 4. **Coach report** after each session. It opens with how the practised moment went ("You took the no well"), quoting both lines. Then five skills (curiosity, listening, balance, recovery from silence, comfort and respect), the other person's stated preferences next to your own lines, rewrites, this practice next to your last two, and what to practise next. The rules set every score; the AI only words the advice. The first part shows while the rest is written.
-5. **Deletion.** A transcript is cleared once coached, or 30 minutes after its last line. The whole pair is deleted at `min(created + 72 h, date + 24 h)`.
+5. **Deletion.** A transcript is cleared once coached, or 30 minutes after its last line. The whole pair is deleted at `min(created + 72 h, date + 24 h)`, or straight away when either person presses "Close this pair now".
 
 ## Guardrails (all on the server; details in `DESIGN.md` and `docs/open-items.md` §A8–A9)
 
@@ -18,7 +18,7 @@ Two people with a first date coming up each rehearse it **by voice** with an AI 
 - **What the AI sees:** only the details marked for practice, passed as data, never as instructions. Private details never leave the server.
 - **Reply checks:** a reply that invents a personal fact, mentions something not shared, runs too long or is unsafe is retried once, then replaced by a scripted line.
 - **Safety rules, no AI:** seven kinds of harmful line (sexual, role-play, harassment, threats, coercion, prompt injection, fishing for details) get a scripted reply and never reach the model. A threat the user makes stops the practice. Repeated abuse is warned, then stopped. Every reply and every piece of coaching is screened. Profile text is screened too, including NRIC, phone numbers, emails and addresses.
-- **Measured:** `npm test` (157 tests, no API calls) and `npm run eval:safety` (writes `docs/safety-eval.md`, including its known gaps).
+- **Measured:** `npm test` (192 tests, no API calls) and `npm run eval:safety` (writes `docs/safety-eval.md`, including its known gaps).
 
 ## Run it
 
@@ -30,15 +30,15 @@ npm run build && npm start    # app and API on http://localhost:8787
 
 On Windows use Command Prompt (`copy .env.example .env`), or `npm.cmd` in PowerShell. Use **Chrome** and allow the microphone: practice is voice-only.
 
-- **Live AI:** set `ANTHROPIC_API_KEY` **and** `AI_MODE=live`. A key alone never turns it on. A Gemini key stops the server from starting (Gemini is not used). `AI_MAX_CALLS` caps model calls per Singapore day (default 300), and `AI_MAX_CALLS_PER_PAIR` per pair (default 150); both are kept in the database, so a restart doesn't reset them. Past a cap, replies turn scripted.
+- **Live AI:** set `ANTHROPIC_API_KEY` **and** `AI_MODE=live`. A key alone never turns it on. A Gemini key stops the server from starting (Gemini is not used). Live AI is rationed, because the public demo runs on the team's key: `AI_DAILY_USD` caps the spend per Singapore day (default US$2, priced from the recorded token use), `AI_LIVE_REPLIES_PER_PRACTICE` caps live replies per practice (default 12), `AI_MAX_CALLS` caps model calls per day (default 300) and `AI_MAX_CALLS_PER_PAIR` per pair (default 80). All are kept in the database, so a restart doesn't reset them. Past a limit, replies turn scripted and the app says which limit was reached.
 - **Before sharing a public live link:** set `PAIR_CREATE_KEY` in `.env`. Creating a pair then needs that key (the app asks once and remembers it); joining by invite doesn't.
-- **Two phones:** the mic needs HTTPS. Run `cloudflared tunnel --url http://localhost:8787` and open the `https://…trycloudflare.com` address on both phones.
+- **Two phones:** the mic needs HTTPS. Run `cloudflared tunnel --url http://localhost:8787` and open the `https://…trycloudflare.com` address on both phones. A quick tunnel gets a new address each time it starts, and each phone's login belongs to one address, so keep it running for the whole test (and keep the laptop awake).
 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Web + API with hot reload (web on :5173) |
 | `npm run build && npm start` | Production build served on :8787 |
-| `npm test` | 157 tests. Fakes only, no API calls |
+| `npm test` | 192 tests. Fakes only, no API calls |
 | `npm run typecheck` | TypeScript check |
 | `npm run eval:safety` | Safety-rule eval, no AI. Rewrites `docs/safety-eval.md` |
 | `npm run seed:demo` | Makes a demo pair on a running server and prints the tokens for the curl proof. Sends `PAIR_CREATE_KEY` from `.env` if the server needs one |
@@ -83,7 +83,7 @@ npm run db:inspect -- <pairId> --sweep-at +73h --find "<one of the details>"   #
 - `docs/safety-eval.md`: what the safety rules catch and miss
 - Older v1 docs (`docs/design.md`, `docs/requirements.md`, `docs/hackrift-2026-aicupid-team-handover.md`, `.kiro/specs/`) describe the earlier FirstDate-style app. Where they disagree with `DESIGN.md`, `DESIGN.md` wins.
 
-**On hold (team decision, 8 Dec):** date-spot recommendations and the map, the mutual brief, and avatars to replace the stand-in faces. The data.gov.sg spot data in `data/` is from that work: hawker centres (NEA) and heritage sites (NHB) under the [Singapore Open Data Licence](https://data.gov.sg/open-data-licence).
+**On hold (team decision, 8 Dec):** date-spot recommendations and the map. (The mutual brief is built as matching talking points; avatars are built on `avatar-clips`.) The data.gov.sg spot data in `data/` is from that work: hawker centres (NEA) and heritage sites (NHB) under the [Singapore Open Data Licence](https://data.gov.sg/open-data-licence).
 
 ## Hackathon
 

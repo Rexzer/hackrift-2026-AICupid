@@ -16,7 +16,7 @@ export const SHARE_LABELS: Record<ShareKey, string> = {
   budget: "Budget",
   languages: "Languages",
   lookingFor: "Looking for",
-  standIn: "Stand-in face",
+  standIn: "Avatar",
 };
 
 export const SHARE_KEYS = Object.keys(SHARE_LABELS) as ShareKey[];
@@ -76,7 +76,7 @@ export function sharedFacts(p: Profile): [string, string][] {
   return out;
 }
 
-/** "Built from N shared details": the stand-in face is shown, not told to the AI, so it is not counted. */
+/** "Built from N shared details": the avatar is shown, not told to the AI, so it is not counted. */
 export function detailCount(p: Profile): number {
   return sharedView(p).shared.filter((k) => k !== "standIn").length;
 }

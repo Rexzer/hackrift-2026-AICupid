@@ -16,7 +16,7 @@ function preview(p: Profile, k: ShareKey): string {
       .filter(Boolean)
       .join(" · ");
   }
-  if (k === "standIn" && p.standIn) return `Face ${faceById(p.standIn.faceId)?.label ?? "?"}, ${p.standIn.voice} voice`;
+  if (k === "standIn" && p.standIn) return `Avatar ${faceById(p.standIn.faceId)?.label ?? "?"}, ${p.standIn.voice} voice`;
   if (Array.isArray(v)) return v.map((x) => (typeof x === "string" ? x : (x as { a: string }).a)).join(", ");
   return typeof v === "string" ? v : "";
 }
@@ -26,7 +26,7 @@ export interface DeletionRecord {
   details: number;
   sessions: number;
   transcript: boolean;
-  /** The match had shared a stand-in face. */
+  /** The match had shared an avatar. */
   standIn: boolean;
 }
 
@@ -48,7 +48,7 @@ function WindowEnded({ p, deletion, onBack }: { p: Profile; deletion?: DeletionR
     ? [
         `The ${deletion.details} details ${p.firstName} shared for practice`,
         deletion.transcript ? "Your practice transcript with the simulation" : "Practice transcripts (none were kept)",
-        ...(deletion.standIn ? ["Their stand-in face choice"] : []),
+        ...(deletion.standIn ? ["Their avatar choice"] : []),
         `Your session count (${deletion.sessions} of ${SESSION_CAP} used)`,
       ]
     : [`Everything ${p.firstName} shared for practice`, "Practice transcripts", "Your session count"];
@@ -103,7 +103,7 @@ export default function MatchSetup({ me, match: p, deletion, onMeChange, onStart
   const capped = used >= SESSION_CAP;
   const closed = hoursLeft(p) <= 0;
   const facts = sharedFacts(p);
-  /** The stand-in face is consented like the rest but never told to the AI, so it is listed apart from the facts. */
+  /** The avatar is consented like the rest but never told to the AI, so it is listed apart from the facts. */
   const standIn = sharedView(p).standIn;
 
   const toggleMine = (k: ShareKey) =>
@@ -162,7 +162,7 @@ export default function MatchSetup({ me, match: p, deletion, onMeChange, onStart
                     <div className="min-w-0">
                       <dt className="text-[16px] font-semibold">{SHARE_LABELS.standIn}</dt>
                       <dd className="text-[13px] leading-snug text-muted">
-                        Face {faceById(standIn.faceId)?.label ?? "?"}, shown to you in practice and labelled as a stand-in, not their photo
+                        Avatar {faceById(standIn.faceId)?.label ?? "?"}, shown to you in practice and labelled as an avatar, not their photo
                       </dd>
                     </div>
                     <CheckIcon className="shrink-0 text-mint" />

@@ -31,6 +31,8 @@ export interface Profile {
   alias?: string;
   age: number;
   pronouns?: string;
+  /** Set at sign-up, like name and age. Picks the avatar set and the partner voice. Not a share key: never sent to the AI. */
+  gender?: "female" | "male";
   verified: { singpass: boolean };
   /** Agreed to let their match practise with a simulation built from their shared details. */
   practicePass: boolean;
@@ -54,7 +56,7 @@ export interface Profile {
   lookingFor?: string;
   /** Self-declared: has SG Culture Pass credits (Singapore citizens 18+). */
   culturePass?: boolean;
-  /** Stand-in face (from the face library) and stock voice, chosen at sign-up. Never a photo. */
+  /** Avatar (from the avatar library, `standIn.faceId`) and stock voice, chosen at sign-up. Never a photo. */
   standIn?: { faceId: string; voice: StandInVoice };
 
   /** Demo only: how long ago the match was made. The server turns it into expiresAt. */
@@ -71,6 +73,8 @@ export type Vibe = "easy" | "shy" | "hard";
 export interface Scenario {
   venue: Venue;
   vibe: Vibe;
+  /** v2: the scenario the user chose to practise ("Handling a no"), so the coach can speak to it. */
+  practised?: string;
 }
 
 export interface Turn {

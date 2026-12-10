@@ -23,6 +23,15 @@ type Screen =
   | { name: "ended"; me: MeResponse; choice: PracticeChoice; sessionId: string; turns: Turn[]; summary: DateSummary; practiceNo: number }
   | { name: "report"; me: MeResponse; choice: PracticeChoice; summary: DateSummary; turns: Turn[] };
 
+/** The badge's tooltip: how live AI is rationed on this server (it runs on the team's key). */
+const budgetTitle = (h: V2Health) => {
+  const b = h.budget;
+  if (!b) return "";
+  const cap = b.capUsd !== null ? ` · Live AI budget: US$${b.capUsd.toFixed(2)} a day (US$${(b.spentUsd ?? 0).toFixed(2)} used today)` : "";
+  const per = b.liveRepliesPerPractice !== null ? ` · ${b.liveRepliesPerPractice} live replies per practice, then scripted` : "";
+  return cap + per;
+};
+
 /** An invite in the address (…/#invite=…), from the link the other person sent. */
 const inviteInUrl = () => /[#&]invite=([^&]+)/.exec(location.hash)?.[1] ?? null;
 
@@ -49,12 +58,13 @@ export default function App() {
   /** One line shown on the pair's home screen, e.g. why a transcript was cleared. */
   const [notice, setNotice] = useState<string | null>(null);
 
+  // Fetched again on every screen change, so the badge shows when today's live AI budget runs out.
   useEffect(() => {
     api
       .health()
       .then(setHealth)
       .catch((err) => setHealth(err instanceof ApiError && err.body.error === "v2_unavailable" ? "unavailable" : null));
-  }, []);
+  }, [screen.name]);
 
   const toHome = useCallback(() => {
     startRun.current++;
@@ -187,23 +197,42 @@ export default function App() {
     signedOut("Signed out of the pair on this device.");
   };
 
+  const closePair = async () => {
+    if (!window.confirm("Close this pair now? Everything in it is deleted for both of you: details, consent, practices and reports. This can't be undone.")) return;
+    try {
+      await api.closePair();
+      signedOut("Pair closed. Everything in it was deleted, for both of you.");
+    } catch (err) {
+      if (!endedOrGone(err)) window.alert(errorText(err));
+    }
+  };
+
   const healthy = health && health !== "unavailable";
+  const usedUp = healthy && health.budget?.state === "used_up";
 
   return (
     <div className="flex h-full flex-col">
-      {/* The live stage hides this bar so the face and controls get the whole screen. */}
+      {/* The live stage hides this bar so the avatar and controls get the whole screen. */}
       <header hidden={screen.name === "live"} className="ag-frost ag-hairline-b ag-noprint relative z-20 flex items-center justify-between gap-4 px-5 py-3">
         <button onClick={() => (loadLogin() ? toHome() : setScreen({ name: "welcome" }))} className="flex items-baseline gap-3 text-left">
           <span className="text-[17px] font-semibold tracking-[-0.02em] text-lilac">AICupid</span>
           <span className="hidden text-[13px] text-muted sm:inline">practise before your first date</span>
         </button>
         <span
-          title={healthy ? `Partner: ${health.model ?? "scripted"} · Coach: ${health.coachModel ?? "rule-based"}` : "Server not reachable"}
+          title={healthy ? `Partner: ${health.model ?? "scripted"} · Coach: ${health.coachModel ?? "rule-based"}${budgetTitle(health)}` : "Server not reachable"}
           className={`rounded-full px-3 py-1 text-[13px] font-semibold ${
-            healthy ? (health.mode === "live" ? "bg-mint/10 text-mint" : "bg-lilac/12 text-lilac-soft") : "bg-alert/15 text-alert"
+            healthy ? (health.mode === "live" && !usedUp ? "bg-mint/10 text-mint" : "bg-lilac/12 text-lilac-soft") : "bg-alert/15 text-alert"
           }`}
         >
-          {healthy ? (health.mode === "live" ? "Live AI" : "Demo mode: scripted replies") : health === "unavailable" ? "Needs the live server" : "Server offline"}
+          {healthy
+            ? health.mode === "live"
+              ? usedUp
+                ? "Live AI used up today: scripted replies"
+                : "Live AI · limited demo"
+              : "Demo mode: scripted replies"
+            : health === "unavailable"
+              ? "Needs the live server"
+              : "Server offline"}
         </span>
       </header>
 
@@ -239,6 +268,7 @@ export default function App() {
               setScreen({ name: "setup", me });
             }}
             onLeave={leave}
+            onClose={() => void closePair()}
             onSignedOut={signedOut}
           />
         )}

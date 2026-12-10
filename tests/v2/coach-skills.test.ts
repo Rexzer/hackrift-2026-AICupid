@@ -24,14 +24,14 @@ test("skills: the five v2 skills, in order", () => {
 });
 
 test("skills: recovery from silence counts short answers and real pauses", () => {
-  // Two short answers, both picked up with a question.
-  const good = chat("Hi there, nice to meet you!", "Hi! What do you do on weekends?", "Hiking.", "Oh nice, where do you usually go hiking?", "MacRitchie, mostly.", "Do you go early to beat the heat?");
+  // Two short answers, both picked up with an open question (the same rule as the silences check).
+  const good = chat("Hi there, nice to meet you!", "Hi! What do you do on weekends?", "Hiking.", "Oh nice, where do you usually go hiking?", "MacRitchie, mostly.", "What time do you usually start?");
   assert.deepEqual(recovery(good), { moments: 2, recovered: 2 });
   assert.equal(score(report(good), "Recovery from silence").score, 5);
 
   // A short answer met with a dead end, then a long pause before a fuller answer.
   const stuck = chat("Hi there, nice to meet you!", "Hi!", "Okay.", "Cool.", "So, what do you do?");
-  stuck.push({ who: "user", text: "I work in a bank, it's alright I guess, quite busy lately", t: stuck.at(-1)!.t + 40_000 });
+  stuck.push({ who: "user", text: "I work in a bank, quite busy lately. What keeps you busy these days?", t: stuck.at(-1)!.t + 40_000 });
   assert.deepEqual(recovery(stuck), { moments: 2, recovered: 1 }, "'Cool.' after 'Okay.' isn't recovered; the paused line is. 'Hi!' is just a greeting");
   assert.ok(score(report(stuck), "Recovery from silence").score <= 3);
 

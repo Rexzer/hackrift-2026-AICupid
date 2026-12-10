@@ -1,8 +1,9 @@
 // The web app's link to API v2: one client, the saved login for this device, and plain-English errors.
 // The phone only ever holds its own token and its own details. The partner's details stay on the server.
 import { AICupidClient, ApiError } from "../../shared/v2/client";
-import type { SessionResponse } from "../../shared/v2/types";
+import type { AvatarChoice, SessionResponse } from "../../shared/v2/types";
 import type { Profile } from "../../shared/types";
+import { faceById, STAND_IN_VOICES } from "../../shared/standIns";
 
 export const api = new AICupidClient("");
 
@@ -127,11 +128,14 @@ export function errorText(err: unknown): string {
 }
 
 /**
- * The partner in the shape the voice, avatar and coach screens expect. It carries the name and
- * whether the practice is personalised: no details, because the phone never has them.
+ * The partner in the shape the voice, avatar and coach screens expect. It carries the name, whether
+ * the practice is personalised and the avatar's voice: no details, because the phone never has them.
  */
-export function partnerProfile(s: Pick<SessionResponse, "partnerName" | "mode">): Profile {
+export function partnerProfile(s: Pick<SessionResponse, "partnerName" | "mode"> & { avatar?: AvatarChoice | null }): Profile {
+  const face = faceById(s.avatar?.faceId);
   return {
+    // The partner's voice follows the avatar: its gender, and the stock voice's pitch and rate.
+    ...(face && s.avatar ? { gender: face.gender, voice: { gender: face.gender, ...STAND_IN_VOICES[s.avatar.voice] } } : {}),
     id: "v2-partner",
     firstName: s.partnerName,
     age: 27,

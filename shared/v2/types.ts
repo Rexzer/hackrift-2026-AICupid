@@ -102,6 +102,8 @@ export interface MeResponse {
   sessionCap: number;
   /** Set when this login can't start another practice: "age" (said they are under 18) or "conduct" (stopped twice). */
   practiceLocked?: "age" | "conduct";
+  /** The avatar you picked for your date's practice, if any. */
+  avatar: AvatarChoice | null;
 }
 
 export type SessionMode = "generic" | "personalised";
@@ -111,6 +113,18 @@ export interface CitedField {
   ref: string;
   kind: FieldKind;
   label: string;
+}
+
+/** A stock partner voice: pitch and rate in shared/standIns.ts (STAND_IN_VOICES). */
+export type AvatarVoice = "warm" | "bright" | "calm";
+
+/**
+ * The avatar someone picked to stand in for them: one from the library (shared/standIns.ts) and a stock
+ * voice. Never a photo. It is only shown, never sent to the AI, and it isn't a shared detail.
+ */
+export interface AvatarChoice {
+  faceId: string;
+  voice: AvatarVoice;
 }
 
 export interface SessionResponse {
@@ -124,6 +138,11 @@ export interface SessionResponse {
   builtFrom: number;
   /** True after an earlier practice was stopped for conduct: this one starts on a warning (tier 3). */
   onWarning?: boolean;
+  /**
+   * Who the stage shows. Personalised: the avatar the other person picked (null if they haven't), shown
+   * only because they agreed to personalised practice. Generic: the practice partner's own avatar.
+   */
+  avatar: AvatarChoice | null;
 }
 
 export interface Nudge {
@@ -156,8 +175,20 @@ export interface TurnResponse {
   locked?: "age" | "conduct";
   /** For a support pause: true when the session was given back (false when the same line broke a rule). */
   givenBack?: boolean;
+  /**
+   * Set when this reply is scripted because a live-AI cap was reached: "practice" = this practice has
+   * had its live replies; "today" = the server's daily budget is spent (until midnight SGT); "pair" =
+   * this pair has used its allowance.
+   */
+  limit?: "practice" | "today" | "pair";
+  /** The scenario's moment (the no, the different view, the silence, the boundary): scripted on purpose, so it always happens. */
+  moment?: true;
+  /** Scripted because the live AI didn't answer in time or failed (not a cap): the practice carries on. */
+  slow?: true;
   /** Kinds of contact or ID detail removed from the user's line before it was kept or sent to the AI. */
   redacted?: string[];
+  /** The stage's avatar as of this line (as in SessionResponse), so a change or removal shows mid-practice. */
+  avatar?: AvatarChoice | null;
 }
 
 export type ApiErrorCode =
@@ -195,6 +226,15 @@ export interface V2Health {
   model: string | null;
   coachModel: string | null;
   budgetLeft: number;
+  /** Live-AI spend limits, so a visitor can see why replies turned scripted. Absent in demo mode. */
+  budget?: {
+    state: "ok" | "used_up";
+    /** Daily cap and today's spend in US dollars (Singapore day), when a dollar cap is set. */
+    capUsd: number | null;
+    spentUsd: number | null;
+    /** Live replies per practice; the rest are scripted. null = no cap. */
+    liveRepliesPerPractice: number | null;
+  };
   /** Creating a pair needs the team's key (`X-Pair-Key`): set on a server shared by public link. */
   pairKeyRequired?: boolean;
 }

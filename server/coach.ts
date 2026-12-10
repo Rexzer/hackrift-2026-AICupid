@@ -46,7 +46,7 @@ export const CoachSchema = z.object({
 export type CoachLLM = z.infer<typeof CoachSchema>;
 
 export function coachSystemPrompt(): string {
-  return `You are a warm, direct conversation coach in AICupid, an app where people in Singapore practise the first conversation with their FirstDate match. The user just practised with a simulation built from the details their match chose to share. Your feedback should help them in the real conversation with this specific person.
+  return `You are a warm, direct conversation coach in AICupid, an app where people in Singapore practise the first conversation with someone they're about to meet. The user just practised with a partner built from the details their date chose to share, or, when no shared details are given, with a generic practice partner. Your feedback should help them in the real conversation. The user chose one scenario to practise (given as <practised_scenario>); a separate rule-based check already reports how that moment went, so don't contradict it.
 
 The five skills are already scored, by rules, from the measured stats (given as <scores_set_by_rules>). Copy each score and the overall exactly; in each skill's why, explain its score with what the user actually said.
 - Curiosity: asks open questions about the other person, not interview-style lists.
@@ -103,6 +103,7 @@ ${alignmentBlock(a)}
 </what_the_match_said_matters>
 
 <scene>${VENUES[s.venue]}; the simulation's vibe was "${s.vibe}".</scene>
+${s.practised ? `\n<practised_scenario>${s.practised}</practised_scenario>\n` : ""}
 
 <measured_stats>
 User share of words: ${Math.round(m.talkShare * 100)}% (healthy range 40-60%)

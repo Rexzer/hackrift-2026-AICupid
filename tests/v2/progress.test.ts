@@ -21,8 +21,8 @@ test("progress: the next scenario repeats one that didn't go well, else picks on
   assert.equal(nextScenario([done("handling_no", 6, "mixed")])!.scenario, "handling_no");
   assert.equal(nextScenario([done("short_answers", 7)])!.scenario, "handling_no");
   assert.equal(nextScenario([done("short_answers", 7), done("handling_no", 8)])!.scenario, "boundaries");
-  // "Didn't come up" isn't a failure: move on.
-  assert.equal(nextScenario([done("short_answers", 7, "not_reached")])!.scenario, "handling_no");
+  // "Didn't come up" isn't a failure, but the skill wasn't practised either: the same one again.
+  assert.equal(nextScenario([done("short_answers", 7, "not_reached")])!.scenario, "short_answers");
   const all = ["short_answers", "handling_no", "boundaries", "differing_opinions", "silences"].map((s, i) => done(s, 9 - i));
   assert.equal(nextScenario(all)!.scenario, "silences", "all five done: the lowest latest score");
 });

@@ -6,7 +6,7 @@
 - API: Express 5 run with `tsx`, zod 4 validation. Code in `server/`; shared types and logic in `shared/`.
 - AI: Gemini (`@google/genai`, default model `gemini-3.8-flash`) or Claude (`@anthropic-ai/sdk`), chosen in `server/llm.ts`. With no key the app runs in demo mode with scripted replies.
 - Voice: browser Web Speech API. Recognition in `en-SG` (`useRecognizer()` today; `useHandsFree()` to add). Speech output via `speechSynthesis` (`speak()`, prefers the Singapore voices in Edge).
-- Faces: looping H.264 MP4 clips in `web/public/stand-ins/<face-id>/{talk,listen}.mp4`.
+- Avatars: a still JPG per avatar in `web/public/stand-ins/avatars/<id>/still.jpg`, plus optional looping H.264 clips `{talk,listen}.mp4`. See `.kiro/specs/avatars/`.
 - Map: Leaflet with OneMap tiles (`web/src/components/SpotMap.tsx`).
 - Deploy: Vercel, prebuilt by `scripts/build-vercel.mjs` (`npm run deploy`).
 

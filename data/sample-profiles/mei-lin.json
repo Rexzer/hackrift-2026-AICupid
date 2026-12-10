@@ -4,6 +4,7 @@
   "alias": "kayatoast_7am",
   "age": 26,
   "pronouns": "she/her",
+  "gender": "female",
   "verified": { "singpass": true },
   "practicePass": true,
   "shared": ["occupation", "bio", "prompts", "personality", "interests", "values", "conversation", "dietary", "dateStyle", "budget", "languages", "lookingFor", "standIn"],
@@ -33,7 +34,7 @@
   "languages": ["English", "Mandarin"],
   "lookingFor": "Something steady, with someone curious and kind.",
   "culturePass": true,
-  "standIn": { "faceId": "face-b", "voice": "warm" },
+  "standIn": { "faceId": "avatar-f1", "voice": "warm" },
   "hoursSinceMatch": 21,
   "voice": { "gender": "female", "pitch": 1.1, "rate": 1.02 }
 }

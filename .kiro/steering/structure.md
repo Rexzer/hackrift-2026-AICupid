@@ -12,7 +12,7 @@ data/
   private/              git-ignored team test data
 docs/
   design/               screens (PNG), design notes, board link
-  gemini-face-prompts.md  prompts to make more stand-in face clips
+  gemini-face-prompts.md  prompts for the old realistic faces (see avatar-prompts.md)
   planning-brief.md     the original product brief
   requirements.md, design.md, tasks.md, team-roles.md, APP-README.md  (team docs from the first build)
 scripts/                killtest-coach.ts, persona-eval.ts, build-vercel.mjs, import-open-data.mjs
@@ -26,10 +26,10 @@ shared/
   consent.ts            sharedView(), sharedFacts(), SHARE_LABELS
   alignment.ts          alignPreferences(): chat vs the match's stated preferences
   metrics.ts, opener.ts
-  standIns.ts           (to add) face library
+  standIns.ts           avatar library (6 stylised avatars)
 web/
   index.html
-  public/stand-ins/     face clips: <face-id>/talk.mp4, listen.mp4, poster.jpg
+  public/stand-ins/     avatars/<avatar-id>/still.jpg (+ talk.mp4, listen.mp4 when they exist)
   src/
     App.tsx             screen state machine
     index.css           Afterglow tokens and ag-* classes

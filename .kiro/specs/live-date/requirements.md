@@ -1,5 +1,7 @@
 # Requirements: Live Date (voice-only practice with a stand-in face)
 
+> **Note:** `.kiro/specs/avatars/` replaces the realistic stand-in face in this spec. Wherever this document says "stand-in face", read "avatar": one of 6 stylised 3D avatars (3 women, 3 men), picked after the user says their gender. Everything else here still holds.
+
 ## Introduction
 
 AICupid lets single Singaporeans (21 to 35) rehearse a confirmed FirstDate first date with an AI partner built only from what their match chose to share, then coaches them against what that match said matters. This spec replaces the current text-chat practice screen with a **live, voice-only date**: the partner appears as a looping video of a **stand-in face that the match picked at sign-up**, speaks out loud with subtitles, and the user answers only by speaking.

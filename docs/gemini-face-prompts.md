@@ -1,5 +1,7 @@
 # Making more stand-in faces
 
+> The library now uses stylised 3D avatars, not realistic faces. For new avatars see [avatar-prompts.md](avatar-prompts.md). This page only covers the old realistic faces.
+
 Each face needs two short looping clips: `talk.mp4` (she speaks) and `listen.mp4` (she listens and nods). Make them in the Gemini app (Veo), not with the API key: video generation is not part of the free API tier.
 
 Save them as `web/public/stand-ins/<face-id>/talk.mp4` and `listen.mp4`, add a `poster.jpg` (one frame), and fill in the clip paths for that face in `shared/standIns.ts`. No other code changes.
