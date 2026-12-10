@@ -97,7 +97,9 @@ export function errorText(err: unknown): string {
   if (!(err instanceof ApiError)) return "Couldn't reach AICupid. Check your connection and try again.";
   switch (err.body.error) {
     case "unauthorized":
-      return "That invite or login isn't valid.";
+      return err.body.resets
+        ? "That invite or login isn't valid any more: the public demo restarts now and then, which clears its practice pairs. Start a new pair."
+        : "That invite or login isn't valid.";
     case "invite_claimed":
       return "This invite has already been used. Ask for a new pair if it wasn't you.";
     case "expired":

@@ -107,9 +107,11 @@ function sameKey(given: string, key: string): boolean {
  * `pairKey` (J5): when set, creating a pair needs it in the `X-Pair-Key` header, so a public link can't be
  * used by strangers to spend the live key. Joining by invite never needs it: the invite is the secret.
  */
-export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[]; pairKey?: string } = {}): V2 {
+export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[]; pairKey?: string; resets?: boolean } = {}): V2 {
   const { store, clock } = cfg;
   const service = new PracticeService(cfg);
+  // On the memory-only public demo, an unknown login most likely means the demo restarted: say so.
+  const resetsHint = extras.resets ? { resets: true } : {};
   const router = express.Router();
 
   // Per-token (or per-IP before auth) rate limit. Entries whose minute has passed are pruned by the
@@ -146,7 +148,7 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[];
     const m = /^Bearer\s+(\S+)$/.exec(req.get("authorization") ?? "");
     const p = m ? store.participantByToken(m[1]) : undefined;
     // A pair the sweep deleted: "it closed", for 7 days (tombstone), rather than "not signed in".
-    if (!p) return next(m && store.isTombstoned(m[1]) ? new HttpError(410, "expired") : new HttpError(401, "unauthorized"));
+    if (!p) return next(m && store.isTombstoned(m[1]) ? new HttpError(410, "expired") : new HttpError(401, "unauthorized", resetsHint));
     limit(`t:${p.id}`);
     if (service.isExpired(p.pair_id)) return next(new HttpError(410, "expired"));
     (req as Authed).participant = p;
@@ -175,6 +177,7 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[];
       budgetLeft: cfg.budget.left,
       ...(cfg.provider ? { budget: { state: b.state, capUsd: b.capUsd, spentUsd: b.spentUsd, liveRepliesPerPractice: cfg.liveRepliesPerPractice ?? null } } : {}),
       pairKeyRequired: !!extras.pairKey,
+      ...(extras.resets ? { resets: true } : {}),
     });
   });
 
@@ -194,7 +197,7 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[];
     limit(`ip:${req.ip}`, 20);
     const b = parse(ClaimIn, req.body);
     const r = store.claimInvite(b.invite, clock.now(), (pairId) => service.isExpired(pairId));
-    if (r === null) throw store.isTombstoned(b.invite) ? new HttpError(410, "expired") : new HttpError(401, "unauthorized");
+    if (r === null) throw store.isTombstoned(b.invite) ? new HttpError(410, "expired") : new HttpError(401, "unauthorized", resetsHint);
     if (r === "claimed") throw new HttpError(409, "invite_claimed");
     if (r === "expired") throw new HttpError(410, "expired");
     res.json({ pairId: r.participant.pair_id, participantId: r.participant.id, token: r.token, expiresAt: store.pair(r.participant.pair_id)!.expires_at });
@@ -329,11 +332,15 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[];
  */
 export function createV2FromEnv(root: string, clock: Clock = systemClock): V2 | null {
   const env = process.env;
-  // Serverless instances each get their own store (memory or a local file), so pairs, tokens and
-  // sessions wouldn't survive between requests. v2 runs only on one long-running host until it has a
-  // shared store (DESIGN.md §14). No override: a database path doesn't make the store shared.
-  if (env.VERCEL) return null;
-  const live = env.AI_MODE?.toLowerCase() === "live";
+  // Serverless instances each get their own store, so pairs, tokens and sessions don't survive a
+  // fresh instance: the pilot and the real demo run on one long-running host (DESIGN.md §14). On
+  // Vercel only a scripted public demo runs (decided 10 Dec): never live AI, whatever AI_MODE says,
+  // and a memory-only database (any database path is ignored), so nothing is written to disk and the
+  // app says practice data can reset.
+  const serverless = !!env.VERCEL;
+  if (serverless && env.AI_MODE?.toLowerCase() === "live")
+    console.warn("[v2] AI_MODE=live is ignored on Vercel: the public demo there is scripted only.");
+  const live = !serverless && env.AI_MODE?.toLowerCase() === "live";
   let provider: LlmProvider | null = null;
   let coach: CoachProvider | null = null;
   if (live) {
@@ -348,7 +355,7 @@ export function createV2FromEnv(root: string, clock: Clock = systemClock): V2 | 
     for (const m of [provider.model, coach.model])
       if (!hasPrice(m)) console.warn(`[v2] No price listed for ${m} (server/v2/pricing.ts): the spend cap charges it at the highest listed price.`);
   }
-  const dbPath = env.V2_DB_PATH || path.join(root, "data/private/aicupid-v2.db");
+  const dbPath = serverless ? ":memory:" : env.V2_DB_PATH || path.join(root, "data/private/aicupid-v2.db");
   const store = new Store(dbPath);
   const pairKey = env.PAIR_CREATE_KEY?.trim() || undefined;
   if (live && !pairKey)
@@ -381,7 +388,7 @@ export function createV2FromEnv(root: string, clock: Clock = systemClock): V2 | 
     sessionCap: 3,
     turnCap: 40,
     log: (event, detail) => console.warn(`[v2] ${event}`, detail),
-  }, { samples: loadSamples(root), pairKey });
+  }, { samples: loadSamples(root), pairKey, resets: serverless });
 }
 
 /** The invented sample people in data/: the user's sample and the sample matches. */

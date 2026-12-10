@@ -219,7 +219,7 @@ export default function App() {
           <span className="hidden text-[13px] text-muted sm:inline">practise before your first date</span>
         </button>
         <span
-          title={healthy ? `Partner: ${health.model ?? "scripted"} · Coach: ${health.coachModel ?? "rule-based"}${budgetTitle(health)}` : "Server not reachable"}
+          title={healthy ? `Partner: ${health.model ?? "scripted"} · Coach: ${health.coachModel ?? "rule-based"}${budgetTitle(health)}${health.resets ? " · Public demo: practice data is kept in memory only and can reset at any time" : ""}` : "Server not reachable"}
           className={`rounded-full px-3 py-1 text-[13px] font-semibold ${
             healthy ? (health.mode === "live" && !usedUp ? "bg-mint/10 text-mint" : "bg-lilac/12 text-lilac-soft") : "bg-alert/15 text-alert"
           }`}
@@ -229,7 +229,9 @@ export default function App() {
               ? usedUp
                 ? "Live AI used up today: scripted replies"
                 : "Live AI · limited demo"
-              : "Demo mode: scripted replies"
+              : health.resets
+                ? "Public demo: scripted replies"
+                : "Demo mode: scripted replies"
             : health === "unavailable"
               ? "Needs the live server"
               : "Server offline"}

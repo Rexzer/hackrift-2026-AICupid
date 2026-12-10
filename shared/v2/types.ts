@@ -217,6 +217,8 @@ export interface ApiErrorBody {
   fallback?: "generic";
   /** Present on session_ended when the safety policy stopped the session, or paused it to offer support. */
   reason?: "conduct" | "support" | "age";
+  /** Present on unauthorized from the memory-only public demo, where a restart forgets every pair. */
+  resets?: true;
   detail?: unknown;
 }
 
@@ -237,4 +239,6 @@ export interface V2Health {
   };
   /** Creating a pair needs the team's key (`X-Pair-Key`): set on a server shared by public link. */
   pairKeyRequired?: boolean;
+  /** The public Vercel demo: practice data is kept in memory only and can reset at any time. */
+  resets?: boolean;
 }

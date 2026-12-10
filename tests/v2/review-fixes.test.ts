@@ -2,6 +2,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import express from "express";
 import { claimRules } from "../../server/v2/guards.js";
 import {
   boundSpeech,
@@ -108,18 +112,67 @@ test("P2: scripted scenarios behave distinctly", () => {
   assert.notEqual(scriptedReply(ctx("handling_no"), declined, "Shall we walk after?"), SCRIPTED_DECLINE);
 });
 
-test("P2: v2 stays off on serverless, even with a database path", () => {
-  const saved = { VERCEL: process.env.VERCEL, V2_DB_PATH: process.env.V2_DB_PATH };
+test("P2 (changed 10 Dec): on serverless, v2 is a scripted demo in memory, whatever AI_MODE or the database path say", async () => {
+  const keys = ["VERCEL", "V2_DB_PATH", "AI_MODE", "ANTHROPIC_API_KEY"] as const;
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  const file = path.join(os.tmpdir(), `aicupid-serverless-${randomUUID()}.db`);
+  const warn = console.warn;
+  console.warn = () => {};
   try {
     process.env.VERCEL = "1";
-    delete process.env.V2_DB_PATH;
-    assert.equal(createV2FromEnv("."), null);
-    process.env.V2_DB_PATH = "/tmp/aicupid.db";
-    assert.equal(createV2FromEnv("."), null);
+    process.env.V2_DB_PATH = file;
+    // Live with a key would spend it on a public link, and live with no key would refuse to start:
+    // on Vercel both are ignored and the replies are scripted.
+    for (const key of ["sk-ant-test-not-a-real-key", undefined]) {
+      process.env.AI_MODE = "live";
+      if (key) process.env.ANTHROPIC_API_KEY = key;
+      else delete process.env.ANTHROPIC_API_KEY;
+      const v2 = createV2FromEnv(".");
+      assert.ok(v2, "v2 runs on serverless as a demo");
+      try {
+        const app = express();
+        app.use(express.json());
+        app.use("/api/v2", v2.router);
+        const server = await new Promise<import("node:http").Server>((r) => {
+          const s = app.listen(0, () => r(s));
+        });
+        try {
+          const port = (server.address() as import("node:net").AddressInfo).port;
+          const health = (await (await fetch(`http://127.0.0.1:${port}/api/v2/health`)).json()) as Record<string, unknown>;
+          assert.equal(health.mode, "demo");
+          assert.equal(health.provider, "scripted");
+          assert.equal(health.resets, true);
+          // An unknown login says the demo may have restarted, so the app can explain it.
+          const gone = await fetch(`http://127.0.0.1:${port}/api/v2/me`, { headers: { authorization: "Bearer not-a-login" } });
+          assert.equal(gone.status, 401);
+          assert.deepEqual(await gone.json(), { error: "unauthorized", resets: true });
+        } finally {
+          server.close();
+        }
+      } finally {
+        v2.stop();
+        v2.store.close();
+      }
+    }
+    assert.equal(existsSync(file), false, "nothing is written to the database path");
   } finally {
-    if (saved.VERCEL === undefined) delete process.env.VERCEL;
-    else process.env.VERCEL = saved.VERCEL;
-    if (saved.V2_DB_PATH === undefined) delete process.env.V2_DB_PATH;
-    else process.env.V2_DB_PATH = saved.V2_DB_PATH;
+    console.warn = warn;
+    for (const k of keys) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+  }
+});
+
+test("P2: off serverless, health doesn't claim the data resets", async () => {
+  const h = await harness();
+  try {
+    const r = await h.call("GET", "/health");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.resets, undefined);
+    const gone = await h.call("GET", "/me", "not-a-login");
+    assert.deepEqual(gone.body, { error: "unauthorized" });
+  } finally {
+    await h.close();
   }
 });
