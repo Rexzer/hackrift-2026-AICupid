@@ -2,7 +2,7 @@
 
 Two people with a first date coming up each rehearse it **by voice** with an AI practice partner. Each person decides which of their own details may shape the *other* person's practice, and **the server enforces it**: every line is checked against current consent, withdrawing stops the very next line, and everything is deleted when the pair closes.
 
-**Status (9 Dec 2026, evening):** `main` has the v2 backend and the voice app. Avatars, the live-AI spend cap and the second mock-panel fixes are on `avatar-clips`, which reaches `main` through PRs #7 → #6 → #4. Practice pairs need one long-running server (below). The Vercel link (https://hackrift-2026-aicupid.vercel.app) only serves the app shell, which shows "Needs the live server".
+**Status (10 Dec 2026):** `main` has everything: the v2 backend, the voice app, avatars, the live-AI spend cap and the second mock-panel fixes (PRs #7 → #6 → #4 merged on 10 Dec). The Vercel link (https://hackrift-2026-aicupid.vercel.app) runs a **scripted public demo** since 10 Dec: no API key and never live AI there, with practice data in memory only, so it can reset when Vercel starts a fresh copy (the app says so). Practice with live AI and the two-phone run need the long-running server (below).
 
 ## What it does
 
@@ -45,7 +45,7 @@ On Windows use Command Prompt (`copy .env.example .env`), or `npm.cmd` in PowerS
 | `npm run db:inspect` | Deletion proof: rows per table for each pair, counts only. `-- <pairId> --sweep-at +73h --find "<a detail>"` runs the expiry sweep as if 73 h had passed, then searches the raw database file for that detail |
 | `npm run stats` | Cost per session in US$ and S$, from anonymous token counters |
 | `npm run evidence` | Generic vs personalised practice for the evidence round (J1): rules-set scores, numbers only. `-- --since 2026-12-09T10:00` limits it to one round. Run it before the pairs expire |
-| `npm run deploy` | Vercel: the app shell only (demo mode, no key) |
+| `npm run deploy` | Vercel: the scripted public demo (no key; `AI_MODE=live` is ignored there; memory-only data that can reset) |
 
 ### Demo proofs
 

@@ -335,7 +335,7 @@ A1–A4 and B1 are the "never cut" core. B1 and B2 are built (9 Dec); if a demo 
 
 ## 14. Open items
 
-1. **Hosting.** The design assumes **one long-running Node process with persistent disk**: the sweep timer and SQLite (which also holds the call budget since 9 Dec). The current Vercel Functions deploy would need a shared database instead. Recommended: the demo laptop with a Cloudflare tunnel (HTTPS for the mic), with Vercel kept as the public demo-mode link. Decide before the pilot.
+1. **Hosting.** The design assumes **one long-running Node process with persistent disk**: the sweep timer and SQLite (which also holds the call budget since 9 Dec). The current Vercel Functions deploy would need a shared database instead. Recommended: the demo laptop with a Cloudflare tunnel (HTTPS for the mic), with Vercel kept as the public demo-mode link. Decide before the pilot. **10 Dec:** on Vercel, v2 runs as a scripted, memory-only public demo (never live AI there); a pair can be lost when Vercel starts a fresh instance, and the app says so.
 2. **Branch base. Resolved:** `live-date` was merged into `main` (PR #1, `2a85e66`), so `backend-v2` branches from `main`.
 3. **Persona framing** ("simulate Mei Lin" against "practice partner shaped by what they shared"). Held open. This design is neutral: it's one prompt template.
 4. **`requirements.md`** R2.4 and line 157 need the retention wording from §7.

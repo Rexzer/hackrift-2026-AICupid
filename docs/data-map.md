@@ -42,7 +42,7 @@ AICupid stores no audio, photos or contact details. The detail form refuses NRIC
 | **Anthropic** (Claude API; models `claude-sonnet-5-5` for the partner and the coach) | The other person's display name and the details they switched on for practice; the scenario; the conversation so far; for coaching, the person's own lines and the partner's replies | To write the partner's replies and the coach report | United States (Anthropic's API servers may be outside Singapore) | Under Anthropic's API terms, which AICupid doesn't control. Check the current policy before quoting it. Called only with `AI_MODE=live` |
 | **The browser's speech service** (in Chrome, Google) | The user's voice while the mic is on | Speech to text, done by the browser, not by AICupid | Per the browser vendor | Per the browser vendor. AICupid never receives audio, only the text |
 | **Cloudflare** (only when the demo laptop is reached through `cloudflared`) | Encrypted traffic passing through | HTTPS so phones can use the mic | Cloudflare's network | Per Cloudflare's terms |
-| **Vercel** (the public link) | The app shell only. No pairs and no API | A public page for judges | Vercel's network | Per Vercel's terms |
+| **Vercel** (the public link) | A scripted public demo (10 Dec): pairs, details and practices in the function's memory only, never on disk, and no AI calls | A public page for judges | The serverless function's memory | Until Vercel stops that copy of the function, or the pair's normal expiry, whichever comes first |
 
 Not used: Gemini or any other Google AI (the server refuses to start live with a Gemini key), analytics, ads and tracking.
 
