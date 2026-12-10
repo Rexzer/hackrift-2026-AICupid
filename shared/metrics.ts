@@ -22,6 +22,16 @@ function contentWords(text: string): Set<string> {
   return new Set(words(text).filter((w) => w.length >= 5 && !STOPWORDS.has(w)));
 }
 
+/**
+ * A reply that follows up on their line: it reuses one of their content words, or says "you said /
+ * you mentioned". The one rule for "follow-up" in the coach's counts and in the scenario check, so a
+ * report can't praise follow-ups while counting none (10 Dec: "nice" in "Nice to meet you" counted).
+ */
+export function followsUp(you: string, them: string): boolean {
+  const theirs = contentWords(them);
+  return [...contentWords(you)].some((w) => theirs.has(w)) || /\byou (said|mentioned|were saying)\b/i.test(you);
+}
+
 export function isQuestion(text: string): boolean {
   const t = text.trim();
   return t.includes("?") || QUESTION_STARTS.test(t);
@@ -61,10 +71,7 @@ export function computeMetrics(turns: Turn[], profile: Profile): Metrics {
     const hesitated = prevMatch !== null && turn.t - prevMatchAt > 25_000;
     if (deadEnd || hesitated) stalls.push(i);
     if (prevMatch) {
-      const theirs = contentWords(prevMatch);
-      const reused = [...contentWords(turn.text)].some((w) => theirs.has(w));
-      const explicit = /\byou (said|mentioned|were saying)\b/i.test(turn.text);
-      if (reused || explicit) followUps++;
+      if (followsUp(turn.text, prevMatch)) followUps++;
     }
   }
 

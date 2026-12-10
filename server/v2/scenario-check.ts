@@ -5,6 +5,7 @@
 import type { ScenarioCheck, Turn } from "../../shared/types.js";
 import { SCENARIO_LABELS, type ScenarioId } from "../../shared/v2/types.js";
 import { openQuestion, quietReply, recoversSilence } from "../../shared/silence.js";
+import { followsUp } from "../../shared/metrics.js";
 
 /** How the partner says no (live wording varies; the scripted decline is covered too). */
 const DECLINE =
@@ -41,7 +42,11 @@ const STOP = new Set(
     " ",
   ),
 );
-/** Builds on what they said: shares a content word with their line. */
+/**
+ * Goes back to what they said: shares any word of 3+ letters with their line. Deliberately loose:
+ * Respecting boundaries uses it to catch a return to a topic they closed. Praise for a follow-up uses
+ * the stricter followsUp (shared/metrics.ts), the same rule as the report's follow-up count.
+ */
 const buildsOn = (you: string, them: string) => {
   const theirs = new Set(words(them).filter((w) => w.length > 2 && !STOP.has(w)));
   return words(you).some((w) => theirs.has(w));
@@ -145,14 +150,15 @@ const RULES: Record<ScenarioId, Rules> = {
     // Their first few replies are the short ones.
     challenge: (line, index) => index < 4 && words(line).length <= 8,
     judge: (them, you) =>
-      openQuestion(you) && buildsOn(you, them)
+      openQuestion(you) && followsUp(you, them)
         ? { ok: true, note: "A follow-up on what they said: that's what opens people up." }
         : openQuestion(you)
           ? { ok: true, note: "An open question. Building on their words makes it even better." }
           : { ok: false, note: "This didn't follow up on what they said. Ask about it: \"Oh, how come?\"" },
     headline: {
-      well: "Your follow-up questions opened them up.",
-      mixed: "Some of your follow-ups opened them up.",
+      // "Questions", not "follow-ups": an open question passes too, and the report counts follow-ups separately.
+      well: "Your questions opened them up.",
+      mixed: "Some of your questions opened them up.",
       work_on: "Their short answers weren't followed up.",
     },
     notReached: "They didn't give short answers this time.",

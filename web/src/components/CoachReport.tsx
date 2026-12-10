@@ -250,7 +250,8 @@ export default function CoachReport({ profile, report: r, early, error, turns, o
 
   const m = r.metrics;
   const share = Math.round(m.talkShare * 100);
-  const partner = profile.practicePass ? profile.firstName : "Partner";
+  // The partner's name as the live stage showed it (e.g. "Alex" for the generic partner), like the skills.
+  const partner = profile.firstName || "Partner";
   const [tryNext, ...moreTips] = r.tips;
   // J9: when the scenario's moment came up, how it went is the headline; the coach's own line goes under it.
   const check = r.scenarioCheck;
