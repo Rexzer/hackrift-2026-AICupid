@@ -4,7 +4,7 @@
 
 ## Introduction
 
-Warm-Up lets single Singaporeans (21 to 35) rehearse a confirmed FirstDate first date with an AI partner built only from what their match chose to share, then coaches them against what that match said matters. This spec replaces the current text-chat practice screen with a **live, voice-only date**: the partner appears as a looping video of a **stand-in face that the match picked at sign-up**, speaks out loud with subtitles, and the user answers only by speaking.
+AICupid lets single Singaporeans (21 to 35) rehearse a confirmed FirstDate first date with an AI partner built only from what their match chose to share, then coaches them against what that match said matters. This spec replaces the current text-chat practice screen with a **live, voice-only date**: the partner appears as a looping video of a **stand-in face that the match picked at sign-up**, speaks out loud with subtitles, and the user answers only by speaking.
 
 The existing app (in this repo) already has: the match card, consent from both sides, consent stripping on the server, the practice partner prompt, the coach, the date brief with OneMap, 72-hour deletion, the 3-session cap, demo mode, browser speech in and out, and the Afterglow visual style. Build on it. Do not rewrite what works.
 
@@ -12,7 +12,7 @@ Visual reference: `docs/design/screens/*.png` and the live board linked in `docs
 
 ## Glossary
 
-- **App**: the Warm-Up web app (React + Vite in `web/`, Express API in `server/`).
+- **App**: the AICupid web app (React + Vite in `web/`, Express API in `server/`).
 - **User**: the person practising.
 - **Match**: the FirstDate match the User is practising for. Always sample data in the demo.
 - **Partner**: the AI simulation of the Match, built only from the Match's shared details.
@@ -26,7 +26,7 @@ Visual reference: `docs/design/screens/*.png` and the live board linked in `docs
 
 ### Requirement 1: Pick a stand-in face at sign-up
 
-**User Story:** As a person joining Warm-Up, I want to pick a realistic stand-in face and a voice, so that my match can practise with a face without ever seeing my photo.
+**User Story:** As a person joining AICupid, I want to pick a realistic stand-in face and a voice, so that my match can practise with a face without ever seeing my photo.
 
 #### Acceptance Criteria
 
@@ -60,7 +60,7 @@ Visual reference: `docs/design/screens/*.png` and the live board linked in `docs
 1. THE App SHALL let the User choose the setting (Café meet-up, Hawker dinner, Evening walk, First call) and the vibe (Easy, Shy, Hard to impress), reusing the existing scenario values.
 2. WHEN the screen opens THE App SHALL request microphone access and show a live input level meter.
 3. THE App SHALL show: "Headphones help: her voice won't be picked up as yours."
-4. THE App SHALL show: "Your browser's speech service turns your voice into text. Warm-Up keeps no audio."
+4. THE App SHALL show: "Your browser's speech service turns your voice into text. AICupid keeps no audio."
 5. THE App SHALL show "Voice only: you answer by speaking. Subtitles show what she says."
 6. WHEN the mic is working THE primary button "Start the date · session N of 3" SHALL be enabled.
 7. IF the browser has no speech recognition, or mic access is denied, THEN THE App SHALL show the Voice needed screen (Requirement 10) instead of starting.

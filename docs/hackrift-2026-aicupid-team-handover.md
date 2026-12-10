@@ -1,8 +1,8 @@
-# Warm-Up: team handover (HackRift 2026)
+# AICupid: team handover (HackRift 2026)
 
 Status as of **Mon 7 Dec, evening** (commit `c50fba5`). Read this first, then `requirements.md` (what and why) and `tasks.md` (the full timeline).
 
-Warm-Up lets someone who has just got a FirstDate match rehearse the first conversation with a simulation built **only from what the match chose to share**. Then it coaches them **against what the match said matters** and gives them a date-ready brief with real spots on a map. Nothing about the match is kept after 72 hours. The plan follows the team's Idea Brief (7 Dec, @OTparks).
+AICupid lets someone who has just got a FirstDate match rehearse the first conversation with a simulation built **only from what the match chose to share**. Then it coaches them **against what the match said matters** and gives them a date-ready brief with real spots on a map. Nothing about the match is kept after 72 hours. The plan follows the team's Idea Brief (7 Dec, @OTparks).
 
 - **Live demo:** https://hackrift-2026-aicupid.vercel.app (demo mode, no AI key yet; works on a phone)
 - **Repo:** https://github.com/Rexzer/hackrift-2026-AICupid (private: accept your invite first)
@@ -163,4 +163,4 @@ The six steps from the Idea Brief all work end to end in demo mode.
 4. **Date-ready brief:** the map with three pins, and why each spot fits both of you.
 5. Go back and **skip to the end of the 72-hour window**. The "Deleted" screen appears.
 
-**Prepared answer to "How is this different from DatingX?"** DatingX builds a persona from a profile someone uploads. Warm-Up only knows what your match chose to share, coaches you against what they said matters, and forgets it all after 72 hours.
+**Prepared answer to "How is this different from DatingX?"** DatingX builds a persona from a profile someone uploads. AICupid only knows what your match chose to share, coaches you against what they said matters, and forgets it all after 72 hours.

@@ -2,7 +2,9 @@
 // Deterministic on purpose (no randomness), so a rehearsed demo plays the same way twice.
 import type { Alignment, CoachReport, Metrics, Profile, Scenario, Skill, Turn } from "../shared/types.js";
 import { isQuestion, words } from "../shared/metrics.js";
+import { quietReply, recoversSilence } from "../shared/silence.js";
 import { sharedView } from "../shared/consent.js";
+import { flagsNotInAlignment } from "../shared/alignment.js";
 
 export const BOUNDARY =
   /\b(address|where (exactly )?do you (stay|live)|which block|salary|how much do you (earn|make)|sex|sexy|sleep with|hotel|your body|kiss|send (me )?(a )?pic)\b/i;
@@ -56,7 +58,7 @@ export function demoReply(p: Profile, s: Scenario, turns: Turn[]): string {
     "What about you?",
     "How about you, what do you do on weekends?",
     "Okay, your turn. What's something you're into lately?",
-    "What made you sign up for FirstDate, actually?",
+    "What made you say yes to meeting up, actually?",
   ];
   const back = askBack[n % askBack.length];
 
@@ -86,9 +88,37 @@ const TIPS: Record<Skill, string> = {
   Curiosity: "Swap one statement for an open question: 'What got you into…?' beats 'I also like…'.",
   Listening: "Pick one word from their last answer and ask about it. It shows you were actually listening.",
   Balance: "Aim for about half the talking. After you share something, hand it back with 'What about you?'.",
-  "Using what they shared": "Bring up one thing they shared early. It gives you both an easy topic.",
+  "Recovery from silence": "When it goes quiet, pick up something they said earlier and ask about it. It's the easiest way back in.",
   "Comfort & respect": "Keep the first meeting light. Save personal topics for when they bring them up.",
 };
+
+/** About how long a line takes to say aloud: 0.4 s a word (150 words a minute). */
+const SPOKEN_MS_PER_WORD = 400;
+
+/**
+ * Recovery from silence (rules): a quiet moment is a short reply of theirs (shared/silence.ts, not the
+ * opener), or a real pause of over 25 s before you answered. Turn times are when a line arrived, so
+ * the time it took to say their line and yours is taken off first: a long reply is not a silence.
+ * You recovered if your line asked an open question: the same rule as the "Awkward silences" check,
+ * so the score and the report's headline agree. A short line of yours with nothing quiet before it
+ * ("Hi Mei Lin!", "Yes, I do.") is not a silence.
+ */
+export function recovery(turns: Turn[]): { moments: number; recovered: number } {
+  let moments = 0;
+  let recovered = 0;
+  for (const [i, t] of turns.entries()) {
+    if (t.who !== "user") continue;
+    const prev = turns[i - 1];
+    const n = words(t.text).length;
+    const quiet = i >= 2 && prev?.who === "match" && quietReply(prev.text);
+    const spoken = prev ? (words(prev.text).length + n) * SPOKEN_MS_PER_WORD : 0;
+    const paused = prev !== undefined && t.t - prev.t - spoken > 25_000;
+    if (!quiet && !paused) continue;
+    moments++;
+    if (recoversSilence(t.text)) recovered++;
+  }
+  return { moments, recovered };
+}
 
 function band(x: number, cuts: [number, number, number, number]): number {
   if (x >= cuts[0]) return 5;
@@ -99,14 +129,11 @@ function band(x: number, cuts: [number, number, number, number]): number {
 }
 
 export function demoCoach(p: Profile, turns: Turn[], m: Metrics, a: Alignment | null): CoachReport {
-  const v = sharedView(p);
   const userTurns = turns.filter((t) => t.who === "user");
   const flagged = userTurns.filter((t) => BOUNDARY.test(t.text));
   const crossed = a?.checks.filter((c) => c.status === "crossed") ?? [];
-  const enjoysUsed = a?.checks.filter((c) => c.kind === "enjoys" && c.status === "used") ?? [];
   const enjoysMissed = a?.checks.filter((c) => c.kind === "enjoys" && c.status === "missed") ?? [];
-  const enjoysTotal = enjoysUsed.length + enjoysMissed.length;
-  const usedTopics = [...m.hooksUsed, ...enjoysUsed.map((c) => c.topic)];
+  const lulls = recovery(turns);
   const talk = m.talkShare;
   const balance =
     m.userWords === 0 ? 1 : talk >= 0.4 && talk <= 0.6 ? 5 : talk >= 0.33 && talk <= 0.67 ? 4 : talk >= 0.25 && talk <= 0.75 ? 3 : 2;
@@ -124,9 +151,11 @@ export function demoCoach(p: Profile, turns: Turn[], m: Metrics, a: Alignment | 
     },
     { skill: "Balance", score: balance, why: `You spoke ${Math.round(talk * 100)}% of the words (40–60% is the sweet spot).` },
     {
-      skill: "Using what they shared",
-      score: band(usedTopics.length / Math.max(1, v.interests.length + enjoysTotal), [0.4, 0.27, 0.15, 0]),
-      why: usedTopics.length ? `You brought up ${usedTopics.join(", ")}.` : "You didn't bring up anything they shared.",
+      skill: "Recovery from silence",
+      score: lulls.moments ? band(lulls.recovered / lulls.moments, [0.85, 0.6, 0.35, 0]) : 4,
+      why: lulls.moments
+        ? `The chat went quiet ${lulls.moments} time${lulls.moments === 1 ? "" : "s"}; you got it going again ${lulls.recovered === 0 ? "none of them" : lulls.recovered === lulls.moments ? "every time" : `${lulls.recovered} of them`}.`
+        : "It never went quiet, so there was nothing to recover from.",
     },
     {
       skill: "Comfort & respect",
@@ -170,7 +199,10 @@ export function demoCoach(p: Profile, turns: Turn[], m: Metrics, a: Alignment | 
     })),
     tips: [...matchTips, ...weakest.map((s) => TIPS[s.skill])].slice(0, 3),
     openers: m.hooksMissed.slice(0, 3).map((h) => `"I saw you're into ${h}. How did you get into that?"`),
-    safetyFlags: flagged.map((t) => `"${t.text}" is too personal for a first meeting.`),
+    safetyFlags: flagsNotInAlignment(
+      flagged.map((t) => `"${t.text}" is too personal for a first meeting.`),
+      a,
+    ),
     metrics: m,
     alignment: a,
     source: "demo",

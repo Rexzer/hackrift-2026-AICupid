@@ -1,6 +1,6 @@
-# Product: Warm-Up (HackRift 2026)
+# Product: AICupid (HackRift 2026)
 
-Warm-Up lets single Singaporeans (21 to 35) rehearse a confirmed first date with an AI built only from what their match chose to share, then coaches them against what that match said matters. Launch group: FirstDate pilot users (public officers). Unlike tools that build a persona from a profile uploaded without the match agreeing, Warm-Up only uses details the match opted in to share.
+AICupid lets single Singaporeans (21 to 35) rehearse a confirmed first date with an AI built only from what their match chose to share, then coaches them against what that match said matters. Launch group: FirstDate pilot users (public officers). Unlike tools that build a persona from a profile uploaded without the match agreeing, AICupid only uses details the match opted in to share.
 
 ## The flow
 
