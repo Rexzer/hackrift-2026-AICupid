@@ -100,7 +100,7 @@ The backend is built in phases (`DESIGN.md` §13). Each step ends with its tests
 Notes:
 - The proof refuses to run if the old routes are on (`LEGACY_API=1`).
 - Live AI needs `AI_MODE=live` in `.env`.
-- **On Vercel, v2 is a scripted public demo** (since 10 Dec; before that it returned 503 and the link showed "Needs the live server"). Never live AI there, whatever `AI_MODE` says, and a memory-only database, so nothing is written to disk. Each serverless instance has its own memory, so a pair can vanish when Vercel starts a fresh one: the app then says the demo restarted. Two phones may land on different instances, so show pairing on the long-running host.
+- **On Vercel, v2 is a scripted public demo** (since 10 Dec; before that it returned 503 and the link showed "Needs the live server"). Never live AI there, whatever `AI_MODE` says, and a memory-only database, so nothing is written to disk. Each serverless instance has its own memory, so a pair can vanish when Vercel starts a fresh one: the app then says the demo restarted. Calls sent together landed on different copies (3 of 3 browser runs lost the login on 10 Dec), so on the public demo the app sends its calls one at a time (5 of 5 runs then kept it). Two phones may still land on different copies, so show pairing on the long-running host.
 - Node 22.13 or newer is required.
 
 ### Phase F: the voice UI on `/api/v2` (frontend)

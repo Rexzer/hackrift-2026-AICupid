@@ -7,6 +7,26 @@ import { faceById, STAND_IN_VOICES } from "../../shared/standIns";
 
 export const api = new AICupidClient("");
 
+/**
+ * Set on a device once the server has said it's the public demo (`health.resets`), so even the
+ * first calls after a reload go one at a time (see AICupidClient.serial).
+ */
+const ONE_AT_A_TIME = "aicupid:v2:one-at-a-time";
+try {
+  api.serial = localStorage.getItem(ONE_AT_A_TIME) === "1";
+} catch {
+  // No storage (private mode): the health check below still switches it on.
+}
+export function notePublicDemo(resets: boolean) {
+  api.serial = resets;
+  try {
+    if (resets) localStorage.setItem(ONE_AT_A_TIME, "1");
+    else localStorage.removeItem(ONE_AT_A_TIME);
+  } catch {
+    // Nothing to remember it in: this page load still uses the setting.
+  }
+}
+
 /** Every login saved on this device (there is no account recovery, so none is ever overwritten). */
 const ALL = "aicupid:v2:logins";
 /** Which of them this tab is using. */

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CoachReport as Report, ScenarioCheck, Turn } from "../../shared/types";
 import type { MeResponse, SessionResponse, TurnResponse, V2Health } from "../../shared/v2/types";
 import { ApiError } from "../../shared/v2/client";
-import { api, clearLogin, errorText, loadLogin, partnerProfile } from "./v2";
+import { api, clearLogin, errorText, loadLogin, notePublicDemo, partnerProfile } from "./v2";
 import Welcome from "./components/v2/Welcome";
 import PairHome from "./components/v2/PairHome";
 import MyDetails from "./components/v2/MyDetails";
@@ -62,7 +62,10 @@ export default function App() {
   useEffect(() => {
     api
       .health()
-      .then(setHealth)
+      .then((h) => {
+        notePublicDemo(!!h.resets);
+        setHealth(h);
+      })
       .catch((err) => setHealth(err instanceof ApiError && err.body.error === "v2_unavailable" ? "unavailable" : null));
   }, [screen.name]);
 

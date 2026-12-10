@@ -48,7 +48,23 @@ export class AICupidClient {
     public token?: string,
   ) {}
 
-  private async req<T>(method: string, path: string, body?: unknown, signal?: AbortSignal, extra: Record<string, string> = {}): Promise<T> {
+  /**
+   * Send one request at a time. The public Vercel demo keeps its data in the memory of one copy of
+   * the function, and requests sent together can land on other copies that have never seen the pair
+   * (found on 10 Dec: 3 of 3 browser runs lost the login; one at a time, 5 of 5 kept it). Off on the
+   * long-running host, so the scenario check can still load while the coach writes.
+   */
+  serial = false;
+  private queue: Promise<unknown> = Promise.resolve();
+
+  private req<T>(method: string, path: string, body?: unknown, signal?: AbortSignal, extra: Record<string, string> = {}): Promise<T> {
+    if (!this.serial) return this.send<T>(method, path, body, signal, extra);
+    const run = this.queue.then(() => this.send<T>(method, path, body, signal, extra));
+    this.queue = run.catch(() => {});
+    return run;
+  }
+
+  private async send<T>(method: string, path: string, body?: unknown, signal?: AbortSignal, extra: Record<string, string> = {}): Promise<T> {
     const r = await fetch(`${this.base}/api/v2${path}`, {
       method,
       headers: { "Content-Type": "application/json", ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}), ...extra },
