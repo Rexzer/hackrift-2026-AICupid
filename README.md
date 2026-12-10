@@ -2,7 +2,18 @@
 
 Two people with a first date coming up each rehearse it **by voice** with an AI practice partner. Each person decides which of their own details may shape the *other* person's practice, and **the server enforces it**: every line is checked against current consent, withdrawing stops the very next line, and everything is deleted when the pair closes.
 
-**Status (9 Dec 2026, evening):** `main` has the v2 backend and the voice app. Avatars, the live-AI spend cap and the second mock-panel fixes are on `avatar-clips`, which reaches `main` through PRs #7 → #6 → #4. Practice pairs need one long-running server (below). The Vercel link (https://hackrift-2026-aicupid.vercel.app) only serves the app shell, which shows "Needs the live server".
+**Status (10 Dec 2026):** `main` has everything: the v2 backend, the voice app, avatars, the live-AI spend cap and the fixes from both mock judging panels (PRs #1–#7 merged). 196 tests pass with no API calls.
+
+## Try it
+
+**Live demo: https://hackrift-2026-aicupid.vercel.app**. Open it in **Chrome** and allow the microphone: practice is voice-only.
+
+1. **Start a practice pair:** your first name, your date's first name, switch on "I'm 18 or older", then **Create our pair**.
+2. **Set up a practice date:** pick a scenario (for example *Short answers*), **Start the date** and talk to the practice partner. Tap **End** when you're done.
+3. **Get coaching:** how the practised moment went (quoting both lines), five skills, and what to practise next.
+4. **Consent between two people** (best on the long-running server below): open the invite link on a second phone, add a few details, switch them on and grant consent. The first person's next practice is then built from those details only, and withdrawing stops it at the very next line.
+
+The live demo is a **scripted public demo**. It has no AI key and makes no AI calls: replies and coaching come from rules. Practice data is kept in memory only, and Vercel sometimes starts a fresh copy of the server, which clears it. If the app says the demo restarted, start a new pair. It is deployed from the `vercel-scripted-demo` branch (`main` plus that memory-only mode). The full version (live AI, data kept on disk until the pair expires, two phones) runs on one long-running server: see **Run it**.
 
 ## What it does
 
@@ -18,7 +29,7 @@ Two people with a first date coming up each rehearse it **by voice** with an AI 
 - **What the AI sees:** only the details marked for practice, passed as data, never as instructions. Private details never leave the server.
 - **Reply checks:** a reply that invents a personal fact, mentions something not shared, runs too long or is unsafe is retried once, then replaced by a scripted line.
 - **Safety rules, no AI:** seven kinds of harmful line (sexual, role-play, harassment, threats, coercion, prompt injection, fishing for details) get a scripted reply and never reach the model. A threat the user makes stops the practice. Repeated abuse is warned, then stopped. Every reply and every piece of coaching is screened. Profile text is screened too, including NRIC, phone numbers, emails and addresses.
-- **Measured:** `npm test` (192 tests, no API calls) and `npm run eval:safety` (writes `docs/safety-eval.md`, including its known gaps).
+- **Measured:** `npm test` (196 tests, no API calls) and `npm run eval:safety` (writes `docs/safety-eval.md`, including its known gaps).
 
 ## Run it
 
@@ -38,14 +49,14 @@ On Windows use Command Prompt (`copy .env.example .env`), or `npm.cmd` in PowerS
 |---|---|
 | `npm run dev` | Web + API with hot reload (web on :5173) |
 | `npm run build && npm start` | Production build served on :8787 |
-| `npm test` | 192 tests. Fakes only, no API calls |
+| `npm test` | 196 tests. Fakes only, no API calls |
 | `npm run typecheck` | TypeScript check |
 | `npm run eval:safety` | Safety-rule eval, no AI. Rewrites `docs/safety-eval.md` |
 | `npm run seed:demo` | Makes a demo pair on a running server and prints the tokens for the curl proof. Sends `PAIR_CREATE_KEY` from `.env` if the server needs one |
 | `npm run db:inspect` | Deletion proof: rows per table for each pair, counts only. `-- <pairId> --sweep-at +73h --find "<a detail>"` runs the expiry sweep as if 73 h had passed, then searches the raw database file for that detail |
 | `npm run stats` | Cost per session in US$ and S$, from anonymous token counters |
 | `npm run evidence` | Generic vs personalised practice for the evidence round (J1): rules-set scores, numbers only. `-- --since 2026-12-09T10:00` limits it to one round. Run it before the pairs expire |
-| `npm run deploy` | Vercel: the app shell only (demo mode, no key) |
+| `npm run deploy` | Vercel. From `main` it serves only the app shell (v2 is off on serverless); the public scripted demo is deployed from the `vercel-scripted-demo` branch |
 
 ### Demo proofs
 
@@ -83,7 +94,7 @@ npm run db:inspect -- <pairId> --sweep-at +73h --find "<one of the details>"   #
 - `docs/safety-eval.md`: what the safety rules catch and miss
 - Older v1 docs (`docs/design.md`, `docs/requirements.md`, `docs/hackrift-2026-aicupid-team-handover.md`, `.kiro/specs/`) describe the earlier FirstDate-style app. Where they disagree with `DESIGN.md`, `DESIGN.md` wins.
 
-**On hold (team decision, 8 Dec):** date-spot recommendations and the map. (The mutual brief is built as matching talking points; avatars are built on `avatar-clips`.) The data.gov.sg spot data in `data/` is from that work: hawker centres (NEA) and heritage sites (NHB) under the [Singapore Open Data Licence](https://data.gov.sg/open-data-licence).
+**On hold (team decision, 8 Dec):** date-spot recommendations and the map. (The mutual brief is built as matching talking points; avatars are in `main` since 10 Dec.) The data.gov.sg spot data in `data/` is from that work: hawker centres (NEA) and heritage sites (NHB) under the [Singapore Open Data Licence](https://data.gov.sg/open-data-licence).
 
 ## Hackathon
 
