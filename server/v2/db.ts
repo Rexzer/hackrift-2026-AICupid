@@ -4,7 +4,8 @@
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { AvatarChoice, ConsentStatus, FieldInput, FieldKind, SessionMode, ScenarioId, SceneId, TurnSource } from "../../shared/v2/types.js";
-import type { BudgetLedger, Usage } from "./providers.js";
+import { sgDay, type BudgetLedger, type Usage } from "./providers.js";
+import { costUsd } from "./pricing.js";
 import { BRIEF_KINDS } from "../../shared/v2/brief.js";
 
 const SCHEMA = `
@@ -52,7 +53,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   ended_at INTEGER,
   ended_reason TEXT,
   counted INTEGER NOT NULL DEFAULT 1,
-  flags TEXT
+  flags TEXT,
+  model_turns INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS turns (
   id TEXT PRIMARY KEY,
@@ -94,6 +96,12 @@ CREATE TABLE IF NOT EXISTS ai_budget (
   day TEXT PRIMARY KEY,
   used INTEGER NOT NULL DEFAULT 0
 );
+-- US dollars of model use per Singapore day, for the daily spend cap. Each call is priced when it is
+-- recorded, at the price of the model that ran it, so changing models later doesn't reprice the day.
+CREATE TABLE IF NOT EXISTS ai_spend (
+  day TEXT PRIMARY KEY,
+  usd REAL NOT NULL DEFAULT 0
+);
 -- Live model calls per pair, for the per-pair cap (J5). Goes with the pair.
 CREATE TABLE IF NOT EXISTS pair_ai_calls (
   pair_id TEXT PRIMARY KEY REFERENCES pairs(id) ON DELETE CASCADE,
@@ -128,6 +136,7 @@ export const STAT_COLS = [
   "coach_cache_read",
   "coach_cache_write",
   "coach_tokens_out",
+  "aborted_calls",
 ] as const;
 type StatCol = (typeof STAT_COLS)[number];
 
@@ -179,6 +188,8 @@ export interface SessionRow {
   counted: number;
   /** Comma-separated lock signals from the line that ended it: "threat", "underage". */
   flags: string | null;
+  /** Turns that were let through to the model (the per-practice live-reply cap). */
+  model_turns: number;
 }
 export interface TurnRow {
   id: string;
@@ -237,6 +248,8 @@ export class Store implements BudgetLedger {
     if (!pcols.some((c) => c.name === "avatar")) this.db.exec("ALTER TABLE participants ADD COLUMN avatar TEXT");
     // B2 (9 Dec): numbers from the coach report (no words), so the next report can compare. Goes with the pair.
     if (!cols.some((c) => c.name === "coach_summary")) this.db.exec("ALTER TABLE sessions ADD COLUMN coach_summary TEXT");
+    // Live-AI demo budget (9 Dec): turns that used the model, kept on the session (turns can be deleted).
+    if (!cols.some((c) => c.name === "model_turns")) this.db.exec("ALTER TABLE sessions ADD COLUMN model_turns INTEGER NOT NULL DEFAULT 0");
   }
 
   close() {
@@ -492,6 +505,8 @@ export class Store implements BudgetLedger {
     cap: number;
     /** A generic session that replaces one ended by a revoke doesn't count against the cap. */
     free?: boolean;
+    /** Live replies already used by the session this one replaces (a number only: no words carry over). */
+    modelTurns?: number;
   }): SessionRow | "cap" {
     return this.tx(() => {
       if (!o.free) {
@@ -504,7 +519,7 @@ export class Store implements BudgetLedger {
       }
       const id = randomUUID();
       this.run(
-        "INSERT INTO sessions (id, participant_id, mode, scenario, scene, consent_version, started_at, counted) VALUES (?,?,?,?,?,?,?,?)",
+        "INSERT INTO sessions (id, participant_id, mode, scenario, scene, consent_version, started_at, counted, model_turns) VALUES (?,?,?,?,?,?,?,?,?)",
         id,
         o.participantId,
         o.mode,
@@ -513,6 +528,7 @@ export class Store implements BudgetLedger {
         o.consentVersion,
         o.now,
         o.free ? 0 : 1,
+        o.modelTurns ?? 0,
       );
       // The partner's opener is turn 0, so history and idempotency work the same for it.
       this.run(
@@ -672,23 +688,37 @@ export class Store implements BudgetLedger {
     const gone = this.all<{ id: string }>("SELECT id FROM pairs WHERE expires_at <= ?", now);
     if (!gone.length) return 0;
     this.tx(() => {
-      for (const { id } of gone) {
-        // Kept: the hashes only, so the app can say the pair closed rather than "not signed in".
-        this.run(
-          `INSERT OR IGNORE INTO tombstones (hash, expired_at)
-             SELECT token_hash, ? FROM participants WHERE pair_id = ? AND token_hash IS NOT NULL
-             UNION SELECT invite_hash, ? FROM participants WHERE pair_id = ? AND invite_hash IS NOT NULL AND invite_claimed_at IS NULL`,
-          now,
-          id,
-          now,
-          id,
-        );
-        this.run("DELETE FROM pairs WHERE id = ?", id);
-        this.run("DELETE FROM audit WHERE pair_id = ?", id);
-      }
+      for (const { id } of gone) this.removePair(id, now);
       this.audit(null, now, "pairs_deleted", { n: gone.length, reason: "expired" });
     });
     return gone.length;
+  }
+
+  /**
+   * Either person closes the pair now instead of waiting for expiry: everything in it is deleted for
+   * both, exactly as the sweep would. Withdrawing consent stops use; closing deletes.
+   */
+  closePair(pairId: string, now: number) {
+    this.tx(() => {
+      this.removePair(pairId, now);
+      this.audit(null, now, "pairs_deleted", { n: 1, reason: "closed" });
+    });
+  }
+
+  /** One pair and everything in it, inside the caller's transaction. Leaves login and invite hashes only. */
+  private removePair(id: string, now: number) {
+    // Kept: the hashes only, so the app can say the pair closed rather than "not signed in".
+    this.run(
+      `INSERT OR IGNORE INTO tombstones (hash, expired_at)
+         SELECT token_hash, ? FROM participants WHERE pair_id = ? AND token_hash IS NOT NULL
+         UNION SELECT invite_hash, ? FROM participants WHERE pair_id = ? AND invite_hash IS NOT NULL AND invite_claimed_at IS NULL`,
+      now,
+      id,
+      now,
+      id,
+    );
+    this.run("DELETE FROM pairs WHERE id = ?", id);
+    this.run("DELETE FROM audit WHERE pair_id = ?", id);
   }
 
   /**
@@ -730,14 +760,29 @@ export class Store implements BudgetLedger {
     return this.all("SELECT event, detail FROM audit WHERE pair_id = ? ORDER BY id", pairId);
   }
 
-  /** Anonymous per-day token use for one model call (cost per session, `npm run stats`). */
-  recordUsage(kind: "partner" | "coach", u: Usage, now: number) {
+  /**
+   * Anonymous per-day token use for one model call (cost per session, `npm run stats`), and its price
+   * for the daily spend cap, at the rates of `model`, the model that ran it.
+   */
+  recordUsage(kind: "partner" | "coach", u: Usage, now: number, model: string) {
+    const usd = costUsd(model, u);
+    if (usd > 0) this.run("INSERT INTO ai_spend (day, usd) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET usd = usd + excluded.usd", sgDay(now), usd);
     const p = kind === "partner" ? "" : "coach_";
     this.bumpStat(`${p}calls` as StatCol, 1, now);
     this.bumpStat(`${p}tokens_in` as StatCol, u.tokensIn, now);
     this.bumpStat(`${p}cache_read` as StatCol, u.cacheRead, now);
     this.bumpStat(`${p}cache_write` as StatCol, u.cacheWrite, now);
     this.bumpStat(`${p}tokens_out` as StatCol, u.tokensOut, now);
+  }
+
+  /**
+   * A model call cut off by the server deadline or the coach timeout. Its usage never comes back, but
+   * Anthropic may still bill it, so the money held for it is charged to the day instead of released:
+   * the spend cap errs on the safe side.
+   */
+  chargeAborted(usd: number, now: number) {
+    if (usd > 0) this.run("INSERT INTO ai_spend (day, usd) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET usd = usd + excluded.usd", sgDay(now), usd);
+    this.bumpStat("aborted_calls", 1, now);
   }
 
   private bumpStat(col: StatCol, n: number, now: number) {
@@ -790,6 +835,21 @@ export class Store implements BudgetLedger {
   }
 
   // ---------- the call budget (J5) ----------
+
+  /** What one Singapore day's recorded model calls cost, in US dollars (the daily spend cap). */
+  spentOn(day: string): number {
+    return this.get<{ usd: number }>("SELECT usd FROM ai_spend WHERE day = ?", day)?.usd ?? 0;
+  }
+
+  /** Turns of a session that were let through to the model, whichever reply was committed in the end. */
+  modelTurns(sessionId: string): number {
+    return this.get<{ n: number }>("SELECT model_turns AS n FROM sessions WHERE id = ?", sessionId)?.n ?? 0;
+  }
+
+  /** Counts one turn against the session's live-reply cap, when its first model call is let through. */
+  addModelTurn(sessionId: string) {
+    this.run("UPDATE sessions SET model_turns = model_turns + 1 WHERE id = ?", sessionId);
+  }
 
   aiCallsOn(day: string): number {
     return this.get<{ used: number }>("SELECT used FROM ai_budget WHERE day = ?", day)?.used ?? 0;

@@ -223,7 +223,10 @@ export default function Welcome({ invite, onReady }: Props) {
 
       <p className="ag-up ag-d3 relative flex items-start gap-2 text-[13px] text-muted">
         <ShieldIcon className="mt-0.5 shrink-0 text-mint" />
-        <span>Pilot: use invented details only, not real ones. Your partner's details stay on the server and never reach your phone.</span>
+        <span>
+          Pilot: use invented details only, not real ones. Your date's private details never leave the server. The topics they enjoy, would
+          rather avoid, and their conversation style, if they switch those on, are shown to you word for word in your coaching and live tips.
+        </span>
       </p>
     </div>
   );

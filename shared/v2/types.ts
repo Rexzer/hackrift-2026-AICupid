@@ -175,6 +175,16 @@ export interface TurnResponse {
   locked?: "age" | "conduct";
   /** For a support pause: true when the session was given back (false when the same line broke a rule). */
   givenBack?: boolean;
+  /**
+   * Set when this reply is scripted because a live-AI cap was reached: "practice" = this practice has
+   * had its live replies; "today" = the server's daily budget is spent (until midnight SGT); "pair" =
+   * this pair has used its allowance.
+   */
+  limit?: "practice" | "today" | "pair";
+  /** The scenario's moment (the no, the different view, the silence, the boundary): scripted on purpose, so it always happens. */
+  moment?: true;
+  /** Scripted because the live AI didn't answer in time or failed (not a cap): the practice carries on. */
+  slow?: true;
   /** Kinds of contact or ID detail removed from the user's line before it was kept or sent to the AI. */
   redacted?: string[];
   /** The stage's avatar as of this line (as in SessionResponse), so a change or removal shows mid-practice. */
@@ -216,6 +226,15 @@ export interface V2Health {
   model: string | null;
   coachModel: string | null;
   budgetLeft: number;
+  /** Live-AI spend limits, so a visitor can see why replies turned scripted. Absent in demo mode. */
+  budget?: {
+    state: "ok" | "used_up";
+    /** Daily cap and today's spend in US dollars (Singapore day), when a dollar cap is set. */
+    capUsd: number | null;
+    spentUsd: number | null;
+    /** Live replies per practice; the rest are scripted. null = no cap. */
+    liveRepliesPerPractice: number | null;
+  };
   /** Creating a pair needs the team's key (`X-Pair-Key`): set on a server shared by public link. */
   pairKeyRequired?: boolean;
 }

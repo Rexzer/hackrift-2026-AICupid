@@ -8,7 +8,8 @@ import { z } from "zod";
 import { FIELD_KINDS, SCENARIOS, SCENES, type ConsentReceipt, type MeResponse } from "../../shared/v2/types.js";
 import { expiresAt, systemClock, type Clock } from "./clock.js";
 import { Store, type ParticipantRow } from "./db.js";
-import { AnthropicCoach, AnthropicProvider, Budget, type CoachProvider, type LlmProvider } from "./providers.js";
+import { AnthropicCoach, AnthropicProvider, Budget, COACH_MAX_TOKENS, PARTNER_MAX_TOKENS, type CoachProvider, type LlmProvider } from "./providers.js";
+import { hasPrice, maxCallUsd } from "./pricing.js";
 import { profileToFields, type SamplePerson } from "../../shared/v2/samples.js";
 import { STAND_IN_FACES } from "../../shared/standIns.js";
 import type { Profile } from "../../shared/types.js";
@@ -72,10 +73,13 @@ const UNUSED_AFTER_MS = 5 * 60_000;
 
 
 /** A whole number from the environment: the default when unset, empty or not a number; 0 stays 0. */
-export const envInt = (v: string | undefined, fallback: number) => {
+export const envInt = (v: string | undefined, fallback: number) => Math.floor(envNum(v, fallback));
+
+/** Like envInt, keeping fractions (dollar amounts). */
+export const envNum = (v: string | undefined, fallback: number) => {
   if (v === undefined || v.trim() === "") return fallback;
   const n = Number(v);
-  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
 };
 
 export interface V2 {
@@ -162,7 +166,16 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[];
   };
 
   router.get("/health", (_req, res) => {
-    res.json({ mode: cfg.provider ? "live" : "demo", provider: cfg.provider?.name ?? "scripted", model: cfg.provider?.model ?? null, coachModel: cfg.coach?.model ?? null, budgetLeft: cfg.budget.left, pairKeyRequired: !!extras.pairKey });
+    const b = cfg.budget.status();
+    res.json({
+      mode: cfg.provider ? "live" : "demo",
+      provider: cfg.provider?.name ?? "scripted",
+      model: cfg.provider?.model ?? null,
+      coachModel: cfg.coach?.model ?? null,
+      budgetLeft: cfg.budget.left,
+      ...(cfg.provider ? { budget: { state: b.state, capUsd: b.capUsd, spentUsd: b.spentUsd, liveRepliesPerPractice: cfg.liveRepliesPerPractice ?? null } } : {}),
+      pairKeyRequired: !!extras.pairKey,
+    });
   });
 
   router.post("/pairs", (req, res) => {
@@ -257,6 +270,12 @@ export function createV2(cfg: ServiceConfig, extras: { samples?: SamplePerson[];
     store.changeConsent(who(req).id, "revoked", clock.now(), "revoked");
     res.json(receipt(who(req)));
   });
+  // G: close the pair now. Deletes everything in it for both people; their logins then get "expired".
+  router.post("/pair/close", auth, (req, res) => {
+    if (req.body?.confirm !== true) throw new HttpError(400, "confirm_required");
+    store.closePair(who(req).pair_id, clock.now());
+    res.json({ closed: true });
+  });
   router.post("/me/consent/decline", auth, (req, res) => {
     store.changeConsent(who(req).id, "declined", clock.now(), "declined");
     res.json(receipt(who(req)));
@@ -326,20 +345,38 @@ export function createV2FromEnv(root: string, clock: Clock = systemClock): V2 | 
     const effort = (["low", "medium", "high"] as const).find((e) => e === env.PERSONA_EFFORT) ?? "medium";
     provider = new AnthropicProvider(env.PERSONA_MODEL || "claude-sonnet-5-5", effort);
     coach = new AnthropicCoach(env.COACH_MODEL || "claude-sonnet-5-5");
+    for (const m of [provider.model, coach.model])
+      if (!hasPrice(m)) console.warn(`[v2] No price listed for ${m} (server/v2/pricing.ts): the spend cap charges it at the highest listed price.`);
   }
   const dbPath = env.V2_DB_PATH || path.join(root, "data/private/aicupid-v2.db");
   const store = new Store(dbPath);
   const pairKey = env.PAIR_CREATE_KEY?.trim() || undefined;
   if (live && !pairKey)
     console.warn("[v2] AI_MODE=live with no PAIR_CREATE_KEY: anyone who can reach this server can create pairs and spend the key. Set it before sharing a public link.");
+  // Held against the dollar cap while a call runs, so calls at the same time can't overspend it.
+  const reserveUsd =
+    provider && coach ? { partner: maxCallUsd(provider.model, PARTNER_MAX_TOKENS), coach: maxCallUsd(coach.model, COACH_MAX_TOKENS) } : undefined;
   return createV2({
     store,
     clock,
     provider,
     coach,
-    // Per Singapore day and per pair, kept in the database so a restart doesn't refill it (J5).
-    // 0 is a real setting ("no live calls"), not "unset": only an empty or invalid value uses the default.
-    budget: new Budget(envInt(env.AI_MAX_CALLS, 300), { perPair: envInt(env.AI_MAX_CALLS_PER_PAIR, 150), ledger: store, now: () => clock.now() }),
+    // The public demo runs on the team's key, so live AI is rationed (J5). All of these are kept in the
+    // database, so a restart doesn't refill them, and 0 is a real setting ("no live calls"), not
+    // "unset": only an empty or invalid value uses the default.
+    // - AI_DAILY_USD: dollars of model use per Singapore day, priced from the recorded token counts.
+    // - AI_MAX_CALLS: model calls per Singapore day (a second guard if prices are ever wrong).
+    // - AI_MAX_CALLS_PER_PAIR: calls over a pair's life, so one visitor can't spend the whole day.
+    budget: new Budget(envInt(env.AI_MAX_CALLS, 300), {
+      perPair: envInt(env.AI_MAX_CALLS_PER_PAIR, 80),
+      ledger: store,
+      now: () => clock.now(),
+      // Each call is priced when recorded, at the rates of the model that ran it (store.spentOn).
+      spend: reserveUsd ? { capUsd: envNum(env.AI_DAILY_USD, 2), spentOn: (day) => store.spentOn(day), minReserveUsd: reserveUsd.partner } : undefined,
+    }),
+    reserveUsd,
+    // AI_LIVE_REPLIES_PER_PRACTICE: live partner replies per practice; the rest are scripted.
+    liveRepliesPerPractice: envInt(env.AI_LIVE_REPLIES_PER_PRACTICE, 12),
     deadlineMs: envInt(env.TURN_DEADLINE_MS, 10_000) || 10_000,
     sessionCap: 3,
     turnCap: 40,

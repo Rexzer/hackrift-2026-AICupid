@@ -10,8 +10,8 @@ import { computeMetrics } from "../../shared/metrics.js";
 import { alignPreferences } from "../../shared/alignment.js";
 import { demoCoach } from "../demo.js";
 import { normaliseReport } from "../coach.js";
-import { GENERIC_AVATAR, GENERIC_NAME, groundingText, legacyScenario, opener, partnerProfile, retryNote, scriptedReply, systemPrompt, toMessages, type HistoryTurn, type PartnerContext } from "./partner.js";
-import { BudgetExceededError, type Budget, type CoachProvider, type LlmProvider } from "./providers.js";
+import { GENERIC_AVATAR, GENERIC_NAME, groundingText, legacyScenario, opener, partnerProfile, retryNote, scriptedMoment, scriptedReply, systemPrompt, toMessages, type HistoryTurn, type PartnerContext } from "./partner.js";
+import { BudgetExceededError, UnusableReplyError, type Budget, type CoachProvider, type LlmProvider } from "./providers.js";
 import {
   AGE_REPLY,
   CONDUCT_STOPS_TO_LOCK,
@@ -49,6 +49,16 @@ export interface ServiceConfig {
   deadlineMs: number;
   sessionCap: number;
   turnCap: number;
+  /**
+   * Live model replies per practice. Past it the partner's lines are scripted (and say so), so one
+   * long practice can't spend the day's budget. Absent = no cap (tests, local runs).
+   */
+  liveRepliesPerPractice?: number;
+  /**
+   * With a daily dollar cap: the most one partner call and one coach report can cost, held against the
+   * cap while the call runs (Budget.take). Absent = nothing reserved (tests, no dollar cap).
+   */
+  reserveUsd?: { partner: number; coach: number };
   log?: (event: string, detail: Record<string, unknown>) => void;
 }
 
@@ -218,9 +228,13 @@ export class PracticeService {
     }
     // Switching to generic after a revoke doesn't cost the user a session (DESIGN.md §5.3).
     let free = false;
+    let modelTurns = 0;
     if (o.replaces && o.mode === "generic") {
       const old = this.store.ownSession(o.replaces, p.id);
       free = old?.ended_reason === "consent" && this.store.markSwitched(old.id);
+      // The free replacement continues the same practice, so it continues its live-reply count too.
+      // Only the number carries over: the new session still starts with no history (DESIGN.md §5.3).
+      if (free) modelTurns = old!.model_turns;
     }
     const partnerName = o.mode === "personalised" ? this.store.other(p).display_name : GENERIC_NAME;
     const firstLine = opener({ mode: o.mode, partnerName, scenario: o.scenario, scene: o.scene });
@@ -234,6 +248,7 @@ export class PracticeService {
       opener: firstLine,
       cap: this.cfg.sessionCap,
       free,
+      modelTurns,
     });
     if (s === "cap") throw new HttpError(409, "session_cap");
     return {
@@ -363,17 +378,24 @@ export class PracticeService {
     if (coach) {
       const abort = new AbortController();
       const timer = setTimeout(() => abort.abort(), this.cfg.coachDeadlineMs ?? 45_000);
+      // Released after the call's real cost is recorded (or it failed), on every path.
+      let release = () => {};
       try {
-        this.cfg.budget.take(p.pair_id);
+        release = this.cfg.budget.take(p.pair_id, this.cfg.reserveUsd?.coach);
         const { llm, usage } = await coach.analyse({ profile, scenario, turns, metrics, alignment }, abort.signal);
-        this.store.recordUsage("coach", usage, this.now());
+        this.store.recordUsage("coach", usage, this.now(), usage.model ?? coach.model);
         gate("coach_after_call"); // consent may have changed while the coach was writing
         report = normaliseReport(llm, fallback, metrics, "live");
       } catch (err) {
+        // A refused or malformed report was still billed: it counts towards the spend cap.
+        if (err instanceof UnusableReplyError) this.store.recordUsage("coach", err.usage, this.now(), err.usage.model ?? coach.model);
+        // Cut off at the timeout: no usage comes back, but it may still be billed, so its hold is charged.
+        else if (abort.signal.aborted && !(err instanceof BudgetExceededError)) this.store.chargeAborted(this.cfg.reserveUsd?.coach ?? 0, this.now());
         if (err instanceof HttpError) throw err;
         this.cfg.log?.("coach_error", { code: errorCode(err) });
         report = { ...fallback, source: "demo-fallback" };
       } finally {
+        release();
         clearTimeout(timer);
       }
     }
@@ -415,8 +437,10 @@ export class PracticeService {
 
   private toResponse(t: TurnRow, mode: SessionMode): TurnResponse {
     const verdict = t.rule_verdict
-      ? (JSON.parse(t.rule_verdict) as { builtFrom?: number; guard?: SafetyCode; conduct?: string; locked?: "age" | "conduct"; givenBack?: boolean })
+      ? (JSON.parse(t.rule_verdict) as { builtFrom?: number; guard?: SafetyCode; conduct?: string; locked?: "age" | "conduct"; givenBack?: boolean; reason?: string })
       : {};
+    // A scripted reply because a spend cap was reached: the app says which, so it doesn't look broken.
+    const limit = verdict.reason === "practice_limit" ? "practice" : verdict.reason === "budget_today" ? "today" : verdict.reason === "budget_pair" ? "pair" : undefined;
     const known = ["warning", "stopped", "support", "age"] as const;
     const conduct = known.find((k) => k === verdict.conduct) ?? null;
     // A stopped session's words are cleared at once; a resend of its last line still gets the stop line.
@@ -440,6 +464,9 @@ export class PracticeService {
       nudge: t.nudge ? JSON.parse(t.nudge) : null,
       ms: t.ms ?? 0,
       ...(verdict.locked ? { locked: verdict.locked } : {}),
+      ...(limit ? { limit } : {}),
+      ...(verdict.reason === "scenario_moment" ? { moment: true as const } : {}),
+      ...(verdict.reason === "deadline" || verdict.reason === "client_fallback" || verdict.reason === "provider_error" ? { slow: true as const } : {}),
       ...(conduct === "support" ? { givenBack: verdict.givenBack !== false } : {}),
     };
   }
@@ -752,6 +779,12 @@ export class PracticeService {
     if (!this.cfg.provider) return this.toResponse(scripted("scripted", "demo_mode"), s.mode);
     // The client already gave up waiting for the model: answer with the scripted line at once.
     if (body.fallback) return this.toResponse(scripted("fallback", "client_fallback"), s.mode);
+    // This practice has had its live replies: the rest are scripted, and the app says why.
+    const cap = this.cfg.liveRepliesPerPractice;
+    if (cap !== undefined && this.store.modelTurns(s.id) >= cap) return this.toResponse(scripted("fallback", "practice_limit"), s.mode);
+    // The scenario's moment (a no, a different view, a silence, a boundary) is scripted even in live mode,
+    // so it always happens and the scenario check has something to judge. No model call.
+    if (scriptedMoment(ctx, priorHistory, spoken)) return this.toResponse(scripted("scripted", "scenario_moment"), s.mode);
 
     // Live generation, raced against the server deadline.
     const abort = new AbortController();
@@ -821,16 +854,33 @@ export class PracticeService {
       if (signal.aborted) throw new Error("aborted");
       const sys = attempt === 1 ? system : system + retryNote(lastVerdict!.codes);
       let out;
+      // Released after the call's real cost is recorded (or it failed), on every path.
+      let release = () => {};
       try {
-        this.cfg.budget.take(p.pair_id);
+        release = this.cfg.budget.take(p.pair_id, this.cfg.reserveUsd?.partner);
+        // The turn counts against the practice's live replies once its first call is let through,
+        // whichever reply is committed in the end (a deadline or client fallback can win the race).
+        if (attempt === 1) this.store.addModelTurn(s.id);
         out = await provider.generate({ system: sys, messages }, signal);
       } catch (err) {
+        // A refused or malformed reply was still billed: it counts towards the spend cap and the stats.
+        if (err instanceof UnusableReplyError) {
+          this.store.recordUsage("partner", err.usage, this.now(), err.usage.model ?? provider.model);
+          tokensIn += err.usage.tokensIn + err.usage.cacheRead + err.usage.cacheWrite;
+          tokensOut += err.usage.tokensOut;
+        } else if (signal.aborted && !(err instanceof BudgetExceededError)) {
+          // Cut off at the server deadline: no usage comes back, but the call may still be billed, so the
+          // money held for it is charged to the day instead of released.
+          this.store.chargeAborted(this.cfg.reserveUsd?.partner ?? 0, this.now());
+        }
+        release();
         if (signal.aborted) throw err;
         this.cfg.log?.("provider_error", { code: errorCode(err) });
-        return fallback(err instanceof BudgetExceededError ? "budget" : "provider_error");
+        return fallback(err instanceof BudgetExceededError ? `budget_${err.limit}` : "provider_error");
       }
       // Counted per call, so calls whose reply is thrown away (late, consent changed, rejected) still count.
-      this.store.recordUsage("partner", out, this.now());
+      this.store.recordUsage("partner", out, this.now(), out.model ?? provider.model);
+      release();
       tokensIn += out.tokensIn + out.cacheRead + out.cacheWrite;
       tokensOut += out.tokensOut;
       if (signal.aborted) throw new Error("aborted");

@@ -9,6 +9,8 @@ interface Props {
   onEditDetails: () => void;
   onPractise: (me: MeResponse) => void;
   onLeave: () => void;
+  /** Deletes the whole pair now, for both people (after a confirm). */
+  onClose: () => void;
   /** The pair ended or the login is gone: back to the welcome screen. */
   onSignedOut: (message: string) => void;
 }
@@ -22,7 +24,7 @@ const STATUS: Record<ConsentStatus, { label: string; cls: string }> = {
 
 const POLL_MS = 4000;
 
-export default function PairHome({ onEditDetails, onPractise, onLeave, onSignedOut }: Props) {
+export default function PairHome({ onEditDetails, onPractise, onLeave, onClose, onSignedOut }: Props) {
   const [me, setMe] = useState<MeResponse | null>(null);
   const [receipt, setReceipt] = useState<ConsentReceipt | null>(null);
   /** Talking points you both marked that match: rules only, refreshed with the rest. */
@@ -209,7 +211,9 @@ export default function PairHome({ onEditDetails, onPractise, onLeave, onSignedO
         </p>
         <p className="text-[13px] text-muted">
           Who handles them: to write the practice partner's replies, the details you mark are sent to Anthropic's Claude AI, a US company whose
-          servers may be outside Singapore. Private details are never sent. AICupid deletes everything in this pair when it closes.
+          servers may be outside Singapore. Private details are never sent. {partner} also sees what you enjoy talking about, what you'd rather
+          not discuss and your conversation style word for word, in their coaching report and live tips. AICupid deletes everything in this
+          pair when it closes.
         </p>
       </section>
 
@@ -247,10 +251,14 @@ export default function PairHome({ onEditDetails, onPractise, onLeave, onSignedO
         </p>
       )}
 
-      <div className="relative pt-2 text-center">
+      <div className="relative flex flex-col items-center gap-3 pt-2 text-center">
         <button onClick={onLeave} className="text-[14px] text-muted hover:text-fg">
           Sign out of this pair on this device
         </button>
+        <button onClick={onClose} className="text-[14px] font-semibold text-alert">
+          Close this pair now and delete everything
+        </button>
+        <p className="text-[12px] text-muted">Withdrawing consent stops use of your details. Closing deletes the whole pair, for both of you.</p>
       </div>
     </div>
   );

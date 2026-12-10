@@ -50,6 +50,17 @@ type Phase = "opening" | "partnerSpeaking" | "userTurn" | "thinking" | "paused" 
 const MIC_OPEN_DELAY_MS = 400;
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+/** Why the partner's replies turned scripted, when a live-AI cap was reached (server/v2/routes.ts). */
+const LIMIT_TEXT: Record<NonNullable<TurnResponse["limit"]>, string> = {
+  practice:
+    "This practice has used its live AI replies. The demo runs on our own AI key, so each practice gets a set number; the rest are scripted. Your coaching report still works.",
+  today:
+    "Today's live AI budget for this demo is used up, so replies are scripted until midnight (Singapore time). Your coaching report uses the rule-based version.",
+  pair: "This pair has used its live AI allowance for the demo, so replies are scripted. Your coaching report uses the rule-based version.",
+};
+
+const SLOW_TEXT = "The live AI didn't answer in time, so that line was scripted. The practice carries on as normal.";
 export default function LiveDate({ session: first, sessionNo, sessionCap, holdToTalk = false, send: sendLine, describeError, onEnd, onExit }: Props) {
   const [session, setSession] = useState(first);
   const sessionRef = useRef(first);
@@ -66,9 +77,10 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
   };
   const profile = partnerProfile({ ...session, avatar });
   const face = faceById(avatar?.faceId);
-  /** The avatar couldn't be shown (the silhouette took over), so its label goes too. */
-  const [faceFailed, setFaceFailed] = useState(false);
-  useEffect(() => setFaceFailed(false), [face?.id]);
+  /** The avatar couldn't be shown (the silhouette took over), so its label goes too. Remembered per avatar id: a reset effect
+   *  would run after StandInVideo's own mount effect and could erase a failure it had just reported. */
+  const [failedFace, setFailedFace] = useState<string | undefined>();
+  const faceFailed = Boolean(face) && failedFace === face?.id;
   const showFaceLabel = Boolean(face) && !faceFailed && personalised;
   const [builtFrom, setBuiltFrom] = useState(first.builtFrom);
   const [switchNotice, setSwitchNotice] = useState<string | null>(null);
@@ -105,6 +117,12 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
   holdRef.current = holdMode;
   const [error, setError] = useState<string | null>(null);
   const [replySource, setReplySource] = useState<TurnSource>("live");
+  // Why replies turned scripted, when a live-AI cap was reached (the demo runs on the team's key).
+  const [limitNotice, setLimitNotice] = useState<NonNullable<TurnResponse["limit"]> | null>(null);
+  const [slowNotice, setSlowNotice] = useState(false);
+  const slowShown = useRef(false);
+  const [replyMoment, setReplyMoment] = useState(false);
+  const limitShown = useRef(false);
   const [nudge, setNudge] = useState<Nudge | null>(null);
   const nudgeTimer = useRef<number | null>(null);
   const nudgeTopicsRef = useRef<string[]>([]);
@@ -245,6 +263,15 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
       const reply = turn.reply;
       addTurn({ who: "match", text: reply, t: activeMs() });
       setReplySource(turn.source);
+      setReplyMoment(turn.moment === true);
+      if (turn.slow && !slowShown.current) {
+        slowShown.current = true;
+        setSlowNotice(true);
+      }
+      if (turn.limit && !limitShown.current) {
+        limitShown.current = true;
+        setLimitNotice(turn.limit);
+      }
       if (turn.conduct === "warning") setConductWarning("warned");
       if (turn.locked) setLockedNow(turn.locked);
       if (turn.givenBack === false) setGivenBack(false);
@@ -470,7 +497,7 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
         profile={profile}
         speaking={partnerTalking}
         wordTick={wordTick}
-        onFail={() => setFaceFailed(true)}
+        onFail={() => setFailedFace(face?.id)}
         className="absolute inset-0"
       />
       <div className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-bg/80 to-transparent" aria-hidden />
@@ -548,7 +575,11 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
           {partnerTalking && subtitles && (
             <>
               <p className="line-clamp-4 text-[21px] font-semibold leading-snug tracking-[-0.01em] text-fg lg:line-clamp-none lg:text-[30px]">{caption}</p>
-              {replySource !== "live" && turns.length > 1 && <p className="mt-1 text-[12px] text-muted">scripted reply</p>}
+              {replyMoment ? (
+                <p className="mt-1 text-[12px] text-muted">scenario moment · scripted so it always comes up</p>
+              ) : (
+                replySource !== "live" && turns.length > 1 && <p className="mt-1 text-[12px] text-muted">scripted reply</p>
+              )}
             </>
           )}
           {phase === "userTurn" && (
@@ -579,6 +610,24 @@ export default function LiveDate({ session: first, sessionNo, sessionCap, holdTo
             <ShieldIcon className="shrink-0 text-mint" />
             <span className="flex-1">{switchNotice}</span>
             <button onClick={() => setSwitchNotice(null)} aria-label="Dismiss" className="shrink-0 text-muted hover:text-fg">
+              <CloseIcon size={16} />
+            </button>
+          </div>
+        )}
+        {limitNotice && (
+          <div className="ag-msg ag-frost flex items-center gap-2.5 rounded-[18px] px-3.5 py-3 text-left text-[14px] leading-[1.35]" role="status">
+            <ShieldIcon className="shrink-0 text-lilac" />
+            <span className="flex-1">{LIMIT_TEXT[limitNotice]}</span>
+            <button onClick={() => setLimitNotice(null)} aria-label="Dismiss" className="shrink-0 text-muted hover:text-fg">
+              <CloseIcon size={16} />
+            </button>
+          </div>
+        )}
+        {slowNotice && !limitNotice && (
+          <div className="ag-msg ag-frost flex items-center gap-2.5 rounded-[18px] px-3.5 py-3 text-left text-[14px] leading-[1.35]" role="status">
+            <ShieldIcon className="shrink-0 text-lilac" />
+            <span className="flex-1">{SLOW_TEXT}</span>
+            <button onClick={() => setSlowNotice(false)} aria-label="Dismiss" className="shrink-0 text-muted hover:text-fg">
               <CloseIcon size={16} />
             </button>
           </div>

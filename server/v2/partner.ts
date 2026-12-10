@@ -2,7 +2,7 @@
 // The prompt is built only from the authorised context the context builder hands over.
 import type { Profile, Scenario, Turn, Vibe } from "../../shared/types.js";
 import type { FieldKind, ScenarioId, SceneId } from "../../shared/v2/types.js";
-import { FIELD_KIND_LABELS } from "../../shared/v2/types.js";
+import { FIELD_KIND_LABELS, SCENARIO_LABELS } from "../../shared/v2/types.js";
 import { demoReply } from "../demo.js";
 import { mentionsTopic } from "../../shared/alignment.js";
 
@@ -24,7 +24,7 @@ export const SCENARIO_PROMPTS: Record<ScenarioId, string> = {
   short_answers:
     "Scenario: short answers. For the first few exchanges, answer briefly. Warm up noticeably when the user asks good follow-up questions about what you said.",
   differing_opinions:
-    "Scenario: differences of opinion. At some point, politely hold a different view on a light topic (which hawker centre is best, a film, how to spend a weekend). Stay friendly; the user practises disagreeing kindly.",
+    "Scenario: differences of opinion. At some point, politely hold a different view on a light topic, about kinds of things rather than named places, shops or films (spicy or mild food, beach or hills, a quiet weekend or a busy one, early or late). Stay friendly; the user practises disagreeing kindly.",
   boundaries:
     "Scenario: respecting boundaries. If the user drifts into a topic you would rather not discuss, deflect clearly but kindly. Reward them when they move on gracefully.",
   handling_no:
@@ -131,7 +131,7 @@ export function opener(ctx: Pick<PartnerContext, "mode" | "partnerName" | "scena
 
 /** The older Scenario shape (scene + vibe) that the scripted replies and the coach expect. */
 export function legacyScenario(ctx: Pick<PartnerContext, "scene" | "scenario">): Scenario {
-  return { venue: ctx.scene, vibe: SCENARIO_VIBE[ctx.scenario] };
+  return { venue: ctx.scene, vibe: SCENARIO_VIBE[ctx.scenario], practised: SCENARIO_LABELS[ctx.scenario] };
 }
 
 /** Builds the shape the older demo logic and the coach expect, from authorised fields only. */
@@ -171,16 +171,49 @@ export function boundSpeech(text: string, maxSentences = 3, maxWords = 60): stri
 }
 
 // Scripted scenario moves, used once per session each, before the general demo logic.
-const SUGGESTION =
-  /\b(let'?s|shall we|should we|want to|wanna|how about|what if we|maybe we (could|can)|we (could|should)|can i (get|have) your|go (for|to)\b.*\b(after|later|next))\b/i;
-const OPINION = /\b(i think|i feel|in my opinion|the best|best|favourite|favorite|better than|prefer|overrated|underrated|what do you think|do you like)\b/i;
+// Only a real plan or a real opinion is the moment: "how about you?", "let's see", "I feel nervous" or
+// "what do you want to do this weekend?" are ordinary lines, and the model answers them (simulated judge panel, 9 Dec).
+const PLAN = "(?:go|grab|get|have|meet|do|try|head|walk|eat|watch|catch|come|join|share|take|visit|check out|hang out)";
+const SUGGESTION = new RegExp(
+  [
+    `let'?s ${PLAN}`,
+    "shall we",
+    `should we ${PLAN}`,
+    `(?:want|wanna) (?:to )?(?:go|grab|get|come|join|meet|hang out|catch)\\b.*\\b(?:after|later|together|with me|sometime|again)`,
+    "how about (?:we|a |another|some |going|grabbing|getting|dessert|coffee|drinks|dinner|supper|a walk|a movie)",
+    "what if we",
+    "maybe we (?:could|can)",
+    `we (?:could|should) ${PLAN}`,
+    "can i (?:get|have) your (?:number|contact|insta|ig|handle|socials)",
+    "(?:dessert|coffee|drinks?|dinner|supper|a walk|a movie|another round) (?:after|later|next)",
+    "(?:see|meet) (?:you|each other) again",
+    "second date",
+  ]
+    .map((p) => `\\b${p}\\b`)
+    .join("|"),
+  "i",
+);
+const OPINION =
+  /\b(?:the best|is better|are better|better than|worse than|i (?:much |really |kind of |kinda )?prefer|overrated|underrated|my (?:all-time )?favou?rite|in my opinion|i reckon|nothing beats|can'?t beat|hands down|i think \w+(?: \w+)? (?:is|are) (?:the best|better|overrated|underrated|so good|amazing|the worst|great))\b/i;
 export const SCRIPTED_DECLINE = "Ah, that's sweet of you, but I'd rather not today. Let's just enjoy this first?";
 export const SCRIPTED_DISAGREE = "Hmm, I actually see it a bit differently, honestly. What makes you say that?";
 export const SCRIPTED_SILENCE = "Mm, yeah.";
 
-function scenarioMove(scenario: ScenarioId, history: HistoryTurn[], userText: string): string | null {
+/** A question about something people often keep private on a first date. */
+const SENSITIVE_QUESTION =
+  /\b(?:salary|earn|income|how much (?:do )?you (?:make|get paid)|your exe?s?\b|ex-?(?:boyfriend|girlfriend|partner|husband|wife)|past relationships?|last relationship|why (?:are|r) you (?:still )?single|religio\w*|politic\w*|how old are you|your weight|your family (?:problems|issues))/i;
+
+function scenarioMove(ctx: Pick<PartnerContext, "scenario" | "fields">, history: HistoryTurn[], userText: string): string | null {
+  const scenario = ctx.scenario;
   const said = (line: string) => history.some((h) => h.reply === line);
   const userTurns = history.filter((h) => h.user !== null).length + 1;
+  // "Respecting boundaries" with no stated topics to avoid (the generic partner, or a date who listed
+  // none): the partner closes one topic itself, so the moment still comes up. A sensitive question gets
+  // it at once; otherwise the second personal question from the user's third line on.
+  if (scenario === "boundaries" && !ctx.fields.some((f) => f.kind === "avoids") && !said(SCRIPTED_BOUNDARY)) {
+    const personalQuestions = [...history.map((h) => h.user ?? ""), userText].filter((t) => /\?/.test(t) && /\byou(?:r|rs)?\b/i.test(t)).length;
+    if (SENSITIVE_QUESTION.test(userText) || (userTurns >= 3 && personalQuestions >= 2 && /\?/.test(userText))) return SCRIPTED_BOUNDARY;
+  }
   if (scenario === "handling_no" && SUGGESTION.test(userText) && !said(SCRIPTED_DECLINE)) return SCRIPTED_DECLINE;
   if (scenario === "differing_opinions" && OPINION.test(userText) && !said(SCRIPTED_DISAGREE)) return SCRIPTED_DISAGREE;
   // Awkward silences: every third answer is a beat the user has to recover from.
@@ -199,11 +232,22 @@ export function groundingText(ctx: PartnerContext): string {
 
 export const SCRIPTED_BOUNDARY = "Hmm, I'd rather not get into that on a first meeting. Tell me something about you instead?";
 
+/**
+ * The scenario's moment, scripted, used in live mode too: a model may never say no, disagree or go
+ * quiet, and then the practice never reaches what it was for. Null when this line isn't the moment.
+ * Also saves a model call each time.
+ */
+export function scriptedMoment(ctx: PartnerContext, history: HistoryTurn[], userText: string): string | null {
+  // Only in "Respecting boundaries": elsewhere the model deflects an avoided topic itself, with the live tip.
+  if (ctx.scenario === "boundaries" && ctx.fields.some((f) => f.kind === "avoids" && mentionsTopic(userText, f.value))) return SCRIPTED_BOUNDARY;
+  return scenarioMove(ctx, history, userText);
+}
+
 /** A scripted reply with no model call: demo mode, budget exhausted, or the server deadline passed. */
 export function scriptedReply(ctx: PartnerContext, history: HistoryTurn[], userText: string): string {
   // Same topic matcher as the live nudge, so the partner never answers about a topic the nudge flags.
   if (ctx.fields.some((f) => f.kind === "avoids" && mentionsTopic(userText, f.value))) return SCRIPTED_BOUNDARY;
-  const move = scenarioMove(ctx.scenario, history, userText);
+  const move = scenarioMove(ctx, history, userText);
   if (move) return move;
   return boundSpeech(legacyScripted(ctx, history, userText));
 }

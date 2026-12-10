@@ -41,12 +41,13 @@ The realistic `face-b` files stay in `web/public/stand-ins/face-b/` but are no l
 
 ## Live stage (`web/src/components/live/StandInVideo.tsx`)
 
-Three cases, in order:
-1. The avatar has `talk` and `listen`: the current two-video crossfade, with `poster={face.still}`.
-2. The avatar has only `still`, **or its clips fail to load or play**: `AvatarStill` (below). A clip failure keeps the avatar on stage as the animated still; it does not drop to the silhouette.
-3. No avatar, an older saved avatar id that is no longer in the library, or the **still image itself** fails: `AvatarFill` (the silhouette), and call `onFail` so the stage drops the avatar label.
+All six library avatars have both a `talk` and a `listen` clip. Four cases, in order:
+1. The avatar has `talk` and `listen` (all six): the two-video crossfade, with `poster={face.still}`.
+2. Fallback, **only a `talk` clip** (the avatar lists no `listen` clip, or its `listen` clip fails to load or play): `AvatarStill` is the base layer with `talking={false}`, so it breathes, and the talk video sits on top. The video fades in (250 ms) while the avatar speaks and out when it stops. It keeps playing muted underneath so it never restarts with a flash. A talk clip that fails to load or play drops to case 3.
+3. The avatar has only `still`, **or its talk clip fails to load or play**: `AvatarStill` (below). A clip failure keeps the avatar on stage as the animated still; it does not drop to the silhouette.
+4. No avatar, an older saved avatar id that is no longer in the library, or the **still image itself** fails (cases 2 and 3 need it): `AvatarFill` (the silhouette), and call `onFail` so the stage drops the avatar label.
 
-Below 1024 px the avatar (clips or still) sits in a framed box: `top: 12%`, `height: 56%` of the stage, full width, with the media `object-cover object-[50%_35%]` inside and a vertical fade mask (`transparent 0%`, `black 12%`, `black 72%`, `transparent 100%`), so the whole head and shoulders show between the labels at the top and the caption at the bottom. From 1024 px it fills the stage with no mask. The silhouette is not framed this way.
+Below 1024 px the avatar (clips or still, every case above except the silhouette) sits in a framed box: `top: 12%`, `height: 56%` of the stage, full width, with the media `object-cover object-[50%_35%]` inside and a vertical fade mask (`transparent 0%`, `black 12%`, `black 72%`, `transparent 100%`), so the whole head and shoulders show between the labels at the top and the caption at the bottom. From 1024 px it fills the stage with no mask. The silhouette is not framed this way.
 
 `AvatarStill` (new, in `web/src/components/live/AvatarStill.tsx`):
 - An `<img>` covering the stage: `object-cover object-[50%_35%]`, `alt=""` (the stage is `aria-hidden`; the label says whose avatar it is).

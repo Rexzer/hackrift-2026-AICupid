@@ -186,7 +186,7 @@ Earlier partner replies, nudges and coach excerpts can contain B's details. So r
 |---|---|
 | Explicit opt-in | Live calls happen only when `AI_MODE=live`. A key alone doesn't switch it on. Dev and tests run in `demo`. |
 | Providers | `anthropic`, `scripted` (demo replies) and `fake` (tests: scripted outputs, records every prompt, **can be paused** mid-call) |
-| Budget guard | `AI_MAX_CALLS` per Singapore day and `AI_MAX_CALLS_PER_PAIR` over a pair's life (call counts kept in SQLite since 9 Dec, J5, so a restart doesn't reset them; a token ceiling is not built). When exceeded, replies are scripted and the health check shows it. On a public live link, `PAIR_CREATE_KEY` limits who can create pairs. |
+| Budget guard | `AI_MAX_CALLS` per Singapore day and `AI_MAX_CALLS_PER_PAIR` over a pair's life (call counts kept in SQLite since 9 Dec, J5, so a restart doesn't reset them). Since 9 Dec also a daily dollar cap, `AI_DAILY_USD`, priced from recorded tokens per model, with each running call's maximum held, and calls cut off at the deadline charged at that maximum; and `AI_LIVE_REPLIES_PER_PRACTICE`. When exceeded, replies are scripted and the health check shows it. On a public live link, `PAIR_CREATE_KEY` limits who can create pairs. |
 | Caps | 3 sessions per person per pair, 40 turns per session, on the server |
 | Free guardrails first | The nudge, claim rules, leak scan and coach metrics are code |
 | Models | Set per role in env. Since 9 Dec the partner is `claude-sonnet-5-5` at effort medium (`PERSONA_MODEL`, `PERSONA_EFFORT`; before: Opus at effort low, about 2.3 s) and the coach is `claude-sonnet-5-5` at effort medium (about 12.5 s; lowering effort didn't help) |

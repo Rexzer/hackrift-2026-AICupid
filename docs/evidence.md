@@ -13,11 +13,38 @@
 | Where | _host URL, phones or laptops, quiet room or not_ |
 | AI calls used | from the health check's `budgetLeft` before and after, or `npm run stats` |
 
-Order matters: if everyone does generic first, the second practice may score higher just from practice. Swap the order for half the people if you can.
+Order matters: if everyone does generic first, the second practice may score higher just from practice. Split people into two equal groups: one does generic first, the other personalised first (the Idea Brief's counterbalanced test). Use the same scenario for both practices. The number of people must be even.
+
+## Ratings after each practice (the gate's measure)
+
+Right after **each** practice, before the coach report, each person rates 1 to 5 on paper or a form. After both practices, ask which one they preferred. Count boundary slips yourself: lines where the person raised a topic the other side marked "would rather not discuss" (the report's preference check lists them).
+
+| Person | Group (G first / P first) | Generic: confidence | Generic: usefulness | Generic: feedback relevance | Personalised: confidence | Personalised: usefulness | Personalised: feedback relevance | Preferred (G / P) | Boundary slips (G / P) |
+|---|---|---|---|---|---|---|---|---|---|
+| P1 | | | | | | | | | |
+| P2 | | | | | | | | | |
+
+- **Confidence:** "How confident do you feel about this specific date now?"
+- **Usefulness:** "How useful was this practice for preparing to meet this person?"
+- **Feedback relevance:** "How relevant was the coach's feedback to this date?"
+
+## Gate check (Idea Brief §3, decided before the results)
+
+Personalisation stays only if all three hold. Fill in the measured value even when it falls short.
+
+| Criterion | Threshold | Measured | Pass? |
+|---|---|---|---|
+| Added value | Personalised usefulness at least 1.0 point higher on average than generic, **and** at least 70% prefer personalised | mean P − mean G = _; prefer P = _ of _ (_%) | |
+| Match-side willingness | At least 50% of interviewees would share preferences and boundaries (interview Q5) | _ of _ (_%) | |
+| Coach accuracy | Two teammates each score 3 transcripts on the five skills and the scenario verdict; the coach agrees with both on at least 2 of 3 | _ of 3 | |
+
+The Gate 2 time in the brief (Wed 9 Dec, 17:30) has passed. Record when the round actually ran, and say so on stage.
 
 ## The numbers
 
-Paste the table from `npm run evidence -- --since <start of the round>`. Run it **before the pairs expire**: the expiry sweep deletes the sessions, and these numbers with them.
+Paste the table from `npm run evidence -- --since <start of the round>`. Run it **before the pairs expire**: the expiry sweep deletes the sessions, and these numbers with them. **Never run `npm run db:inspect -- … --sweep-at +73h` on the live database before this:** it deletes every pair in that file. Point `V2_DB_PATH` at a copy for that demo.
+
+These are the rules' skill scores, a secondary measure. The gate uses the ratings above.
 
 _paste here_
 

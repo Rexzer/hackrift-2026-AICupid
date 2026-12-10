@@ -18,14 +18,52 @@ export interface Usage {
   cacheRead: number;
   cacheWrite: number;
   tokensOut: number;
+  /** The model that ran the call, as the API reported it (a server-side fallback can differ from the one asked for). */
+  model?: string;
 }
 
-const usageOf = (u: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }): Usage => ({
-  tokensIn: u.input_tokens,
-  cacheRead: u.cache_read_input_tokens ?? 0,
-  cacheWrite: u.cache_creation_input_tokens ?? 0,
-  tokensOut: u.output_tokens,
+const usageOf = (res: {
+  model: string;
+  usage: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null };
+}): Usage => ({
+  tokensIn: res.usage.input_tokens,
+  cacheRead: res.usage.cache_read_input_tokens ?? 0,
+  cacheWrite: res.usage.cache_creation_input_tokens ?? 0,
+  tokensOut: res.usage.output_tokens,
+  model: res.model,
 });
+
+/**
+ * A billed call whose output can't be used (a refusal, or structured output cut short or malformed).
+ * Carries the usage, so the call still counts towards the spend cap and the stats.
+ */
+export class UnusableReplyError extends Error {
+  constructor(
+    message: string,
+    readonly usage: Usage,
+  ) {
+    super(message);
+  }
+}
+
+/** The structured output of a response, or UnusableReplyError with the response's usage. */
+function structured<T>(res: Anthropic.Beta.BetaMessage, schema: z.ZodType<T>, what: string): { data: T; usage: Usage } {
+  const usage = usageOf(res);
+  if (res.stop_reason === "refusal") throw new UnusableReplyError(`${what} refused`, usage);
+  const text = res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
+  let parsed: ReturnType<typeof schema.safeParse> | null = null;
+  try {
+    parsed = schema.safeParse(JSON.parse(text));
+  } catch {
+    parsed = null;
+  }
+  if (!parsed?.success) throw new UnusableReplyError(`${what} output did not parse`, usage);
+  return { data: parsed.data, usage };
+}
+
+/** Output caps per call, also used to reserve each call's most it can cost before it is sent. */
+export const PARTNER_MAX_TOKENS = 1000;
+export const COACH_MAX_TOKENS = 16000;
 
 export interface ProviderReply extends Usage {
   reply: string;
@@ -38,7 +76,27 @@ export interface LlmProvider {
   generate(req: ProviderRequest, signal?: AbortSignal): Promise<ProviderReply>;
 }
 
-export class BudgetExceededError extends Error {}
+/** Which cap stopped a live call: the whole server's for today (calls or dollars), or one pair's. */
+export type BudgetLimit = "today" | "pair";
+
+export class BudgetExceededError extends Error {
+  constructor(
+    readonly limit: BudgetLimit,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** What the health check shows about the budget: enough to say why replies went scripted. */
+export interface BudgetStatus {
+  /** "used_up" = no more live calls today; replies and coaching are scripted until midnight (SGT). */
+  state: "ok" | "used_up";
+  callsLeft: number;
+  /** The daily dollar cap and today's spend so far, when a cap is set. */
+  capUsd: number | null;
+  spentUsd: number | null;
+}
 
 /** Where a budget keeps its counts so they survive a restart (the Store). */
 export interface BudgetLedger {
@@ -60,23 +118,65 @@ export class Budget {
   used = 0;
   constructor(
     readonly maxCalls: number,
-    private readonly opts: { perPair?: number; ledger?: BudgetLedger; now?: () => number } = {},
+    private readonly opts: {
+      perPair?: number;
+      ledger?: BudgetLedger;
+      now?: () => number;
+      /**
+       * A dollar cap per Singapore day, checked before every call against what the day's recorded
+       * calls have cost plus what calls in flight hold (see take).
+       */
+      spend?: {
+        capUsd: number;
+        spentOn: (day: string) => number;
+        /** The smallest hold a call takes: once less than this is left, no call fits, so status says "used_up". */
+        minReserveUsd?: number;
+      };
+    } = {},
   ) {}
-  take(pairId?: string): void {
-    const { ledger, perPair, now = Date.now } = this.opts;
-    if (!ledger) {
-      if (this.used >= this.maxCalls) throw new BudgetExceededError("AI call budget used up");
-      this.used++;
-      return;
-    }
+  /** Dollars held for calls in flight: each call reserves the most it can cost until it settles. */
+  private reserved = 0;
+  /**
+   * Lets one live call through, or throws BudgetExceededError. With a dollar cap, `reserveUsd` (the
+   * most the call can cost) is held until the returned `release` is called, after the call's real cost
+   * is recorded. So calls running at the same time can't all pass against the same remaining money,
+   * and the day stays under the cap as long as no call costs more than it reserved.
+   */
+  take(pairId?: string, reserveUsd = 0): () => void {
+    const { ledger, perPair, spend, now = Date.now } = this.opts;
     const day = sgDay(now());
-    if (ledger.aiCallsOn(day) >= this.maxCalls) throw new BudgetExceededError("AI call budget used up for today");
-    if (pairId && perPair !== undefined && ledger.aiCallsForPair(pairId) >= perPair) throw new BudgetExceededError("AI call cap reached for this pair");
-    ledger.addAiCall(day, pairId);
+    if (spend) {
+      const committed = spend.spentOn(day) + this.reserved;
+      if (committed >= spend.capUsd || committed + reserveUsd > spend.capUsd) throw new BudgetExceededError("today", "AI spend cap reached for today");
+    }
+    if (!ledger) {
+      if (this.used >= this.maxCalls) throw new BudgetExceededError("today", "AI call budget used up");
+      this.used++;
+    } else {
+      if (ledger.aiCallsOn(day) >= this.maxCalls) throw new BudgetExceededError("today", "AI call budget used up for today");
+      if (pairId && perPair !== undefined && ledger.aiCallsForPair(pairId) >= perPair) throw new BudgetExceededError("pair", "AI call cap reached for this pair");
+      ledger.addAiCall(day, pairId);
+    }
+    if (!spend || reserveUsd <= 0) return () => {};
+    this.reserved += reserveUsd;
+    let held = true;
+    return () => {
+      if (!held) return;
+      held = false;
+      this.reserved = Math.max(0, this.reserved - reserveUsd);
+    };
   }
   get left(): number {
     const { ledger, now = Date.now } = this.opts;
     return Math.max(0, this.maxCalls - (ledger ? ledger.aiCallsOn(sgDay(now())) : this.used));
+  }
+  status(): BudgetStatus {
+    const { spend, now = Date.now } = this.opts;
+    const spent = spend ? spend.spentOn(sgDay(now())) + this.reserved : null;
+    const callsLeft = this.left;
+    const usedUp = callsLeft === 0 || (spend !== undefined && (spent! >= spend.capUsd || spent! + (spend.minReserveUsd ?? 0) > spend.capUsd));
+    const round = (n: number) => Math.round(n * 10_000) / 10_000;
+    return { state: usedUp ? "used_up" : "ok", callsLeft, capUsd: spend ? spend.capUsd : null, spentUsd: spent === null ? null : round(spent) };
   }
 }
 
@@ -103,10 +203,11 @@ export class AnthropicProvider implements LlmProvider {
     this.client = new Anthropic({ timeout: 20_000, maxRetries: 0 });
   }
   async generate(req: ProviderRequest, signal?: AbortSignal): Promise<ProviderReply> {
-    const res = await this.client.beta.messages.parse(
+    // create() rather than parse(): parse() throws on a bad output before we can read what it cost.
+    const res = await this.client.beta.messages.create(
       {
         model: this.model,
-        max_tokens: 1000,
+        max_tokens: PARTNER_MAX_TOKENS,
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
         output_config: { effort: this.effort, format: betaZodOutputFormat(ReplySchema) },
@@ -116,9 +217,8 @@ export class AnthropicProvider implements LlmProvider {
       },
       { signal },
     );
-    if (res.stop_reason === "refusal") throw new Error("model refused");
-    if (!res.parsed_output) throw new Error("reply did not parse");
-    return { reply: res.parsed_output.reply, citedFieldIds: res.parsed_output.citedFieldIds, ...usageOf(res.usage) };
+    const { data, usage } = structured(res, ReplySchema, "reply");
+    return { reply: data.reply, citedFieldIds: data.citedFieldIds, ...usage };
   }
 }
 
@@ -145,10 +245,10 @@ export class AnthropicCoach implements CoachProvider {
     this.client = new Anthropic({ timeout: 45_000, maxRetries: 0 });
   }
   async analyse(i: CoachInput, signal?: AbortSignal): Promise<{ llm: CoachLLM; usage: Usage }> {
-    const res = await this.client.beta.messages.parse(
+    const res = await this.client.beta.messages.create(
       {
         model: this.model,
-        max_tokens: 16000,
+        max_tokens: COACH_MAX_TOKENS,
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
         output_config: { effort: "medium", format: betaZodOutputFormat(CoachSchema) },
@@ -157,9 +257,8 @@ export class AnthropicCoach implements CoachProvider {
       },
       { signal },
     );
-    if (res.stop_reason === "refusal") throw new Error("coach refused");
-    if (!res.parsed_output) throw new Error("coach output did not parse");
-    return { llm: res.parsed_output, usage: usageOf(res.usage) };
+    const { data, usage } = structured(res, CoachSchema, "coach");
+    return { llm: data, usage };
   }
 }
 
@@ -218,10 +317,16 @@ export class FakeProvider implements LlmProvider {
     return this.calls.map((c) => [c.system, ...c.messages.map((m) => m.content)].join("\n")).join("\n");
   }
 
-  async generate(req: ProviderRequest): Promise<ProviderReply> {
+  async generate(req: ProviderRequest, signal?: AbortSignal): Promise<ProviderReply> {
     const call = this.calls.length;
     this.calls.push(structuredClone(req));
-    if (this.gate) await this.gate;
+    // Like the SDK: a paused call cut off by the deadline rejects, and no usage comes back.
+    if (this.gate) {
+      await Promise.race([
+        this.gate,
+        new Promise<never>((_, reject) => signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true })),
+      ]);
+    }
     const out = this.responder(req, call);
     if (out instanceof Error) throw out;
     return { ...out, tokensIn: 100, cacheRead: 0, cacheWrite: 0, tokensOut: 20 };
